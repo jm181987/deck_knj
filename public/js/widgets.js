@@ -42,6 +42,31 @@ function meter(el, icon, title, percent, sub, { invert = false, spark = '' } = {
     <div class="sub">${esc(sub)}</div>
     <div class="bar ${hot ? 'hot' : ''}"><i style="width:${Math.min(100, percent ?? 0)}%"></i></div>${spark}`;
 }
+
+// Acciones de PC (v0.14.0): el catálogo dice cuáles piden confirmación
+// (suspender/apagar/reiniciar). Se cachea una vez por panel.
+let pcCatalogCache = null;
+async function pcCatalog(ctx) {
+  if (!pcCatalogCache) {
+    const r = await ctx.api('/api/actions/catalog').catch(() => null);
+    pcCatalogCache = r?.ok ? r.actions : [];
+  }
+  return pcCatalogCache;
+}
+async function runPcButton(ctx, id, { confirmed = false } = {}) {
+  const catalog = await pcCatalog(ctx);
+  const found = catalog.find((a) => a.id === id);
+  let confirmSend = confirmed;
+  if (found?.requiresConfirmacion && !confirmed) {
+    if (!confirm(t('¿Seguro que querés «{name}» en la PC?', { name: found.name }))) {
+      return { ok: false, cancelled: true };
+    }
+    confirmSend = true;
+  }
+  return ctx.api(`/api/actions/${encodeURIComponent(id || '')}`, {
+    method: 'POST', body: JSON.stringify({ confirm: confirmSend }) });
+}
+
 const sourceLabel = (ctx) => (ctx?.mode === 'public' ? t('Servidor') : t('Esta PC'));
 const statWidget = (pick) => ({
   mount(el, ctx) { const u = (c) => pick(el, c.stats, sourceLabel(c), c); u(ctx); return u; },
@@ -474,7 +499,9 @@ export const RENDERERS = {
     mount(el, ctx) {
       el.innerHTML = `${head('▶', 'Acción')}<button class="big-btn">${esc(ctx.props.label || ctx.props.actionId || t('Ejecutar'))}</button>`;
       el.querySelector('button').onclick = async () => {
-        const r = await ctx.api(`/api/actions/${encodeURIComponent(ctx.props.actionId || '')}`, { method: 'POST' });
+        if (!ctx.props.actionId) return ctx.toast(`✗ ${t('Elegí la acción en el editor')}`);
+        const r = await runPcButton(ctx, ctx.props.actionId);
+        if (r.cancelled) return;
         ctx.toast(r.ok ? `✓ ${r.label || t('Hecho')}` : `✗ ${r.error || t('No se pudo')}`);
       };
     },
@@ -1055,13 +1082,18 @@ export const RENDERERS = {
   macro: {
     mount(el, ctx) {
       el.innerHTML = `${head('≫', 'Macro')}<button class="big-btn">${esc(ctx.props.label || t('Ejecutar macro'))}</button>
-        <div class="sub">${esc(ctx.props.actionIds || t('Configurá los ids en el editor'))}</div>`;
+        <div class="sub">${esc(ctx.props.actionIds || t('Elegí las acciones en el editor'))}</div>`;
       el.querySelector('button').onclick = async () => {
         const ids = String(ctx.props.actionIds || '').split(',').map((x) => x.trim()).filter(Boolean);
         if (!ids.length) return ctx.toast(`✗ ${t('Macro sin acciones configuradas')}`);
+        // Una sola confirmación si la macro incluye suspender/apagar/reiniciar.
+        const catalog = await pcCatalog(ctx);
+        const destructive = ids.filter((id) =>
+          catalog.find((a) => a.id === id)?.requiresConfirmacion);
+        if (destructive.length && !confirm(t('La macro incluye acciones que piden confirmación. ¿Seguir?'))) return;
         let ok = 0;
         for (const id of ids) {
-          const r = await ctx.api(`/api/actions/${encodeURIComponent(id)}`, { method: 'POST' });
+          const r = await runPcButton(ctx, id, { confirmed: destructive.length > 0 });
           if (r.ok) ok += 1;
         }
         ctx.toast(ok === ids.length ? `✓ ${t('Macro completa ({ok}/{total})', { ok, total: ids.length })}` : `✗ ${t('Macro: {ok}/{total} acciones', { ok, total: ids.length })}`);

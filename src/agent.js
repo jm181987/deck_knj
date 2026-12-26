@@ -23,6 +23,7 @@ import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
 import { ObsClient, loadObsConfig, OBS_ENV_VARS } from './obs.js';
 import { audioStatus, audioAction } from './audio.js';
+import { findPcAction, pcActionCatalog, runPcAction } from './pc-actions.js';
 import { localAiSessions, LOCAL_AI_ENV_VARS } from './local-ai.js';
 import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
@@ -34,7 +35,7 @@ import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -127,7 +128,11 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     },
     aiUsageProvider: ({ providerId }) => ai.usageSummary({ providerId }),
     executors: {
-      action: async (actionId) => runAction(findAction(store.config, actionId)),
+      action: async (actionId) => findPcAction(actionId)
+        ? runPcAction(actionId, { local: !runtime.publicMode,
+          platform: controlPlatform,
+          ...(controlExec ? { execImpl: controlExec } : {}) })
+        : runAction(findAction(store.config, actionId)),
       notify: (n) => broadcast('notification', n),
       page: (n) => broadcast('page', n),
       mqtt: (topic, payload) => mqtt.publish(topic, payload),
@@ -460,8 +465,22 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       const { status, ...rest } = result;
       return json(res, status || 200, rest);
     }
+    if (path === '/api/actions/catalog' && method === 'GET') {
+      return json(res, 200, pcActionCatalog({
+        platform: controlPlatform, local: !runtime.publicMode,
+        config: store.config }));
+    }
     const actionMatch = path.match(/^\/api\/actions\/([a-zA-Z0-9_-]+)$/);
     if (actionMatch && method === 'POST') {
+      const body = await readBody(req);
+      if (findPcAction(actionMatch[1])) {
+        const result = await runPcAction(actionMatch[1], {
+          local: !runtime.publicMode, confirm: body?.confirm === true,
+          platform: controlPlatform,
+          ...(controlExec ? { execImpl: controlExec } : {}) });
+        const { status, ...rest } = result;
+        return json(res, status || 200, rest);
+      }
       const result = runAction(findAction(store.config, actionMatch[1]));
       return json(res, result.ok ? 200 : 403, result);
     }

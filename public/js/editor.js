@@ -15,6 +15,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let adminToken = localStorage.getItem('deck-admin-token');
 let registry = [], templates = [], config = null, stats = null, webhooks = {}, statsHistory = null, aiProviders = [];
+let actionCatalog = []; // integradas de PC + allowlist (GET /api/actions/catalog)
 let selPage = 0, selWidget = null, dirty = false;
 // Layout en edición: 'shared' o 'device:<id>'. Todo el autoguardado va ahí.
 let currentLayout = 'shared';
@@ -97,6 +98,8 @@ async function load() {
   if (Array.isArray(cfg.devices)) layoutDevices = cfg.devices;
   const ai = await api('/api/ai/providers').catch(() => null);
   if (ai?.ok) aiProviders = ai.providers;
+  const cat = await api('/api/actions/catalog').catch(() => null);
+  if (cat?.ok) actionCatalog = cat.actions;
   loadAiConfig();
   loadAutomation();
   const s = await api('/api/stats');
@@ -591,10 +594,23 @@ function drawSettings() {
     .filter((p) => !isStack || !['interval', 'intervalSec', 'items'].includes(p.key))
     .map((p) => {
     const label = localPropLabel(p);
-    if (p.type === 'action') {
+    if (p.type === 'action' || p.type === 'actions') {
+      const builtin = actionCatalog.filter((a) => a.source === 'builtin');
+      const custom = actionCatalog.filter((a) => a.source !== 'builtin');
+      const opt = (a, sel) => `<option value="${esc(a.id)}" ${sel ? 'selected' : ''} ${a.disponible ? '' : 'disabled'}>${esc(a.icon || '▶')} ${esc(a.name)}${a.requiresConfirmacion ? ` (${esc(t('pide confirmación'))})` : ''}${a.disponible ? '' : ` (${esc(t('solo agente local'))})`}</option>`;
+      if (p.type === 'actions') {
+        const chosen = String(w.props?.[p.key] || '').split(',').map((x) => x.trim()).filter(Boolean);
+        const check = (a) => `<label class="check-line"><input type="checkbox" data-action-multi="${esc(a.id)}" ${chosen.includes(a.id) ? 'checked' : ''} ${a.disponible ? '' : 'disabled'}> ${esc(a.icon || '▶')} ${esc(a.name)}${a.requiresConfirmacion ? ` (${esc(t('pide confirmación'))})` : ''}</label>`;
+        return `<div class="field">${esc(label)}
+          <div class="muted small">${esc(t('Control de PC (solo agente local)'))}</div>
+          ${builtin.map(check).join('')}
+          ${custom.length ? `<div class="muted small">${esc(t('Personalizadas'))}</div>${custom.map(check).join('')}` : ''}
+          </div>`;
+      }
       return `<label class="field">${esc(label)}
         <select data-prop="${p.key}"><option value="">${esc(t('— elegir —'))}</option>
-        ${config.actions.map((a) => `<option value="${esc(a.id)}" ${w.props?.[p.key] === a.id ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}
+        <optgroup label="${esc(t('Control de PC (solo agente local)'))}">${builtin.map((a) => opt(a, w.props?.[p.key] === a.id)).join('')}</optgroup>
+        ${custom.length ? `<optgroup label="${esc(t('Personalizadas'))}">${custom.map((a) => opt(a, w.props?.[p.key] === a.id)).join('')}</optgroup>` : ''}
         </select></label>`;
     }
     if (p.type === 'ha-entity') {
@@ -668,6 +684,19 @@ function drawSettings() {
   box.querySelectorAll('[data-prop]').forEach((input) => input.oninput = () => {
     w.props = w.props || {};
     w.props[input.dataset.prop] = input.value;
+    // Al elegir acción, la etiqueta se completa sola si estaba vacía.
+    if (input.dataset.prop === 'actionId' && !w.props.label) {
+      const found = actionCatalog.find((a) => a.id === input.value);
+      if (found) w.props.label = found.name;
+    }
+    setDirty(true); drawPreview();
+    if (input.dataset.prop === 'actionId') drawSettings();
+  });
+  box.querySelectorAll('[data-action-multi]').forEach((input) => input.onchange = () => {
+    w.props = w.props || {};
+    const chosen = [...box.querySelectorAll('[data-action-multi]:checked')]
+      .map((c) => c.dataset.actionMulti);
+    w.props.actionIds = chosen.join(',');
     setDirty(true); drawPreview();
   });
   if (isStack) bindStackSettings(box, w);
@@ -1115,8 +1144,9 @@ function drawRules() {
 }
 function drawRuleForm() {
   const box = $('#rule-form');
-  const actionOptions = (config?.actions || []).map((a) =>
-    `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('');
+  const actionOptions = actionCatalog
+    .filter((a) => a.disponible && !a.requiresConfirmacion)
+    .map((a) => `<option value="${esc(a.id)}">${esc(a.icon || '▶')} ${esc(a.name)}</option>`).join('');
   const pageOptions = (config?.pages || []).map((p) =>
     `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
   box.innerHTML = `<div class="rule-form">
@@ -1142,7 +1172,7 @@ function drawRuleForm() {
       ${ACTION_TYPES.map((v) => `<option value="${v}">${esc(actionLabel(v))}</option>`).join('')}
     </select></label>
     <div data-act="action"><label class="field">${esc(t('Acción permitida'))}
-      <select id="rf-action-id">${actionOptions || `<option value="">${esc(t('Sin acciones en config.json'))}</option>`}</select></label></div>
+      <select id="rf-action-id">${actionOptions || `<option value="">${esc(t('Sin acciones disponibles'))}</option>`}</select></label></div>
     <div data-act="webhook" hidden><label class="field">${esc(t('URL destino (host permitido)'))}
       <input id="rf-webhook-url" placeholder="https://…"></label></div>
     <div data-act="notify" hidden><label class="field">${esc(t('Mensaje'))}
