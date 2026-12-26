@@ -1,7 +1,8 @@
 import { RENDERERS } from './widgets.js';
 
-// Editor visual de Deck KNJ. Funciona desde localhost sin token, o desde
-// otro equipo con el token admin (se guarda en este navegador).
+// Editor visual de Deck KNJ. Funciona desde localhost sin token (modo
+// local), o con el token admin (modo público/Coolify: DECK_ADMIN_TOKEN).
+// El token se guarda en este navegador.
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,12 +20,12 @@ const uid = () => 'w' + Math.random().toString(36).slice(2, 10);
 
 async function load() {
   const w = await api('/api/widgets');
-  registry = w.widgets; templates = w.templates;
   const cfg = await api('/api/config');
-  if (!cfg.ok) {
-    $('#status').textContent = 'Sin acceso: abrí el editor desde la PC (localhost) o pegá el token admin.';
+  if (!w.ok || !cfg.ok) {
+    $('#status').textContent = 'Sin acceso: pegá el token admin (en Coolify es el valor de DECK_ADMIN_TOKEN) o abrí el editor desde la PC en modo local.';
     return;
   }
+  registry = w.widgets; templates = w.templates;
   config = cfg;
   const s = await api('/api/stats');
   if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; }
@@ -136,7 +137,9 @@ async function loadPairing() {
   if (!r.ok) { $('#pairing-info').textContent = r.error; return; }
   $('#pairing-info').innerHTML =
     `Código de pairing (un solo uso): <span class="code-big">${esc(r.code)}</span><br>` +
-    `Abrí en el teléfono: ${r.urls.map((u) => `<code>${esc(u)}</code>`).join(' · ')}`;
+    (r.urls?.length
+      ? `Abrí en el teléfono: ${r.urls.map((u) => `<code>${esc(u)}</code>`).join(' · ')}`
+      : 'Abrí en el teléfono la URL pública de Deck KNJ.');
   const d = await api('/api/devices');
   $('#devices').innerHTML = d.ok && d.devices.length
     ? d.devices.map((dev) => `<li>${esc(dev.name)} <span class="muted">(desde ${esc(dev.createdAt.slice(0, 10))})</span>

@@ -5,19 +5,22 @@ import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { ConfigStore, TEMPLATES } from './config.js';
-import { AuthStore, isLoopback } from './auth.js';
+import { AuthStore, isLoopback, safeEqual } from './auth.js';
+import { runtimeFromEnv } from './runtime.js';
 import { collectStats } from './stats.js';
 import { findAction, runAction, runMedia } from './actions.js';
 import { WIDGETS } from './widgets.js';
 import { ensureIcons } from './icons.js';
 
-// Agente Deck KNJ: sirve el panel (PWA), el editor y la API en la red local.
-// Sin nube y sin dependencias. Pensado para LAN o Tailscale, no para
-// exponer a internet tal cual (ver README > Seguridad).
+// Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
+// Sin dependencias. Dos modos:
+// - Local (default): LAN/Tailscale, localhost es admin.
+// - Público (DECK_PUBLIC=1, Coolify detrás de proxy HTTPS): loopback NO
+//   da admin; editor/pairing/API exigen token. Ver README > Deploy.
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -36,10 +39,18 @@ export function lanUrls(port) {
   return urls;
 }
 
-export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
+export function createAgent({ dataDir = null, env = {}, publicMode = null, adminToken = undefined } = {}) {
   ensureIcons(PUBLIC);
-  const store = new ConfigStore(dataDir);
-  const auth = new AuthStore(dataDir);
+  const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
+  const dir = dataDir || fromEnv.dataDir;
+  const store = new ConfigStore(dir);
+  // PORT/HOST del entorno pisan data/config.json (Coolify manda).
+  const runtime = runtimeFromEnv(env, {
+    port: store.config.port, host: store.config.host, dataDir: dir,
+  });
+  if (publicMode !== null) runtime.publicMode = publicMode;
+  if (adminToken !== undefined) runtime.adminToken = adminToken;
+  const auth = new AuthStore(dir, { adminToken: runtime.adminToken });
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -53,7 +64,9 @@ export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
   });
   const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || null;
   const roleOf = (req) => auth.roleFor(tokenOf(req));
-  const isAdmin = (req) => isLoopback(req) || roleOf(req) === 'admin';
+  // En modo público nadie es admin por IP: detrás del proxy de Coolify
+  // todo llega desde loopback/red interna. Solo vale el token admin.
+  const isAdmin = (req) => (!runtime.publicMode && isLoopback(req)) || roleOf(req) === 'admin';
   const isDeviceOrAdmin = (req) => isAdmin(req) || roleOf(req) === 'device';
 
   async function api(req, res, url) {
@@ -75,7 +88,7 @@ export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
       const name = webhookMatch[1];
       const secret = store.config.webhookSecrets?.[name];
       const ok = secret
-        ? req.headers['x-deck-secret'] === secret
+        ? safeEqual(req.headers['x-deck-secret'], secret)
         : isDeviceOrAdmin(req);
       if (!ok) return json(res, 401, { ok: false, error: 'No autorizado' });
       const body = await readBody(req);
@@ -87,7 +100,9 @@ export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
     // --- Solo admin / localhost ---
     if (path === '/api/pairing' && method === 'GET') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo desde la PC o con token admin' });
-      return json(res, 200, { ok: true, code: auth.pairCode, urls: lanUrls(store.config.port) });
+      const urls = runtime.publicUrl ? [runtime.publicUrl]
+        : runtime.publicMode ? [] : lanUrls(runtime.port);
+      return json(res, 200, { ok: true, code: auth.pairCode, urls });
     }
     if (path === '/api/pairing/regenerate' && method === 'POST') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
@@ -109,6 +124,12 @@ export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
       const result = store.updatePages(body.pages);
       return json(res, result.ok ? 200 : 400, result);
     }
+    // --- Dispositivo emparejado o admin ---
+    // Todo lo demás exige token: en modo público solo quedan abiertos
+    // /api/health, los estáticos, /api/pair (con código) y webhooks
+    // con su secreto.
+    if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
+
     if (path === '/api/widgets' && method === 'GET') {
       return json(res, 200, { ok: true, widgets: WIDGETS, templates: Object.keys(TEMPLATES) });
     }
@@ -118,9 +139,6 @@ export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
       if (!make) return json(res, 404, { ok: false, error: 'Plantilla desconocida' });
       return json(res, 200, { ok: true, page: make() });
     }
-
-    // --- Dispositivo emparejado o admin ---
-    if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
 
     if (path === '/api/config' && method === 'GET') {
       return json(res, 200, { ok: true, ...store.publicView() });
@@ -167,19 +185,30 @@ export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
     });
   });
 
-  return { server, store, auth };
+  return { server, store, auth, runtime };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { server, store, auth } = createAgent();
-  const { port, host } = store.config;
-  server.listen(port, host, () => {
-    console.log('Deck KNJ — agente en marcha');
-    for (const u of lanUrls(port)) console.log(`  Panel/editor: ${u}   (editor: ${u}/editor)`);
-    console.log(`  Código de pairing (un solo uso): ${auth.pairCode}`);
-    if (auth.adminTokenOnce) {
-      console.log(`  Token admin (guardalo, se muestra una sola vez): ${auth.adminTokenOnce}`);
+  const { server, auth, runtime } = createAgent({ env: process.env });
+  server.listen(runtime.port, runtime.host, () => {
+    console.log(`Deck KNJ v${VERSION} — agente en marcha${runtime.publicMode ? ' (modo público)' : ''}`);
+    if (runtime.publicMode) {
+      console.log(`  Escuchando en ${runtime.host}:${runtime.port} (detrás del proxy)`);
+      if (runtime.publicUrl) console.log(`  Panel: ${runtime.publicUrl}   Editor: ${runtime.publicUrl}/editor`);
+    } else {
+      for (const u of lanUrls(runtime.port)) console.log(`  Panel/editor: ${u}   (editor: ${u}/editor)`);
     }
-    console.log('  En el teléfono: abrí la URL de red local, ingresá el código e instalá la PWA.');
+    console.log(`  Código de pairing (un solo uso): ${auth.pairCode}`);
+    if (auth.adminFromEnv) {
+      console.log('  Token admin: fijado por DECK_ADMIN_TOKEN.');
+    } else if (auth.adminTokenOnce) {
+      console.log(`  Token admin (guardalo, se muestra una sola vez): ${auth.adminTokenOnce}`);
+      if (runtime.publicMode) {
+        console.log('  AVISO: en modo público conviene fijar DECK_ADMIN_TOKEN en el entorno (Coolify).');
+      }
+    }
+    console.log(runtime.publicMode
+      ? '  En el teléfono: abrí la URL pública, ingresá el código e instalá la PWA.'
+      : '  En el teléfono: abrí la URL de red local, ingresá el código e instalá la PWA.');
   });
 }

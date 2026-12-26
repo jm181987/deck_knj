@@ -7,14 +7,23 @@ import { dirname, join } from 'node:path';
 //   (consola + editor localhost). Al usarlo se consume y se genera otro.
 // - Cada teléfono recibe un token persistente; en disco solo va su hash.
 // - Token admin: se genera la primera vez y se muestra una sola vez en la
-//   consola. El editor también funciona desde localhost sin token.
+//   consola, o se fija con DECK_ADMIN_TOKEN (Coolify). El editor también
+//   funciona desde localhost sin token, salvo en modo público
+//   (DECK_PUBLIC=1), donde loopback no da admin: detrás del proxy todo
+//   llega desde el proxy.
 // - Intentos de pairing limitados (5 fallos => espera 5 minutos).
 
 const hash = (s) => createHash('sha256').update(String(s)).digest('hex');
 const eq = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Comparación en tiempo constante para secretos (webhooks). Hashea primero
+// para que la longitud no filtre nada.
+export const safeEqual = (a, b) => eq(hash(a ?? ''), hash(b ?? ''));
 
 export class AuthStore {
-  constructor(dataDir) {
+  // adminToken (opcional, viene de DECK_ADMIN_TOKEN): fija el token admin
+  // desde el entorno. Solo se guarda su hash. Si cambia entre arranques,
+  // el hash se pisa y el token anterior deja de valer (rotación).
+  constructor(dataDir, { adminToken = null } = {}) {
     this.path = join(dataDir, 'state.json');
     mkdirSync(dirname(this.path), { recursive: true });
     this.state = existsSync(this.path)
@@ -23,7 +32,11 @@ export class AuthStore {
     this.state.devices ||= [];
     this.state.webhooks ||= {};
     this.adminTokenOnce = null;
-    if (!this.state.adminHash) {
+    this.adminFromEnv = Boolean(adminToken);
+    if (adminToken) {
+      const h = hash(adminToken);
+      if (this.state.adminHash !== h) { this.state.adminHash = h; this.save(); }
+    } else if (!this.state.adminHash) {
       this.adminTokenOnce = randomBytes(24).toString('base64url');
       this.state.adminHash = hash(this.adminTokenOnce);
       this.save();

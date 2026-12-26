@@ -1,0 +1,10 @@
+.git
+.gitignore
+data/
+node_modules/
+android/
+test/
+*.md
+*.log
+.DS_Store
+public/icons/*.png

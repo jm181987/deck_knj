@@ -5,8 +5,9 @@ pantalla de control para tu PC — stats en vivo, botones de acción, media,
 notas, pomodoro y más — con un agente liviano en la computadora y un editor
 visual en el navegador.
 
-**Sin nube, sin cuentas, sin dependencias.** El agente es Node.js puro
-(>= 18) usando solo la librería estándar. Todo queda en tu red local.
+**Sin cuentas y sin dependencias.** El agente es Node.js puro (>= 18)
+usando solo la librería estándar. Corre en tu red local o desplegado en
+tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
 > Hecho desde cero por Jorge Marquez / KNJ, inspirado en el concepto de
 > «teléfono viejo como panel de escritorio». No usa código ni marca de
@@ -27,7 +28,8 @@ visual en el navegador.
   valor webhook y texto libre.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
-  editor completo solo desde localhost o con token admin.
+  editor completo solo desde localhost o con token admin. En modo público
+  (`DECK_PUBLIC=1`, Coolify) localhost ya no da admin: todo exige token.
 - **Wrapper Android nativo** en `android/` (fuente, todavía sin compilar:
   la vía verificada de la v1 es la PWA instalable — ver `android/README.md`).
 
@@ -84,7 +86,80 @@ Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
   tocá ⟳ para tomar los cambios.
 
 Desde otro equipo, el editor pide el **token admin** (el que se mostró una
-sola vez al primer arranque).
+sola vez al primer arranque, o el valor de `DECK_ADMIN_TOKEN` si lo
+fijaste por entorno).
+
+## Deploy en Coolify (deck.knjpro.site)
+
+Deck KNJ también puede vivir en tu servidor, detrás del proxy HTTPS de
+Coolify, para abrir el panel desde cualquier lado e instalar la PWA con
+HTTPS de verdad.
+
+> **Ojo con qué mide:** en Coolify las stats (CPU/RAM/disco/procesos) son
+> **del servidor**, no de tu PC, y las acciones/media se ejecutarían en el
+> contenedor (en la práctica no sirven ahí). Los atajos web, notas,
+> checklist, pomodoro y webhooks funcionan igual. Para stats y control de
+> **tu PC**, la vía sigue siendo el agente local (`npm start` en la PC).
+
+### Paso a paso
+
+1. En Coolify: **+ New → Application** y elegí el repositorio GitHub
+   `jm181987/deck_knj`, rama `main`.
+2. **Build Pack: Dockerfile** (el repo ya trae uno: `node:22-alpine`,
+   usuario no-root, healthcheck a `/api/health`).
+3. **Ports Exposes: `8766`**.
+4. **Domain: `https://deck.knjpro.site`** (el DNS tiene que apuntar al
+   servidor de Coolify; el certificado lo emite Coolify/Traefik).
+5. **Persistent Storage**: agregá un volumen con **mount path `/app/data`**.
+   Ahí viven `config.json` (páginas/allowlist) y `state.json` (teléfonos
+   emparejados y hashes de tokens). Sin volumen, cada redeploy pierde el
+   pairing y tus páginas.
+6. **Environment Variables**:
+
+   | Variable | Valor | Para qué |
+   |---|---|---|
+   | `DECK_PUBLIC` | `1` | Modo público: nadie es admin por IP/loopback detrás del proxy; editor y API exigen token |
+   | `DECK_ADMIN_TOKEN` | un secreto largo tuyo (32+ caracteres aleatorios) | Token admin del editor, sin cazarlo en logs |
+   | `DECK_PUBLIC_URL` | `https://deck.knjpro.site` | URL que se muestra en logs y editor al emparejar |
+   | `PORT` | `8766` | Puerto interno (ya es el default de la imagen) |
+   | `DATA_DIR` | `/app/data` | Carpeta de datos (ya es el default de la imagen) |
+
+   La imagen ya trae `PORT`, `HOST=0.0.0.0`, `DATA_DIR` y `DECK_PUBLIC=1`
+   por defecto; igual dejalos explícitos en Coolify para que se vea la
+   configuración. `DECK_ADMIN_TOKEN` sí o sí lo tenés que cargar vos.
+7. **Deploy**. Cuando el healthcheck dé verde, abrí
+   `https://deck.knjpro.site/editor`, pegá el `DECK_ADMIN_TOKEN` y ahí ves
+   el **código de pairing** (también sale en los logs del contenedor al
+   arrancar, y se puede regenerar desde el editor).
+8. En el teléfono abrí `https://deck.knjpro.site`, ingresá el código y
+   **«Instalar app»** desde Chrome. Con HTTPS la PWA se instala completa
+   (pantalla completa, icono, wake lock).
+
+### Seguridad en modo público
+
+- Abiertos sin token: solo `/api/health`, los archivos estáticos del
+  panel/editor, `POST /api/pair` (exige el código de un solo uso; 5 fallos
+  bloquean 5 minutos) y webhooks con su secreto configurado.
+- Todo lo demás (stats, config, widgets, plantillas, pairing, dispositivos,
+  acciones, media) exige token de dispositivo o admin.
+- El token admin se guarda **solo como hash** en `/app/data/state.json`.
+  **Rotarlo:** cambiá `DECK_ADMIN_TOKEN` en Coolify y redeployá; el token
+  anterior deja de valer al arrancar. Quitar la variable **no** lo revoca:
+  para revocarlo, fijá uno nuevo.
+- Hacé backup del volumen `/app/data` si te importan las páginas y los
+  teléfonos emparejados.
+
+### Variables de entorno (resumen)
+
+| Variable | Default | Qué hace |
+|---|---|---|
+| `PORT` | `8766` (o `config.json`) | Puerto HTTP; pisa `config.port` |
+| `HOST` | `0.0.0.0` (o `config.json`) | Interfaz de escucha; pisa `config.host` |
+| `DATA_DIR` | `./data` | Carpeta de `config.json`/`state.json` |
+| `DECK_PUBLIC` | `0` | `1` = modo público detrás de proxy (sin admin por loopback) |
+| `DECK_ADMIN_TOKEN` | — | Token admin fijado por entorno (mín. 16 caracteres) |
+| `DECK_PUBLIC_URL` | — | URL pública para logs/editor |
+
 
 ## Acciones: la allowlist (importante)
 
@@ -130,9 +205,11 @@ no tiene secreto configurado, el POST exige token de dispositivo/admin.
   hash SHA-256. Se puede revocar desde el editor.
 - **Editor y config**: solo localhost o token admin. El teléfono emparejado
   solo lee config/stats y dispara acciones de la allowlist + media.
-- Pensado para **LAN o Tailscale**. No lo expongas a internet tal cual:
-  habla HTTP plano. Para acceso remoto, usá Tailscale (la IP `100.x` del
-  agente funciona igual que la local) o un túnel con HTTPS delante.
+- En **modo local** está pensado para LAN o Tailscale (habla HTTP plano).
+  Para internet usá el **modo público** (`DECK_PUBLIC=1`) detrás de un
+  proxy HTTPS como el de Coolify: ahí loopback no da admin y todo exige
+  token (ver «Deploy en Coolify»). Nunca lo expongas a internet en modo
+  local: detrás de un proxy, «localhost» sería todo el mundo.
 
 ## Arquitectura
 
@@ -140,6 +217,7 @@ no tiene secreto configurado, el POST exige token de dispositivo/admin.
 deck_knj/
   src/
     agent.js     Servidor HTTP: panel + editor + API (sin dependencias)
+    runtime.js   Variables de entorno (PORT/DATA_DIR/DECK_PUBLIC/…)
     config.js    Config del dueño, plantillas, validación, allowlist
     auth.js      Pairing, tokens (hash), dispositivos, webhooks
     stats.js     CPU/RAM/disco/red/procesos por SO, best-effort
@@ -155,6 +233,7 @@ deck_knj/
   android/       Wrapper nativo WebView (fuente, sin compilar aún)
   test/          node:test — config, auth, allowlist, stats, servidor
   data/          (se crea al correr, fuera de git) config.json + state.json
+  Dockerfile     Imagen para Coolify/Docker (puerto 8766, volumen /app/data)
 ```
 
 ## Crear un widget nuevo
@@ -181,7 +260,7 @@ npm test
 - APK firmada del wrapper Android + releases.
 - Más widgets: clima sin clave (configurable), calendario, GitHub/CI,
   cuotas de IA, y widgets propios de KNJ (estado de bots, CRM, prospección).
-- HTTPS opcional / pairing con QR.
+- Pairing con QR.
 - Varios agentes: un teléfono, varias PCs.
 
 ## Licencia
