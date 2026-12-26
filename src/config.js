@@ -99,6 +99,7 @@ export class ConfigStore {
       this.config.deviceWidgetsV4 = true;
       this.save();
     }
+    this.version = 1; // sube con cada guardado: push en vivo a los paneles
     const errors = validateConfig(this.config);
     if (errors.length) throw new Error(`config.json inválida:\n- ${errors.join('\n- ')}`);
   }
@@ -110,11 +111,13 @@ export class ConfigStore {
     const errors = validateConfig(next);
     if (errors.length) return { ok: false, errors };
     this.config = next;
+    this.version += 1;
     this.save();
-    return { ok: true };
+    return { ok: true, version: this.version };
   }
   publicView() {
     return {
+      version: this.version,
       pages: this.config.pages,
       actions: (this.config.actions || []).map(({ id, label }) => ({ id, label })),
     };

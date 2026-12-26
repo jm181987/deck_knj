@@ -15,6 +15,8 @@
 //                     token: para revocarlo hay que fijar uno nuevo.
 //   DECK_PUBLIC_URL   URL pública opcional (ej. https://deck.knjpro.site)
 //                     para mostrar en logs y en el editor al emparejar.
+//   DECK_MDNS         0 apaga el descubrimiento mDNS/Bonjour en modo local
+//                     (default: encendido en local, apagado en público).
 
 const TRUTHY = new Set(['1', 'true', 'yes', 'on']);
 const FALSY = new Set(['0', 'false', 'no', 'off', '']);
@@ -38,6 +40,7 @@ export function runtimeFromEnv(env = {}, defaults = {}) {
   const host = (env.HOST && String(env.HOST).trim()) || defaults.host || '0.0.0.0';
   const dataDir = (env.DATA_DIR && String(env.DATA_DIR).trim()) || defaults.dataDir || null;
   const publicMode = parseBool(env.DECK_PUBLIC, 'DECK_PUBLIC');
+  const mdns = env.DECK_MDNS === undefined ? !publicMode : parseBool(env.DECK_MDNS, 'DECK_MDNS');
   const adminToken = env.DECK_ADMIN_TOKEN ? String(env.DECK_ADMIN_TOKEN) : null;
   if (adminToken !== null && adminToken.length < 16) {
     throw new Error('DECK_ADMIN_TOKEN demasiado corto: usá al menos 16 caracteres (ideal: 32+ aleatorios)');
@@ -46,5 +49,5 @@ export function runtimeFromEnv(env = {}, defaults = {}) {
   if (publicUrl !== null && !/^https?:\/\/[^/\s]+/.test(publicUrl)) {
     throw new Error(`DECK_PUBLIC_URL inválida: "${env.DECK_PUBLIC_URL}" (ej. https://deck.knjpro.site)`);
   }
-  return { port, host, dataDir, publicMode, adminToken, publicUrl };
+  return { port, host, dataDir, publicMode, adminToken, publicUrl, mdns };
 }

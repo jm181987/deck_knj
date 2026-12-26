@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
-import { readFileSync, statfsSync } from 'node:fs';
+import { readFileSync, readdirSync, statfsSync } from 'node:fs';
 
 // Stats reales de la PC sin dependencias. Todo best-effort: si una métrica
 // no se puede leer en ese SO, va null y el widget lo muestra como «—».
@@ -33,8 +33,79 @@ function disk() {
 
 cpuPercent(); // semilla: la primera medición real ya trae porcentaje
 
+export function parseThermalLinux(readDir = () => readdirSync('/sys/class/thermal'),
+  read = (f) => readFileSync(f, 'utf8')) {
+  try {
+    let best = null;
+    for (const name of readDir()) {
+      if (!name.startsWith('thermal_zone')) continue;
+      try {
+        const milli = Number(read(`/sys/class/thermal/${name}/temp`).trim());
+        if (Number.isFinite(milli) && milli > 0) {
+          const celsius = Math.round(milli / 100) / 10;
+          if (best === null || celsius > best) best = celsius;
+        }
+      } catch { /* zona sin lectura */ }
+    }
+    return best === null ? null : { celsius: best, source: 'thermal_zone' };
+  } catch { return null; }
+}
+
+export function parseWindowsTemperature(output) {
+  const value = Number(String(output || '').trim().replace(',', '.'));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  // MSAcpi_ThermalZoneTemperature viene en décimas de Kelvin.
+  const celsius = Math.round((value / 10 - 273.15) * 10) / 10;
+  return celsius > 0 && celsius < 130 ? { celsius, source: 'acpi' } : null;
+}
+
+let tempCache = { at: 0, value: null };
+async function temperature() {
+  if (Date.now() - tempCache.at < 30000) return tempCache.value;
+  let value = null;
+  if (process.platform === 'linux') {
+    value = parseThermalLinux();
+  } else if (process.platform === 'win32') {
+    const out = await run('powershell', ['-NoProfile', '-Command',
+      '(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue | Select-Object -First 1).CurrentTemperature']);
+    value = out ? parseWindowsTemperature(out) : null;
+  }
+  // macOS no expone temperatura sin herramientas de terceros/sudo: null honesto.
+  tempCache = { at: Date.now(), value };
+  return value;
+}
+
 let lastNet = null;
-function network() {
+let netCountersCache = { at: 0, value: null };
+async function netCounters() {
+  if (Date.now() - netCountersCache.at < 5000) return netCountersCache.value;
+  let value = null;
+  if (process.platform === 'win32') {
+    const out = await run('powershell', ['-NoProfile', '-Command',
+      '$s=Get-NetAdapterStatistics -ErrorAction SilentlyContinue; if($s){ "$((($s|Measure-Object ReceivedBytes -Sum).Sum)) $(($s|Measure-Object SentBytes -Sum).Sum))" }']);
+    const m = out?.trim().match(/^([\d.]+)\s+([\d.]+)$/);
+    if (m) value = { rx: Number(m[1]), tx: Number(m[2]) };
+  } else if (process.platform === 'darwin') {
+    const out = await run('netstat', ['-ib']);
+    if (out) {
+      let rx = 0, tx = 0, found = false;
+      for (const line of out.split('\n').slice(1)) {
+        const cols = line.trim().split(/\s+/);
+        // Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll
+        if (cols.length < 10 || cols[0] === 'lo0' || !cols[2].startsWith('<Link')) continue;
+        const ibytes = Number(cols[6]), obytes = Number(cols[9]);
+        if (Number.isFinite(ibytes) && Number.isFinite(obytes)) {
+          rx += ibytes; tx += obytes; found = true;
+        }
+      }
+      if (found) value = { rx, tx };
+    }
+  }
+  netCountersCache = { at: Date.now(), value };
+  return value;
+}
+
+async function network() {
   const addresses = [];
   for (const [name, list] of Object.entries(os.networkInterfaces())) {
     for (const a of list || []) {
@@ -58,6 +129,16 @@ function network() {
       }
       lastNet = { rx, tx, at: now };
     } catch { /* sin /proc: solo direcciones */ }
+  } else {
+    const counters = await netCounters();
+    if (counters) {
+      const now = Date.now();
+      if (lastNet && now > lastNet.at && counters.rx >= lastNet.rx && counters.tx >= lastNet.tx) {
+        rxRate = Math.round((counters.rx - lastNet.rx) / ((now - lastNet.at) / 1000));
+        txRate = Math.round((counters.tx - lastNet.tx) / ((now - lastNet.at) / 1000));
+      }
+      lastNet = { rx: counters.rx, tx: counters.tx, at: now };
+    }
   }
   return { addresses, rxRate, txRate };
 }
@@ -86,7 +167,9 @@ async function processes() {
       value = [...byName.values()].sort((a, b) => b.mem - a.mem).slice(0, 6);
     }
   } else {
-    const out = await run('ps', ['-eo', 'pcpu,pmem,comm', '--sort=-pcpu']);
+    const out = process.platform === 'darwin'
+      ? await run('ps', ['-Ao', 'pcpu,pmem,comm', '-r'])
+      : await run('ps', ['-eo', 'pcpu,pmem,comm', '--sort=-pcpu']);
     if (out) {
       value = out.split('\n').slice(1, 40)
         .map((l) => l.trim().match(/^([\d.]+)\s+([\d.]+)\s+(.+)$/))
@@ -108,7 +191,8 @@ export async function collectStats() {
     cpu: { percent: cpuPercent(), cores: os.cpus().length, model: os.cpus()[0]?.model || null },
     ram: { total: totalMem, free: freeMem, usedPercent: Math.round(100 * (1 - freeMem / totalMem)) },
     disk: disk(),
-    network: network(),
+    network: await network(),
+    temperature: await temperature(),
     system: {
       hostname: os.hostname(),
       platform: process.platform,

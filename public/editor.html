@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.4.0">
+<link rel="stylesheet" href="/css/app.css?v=0.5.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -53,7 +53,8 @@
       <button id="orient-portrait" class="orient-btn" aria-pressed="true"><span class="orient-ico portrait"></span>Vertical</button>
       <button id="orient-landscape" class="orient-btn" aria-pressed="false"><span class="orient-ico landscape"></span>Horizontal</button>
     </div>
-    <div class="phone-stage">
+    <div class="phone-stage" id="phone-stage">
+      <div class="phone-scaler" id="phone-scaler">
       <div class="phone-frame" id="phone-frame" data-orientation="portrait">
         <span class="phone-side-btn btn-vol-up" aria-hidden="true"></span>
         <span class="phone-side-btn btn-vol-down" aria-hidden="true"></span>
@@ -76,8 +77,9 @@
           <div class="phone-gesture" aria-hidden="true"></div>
         </div>
       </div>
+      </div>
     </div>
-    <p class="muted small center">Tocá un widget de la vista previa para editarlo. Guardá y en el teléfono tocá ⟳.</p>
+    <p class="muted small center preview-hint">Arrastrá widgets y páginas para ordenar. Todo se guarda solo y el panel se actualiza sin refresh.</p>
   </section>
 
   <aside class="editor-col col-right">
@@ -92,6 +94,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.4.0"></script>
+<script type="module" src="/js/editor.js?v=0.5.0"></script>
 </body>
 </html>

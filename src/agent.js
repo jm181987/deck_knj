@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import os from 'node:os';
 import { ConfigStore, TEMPLATES } from './config.js';
 import { AuthStore, isLoopback, safeEqual } from './auth.js';
 import { runtimeFromEnv } from './runtime.js';
@@ -11,6 +10,9 @@ import { collectStats } from './stats.js';
 import { findAction, runAction, runMedia } from './actions.js';
 import { WIDGETS } from './widgets.js';
 import { ensureIcons } from './icons.js';
+import { qrAscii, qrSvg } from './qr.js';
+import { adbReverse, adbStatus, connectionUrls, primaryPairingUrl } from './connection.js';
+import { startMdns } from './mdns.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -20,7 +22,7 @@ import { ensureIcons } from './icons.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -30,13 +32,7 @@ const MIME = {
 };
 
 export function lanUrls(port) {
-  const urls = [`http://127.0.0.1:${port}`];
-  for (const list of Object.values(os.networkInterfaces())) {
-    for (const a of list || []) {
-      if (a.family === 'IPv4' && !a.internal) urls.push(`http://${a.address}:${port}`);
-    }
-  }
-  return urls;
+  return connectionUrls(port).map((u) => u.url);
 }
 
 export function createAgent({ dataDir = null, env = {}, publicMode = null, adminToken = undefined } = {}) {
@@ -51,6 +47,12 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   if (publicMode !== null) runtime.publicMode = publicMode;
   if (adminToken !== undefined) runtime.adminToken = adminToken;
   const auth = new AuthStore(dir, { adminToken: runtime.adminToken });
+  // Paneles conectados por SSE: al guardar config se les avisa al instante.
+  const eventClients = new Set();
+  const broadcastConfig = () => {
+    const payload = `event: config\ndata: ${JSON.stringify({ version: store.version })}\n\n`;
+    for (const res of eventClients) { try { res.write(payload); } catch { eventClients.delete(res); } }
+  };
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -100,9 +102,38 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     // --- Solo admin / localhost ---
     if (path === '/api/pairing' && method === 'GET') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo desde la PC o con token admin' });
-      const urls = runtime.publicUrl ? [runtime.publicUrl]
-        : runtime.publicMode ? [] : lanUrls(runtime.port);
-      return json(res, 200, { ok: true, code: auth.pairCode, urls });
+      const connections = runtime.publicMode
+        ? (runtime.publicUrl ? [{ url: runtime.publicUrl, kind: 'public' }] : [])
+        : connectionUrls(runtime.port);
+      const base = runtime.publicMode
+        ? runtime.publicUrl
+        : primaryPairingUrl(runtime.port, runtime.publicUrl);
+      const pairUrl = base ? `${base}/?pair=${auth.pairCode}` : null;
+      return json(res, 200, {
+        ok: true, code: auth.pairCode,
+        urls: connections.map((u) => u.url), connections,
+        pairUrl, qrSvg: pairUrl ? qrSvg(pairUrl) : null,
+        mdns: runtime.mdns && !runtime.publicMode
+          ? { service: '_deck-knj._tcp.local' } : null,
+      });
+    }
+    if (path === '/api/connection' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, {
+        ok: true, mode: runtime.publicMode ? 'public' : 'local',
+        connections: runtime.publicMode ? [] : connectionUrls(runtime.port),
+        publicUrl: runtime.publicUrl,
+        adb: runtime.publicMode
+          ? { present: false, devices: [], error: 'USB/adb solo aplica al agente local.' }
+          : await adbStatus(),
+      });
+    }
+    if (path === '/api/connection/adb-reverse' && method === 'POST') {
+      if (!isAdmin(req) || runtime.publicMode) {
+        return json(res, 401, { ok: false, error: 'Solo admin en el agente local' });
+      }
+      const result = await adbReverse(runtime.port);
+      return json(res, result.ok ? 200 : 400, result);
     }
     if (path === '/api/pairing/regenerate' && method === 'POST') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
@@ -122,7 +153,25 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       const body = await readBody(req);
       if (!body?.pages) return json(res, 400, { ok: false, error: 'Falta pages[]' });
       const result = store.updatePages(body.pages);
+      if (result.ok) broadcastConfig();
       return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/events' && method === 'GET') {
+      if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write(`event: config\ndata: ${JSON.stringify({ version: store.version })}\n\n`);
+      eventClients.add(res);
+      const heartbeat = setInterval(() => {
+        try { res.write(': latido\n\n'); } catch { clearInterval(heartbeat); }
+      }, 25000);
+      heartbeat.unref?.();
+      req.on('close', () => { clearInterval(heartbeat); eventClients.delete(res); });
+      return;
     }
     // --- Dispositivo emparejado o admin ---
     // Todo lo demás exige token: en modo público solo quedan abiertos
@@ -188,7 +237,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
-  return { server, store, auth, runtime };
+  return { server, store, auth, runtime, broadcastConfig, eventClients };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -199,9 +248,22 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       console.log(`  Escuchando en ${runtime.host}:${runtime.port} (detrás del proxy)`);
       if (runtime.publicUrl) console.log(`  Panel: ${runtime.publicUrl}   Editor: ${runtime.publicUrl}/editor`);
     } else {
-      for (const u of lanUrls(runtime.port)) console.log(`  Panel/editor: ${u}   (editor: ${u}/editor)`);
+      for (const u of connectionUrls(runtime.port)) {
+        const label = { lan: 'Wi-Fi', tailscale: 'Tailscale', local: 'Esta PC' }[u.kind] || u.kind;
+        console.log(`  Panel/editor (${label}): ${u.url}   (editor: ${u.url}/editor)`);
+      }
+      if (runtime.mdns) {
+        const mdns = startMdns({ port: runtime.port, log: (m) => console.log(`  ${m}`) });
+        console.log(`  Descubrimiento: http://${mdns.host}:${runtime.port} (mDNS/Bonjour)`);
+      }
     }
     console.log(`  Código de pairing (un solo uso): ${auth.pairCode}`);
+    const pairBase = runtime.publicMode ? runtime.publicUrl
+      : primaryPairingUrl(runtime.port, runtime.publicUrl);
+    if (pairBase) {
+      console.log(`  Escaneá con la cámara del teléfono o la app Deck KNJ:`);
+      console.log(qrAscii(`${pairBase}/?pair=${auth.pairCode}`));
+    }
     if (auth.adminFromEnv) {
       console.log('  Token admin: fijado por DECK_ADMIN_TOKEN.');
     } else if (auth.adminTokenOnce) {
@@ -211,7 +273,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       }
     }
     console.log(runtime.publicMode
-      ? '  En el teléfono: abrí la URL pública, ingresá el código e instalá la PWA.'
-      : '  En el teléfono: abrí la URL de red local, ingresá el código e instalá la PWA.');
+      ? '  En el teléfono: escaneá el QR o abrí la URL pública e instalá la PWA.'
+      : '  En el teléfono: escaneá el QR (Wi-Fi), usá la app Android o conectá por USB con adb reverse.');
   });
 }

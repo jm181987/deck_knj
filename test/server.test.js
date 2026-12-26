@@ -90,9 +90,9 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
 test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const { readFile } = await import('node:fs/promises');
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(index, /app\.css\?v=0\.4\.0/);
-  assert.match(index, /panel\.js\?v=0\.4\.0/);
-  for (const path of ['/', '/css/app.css?v=0.4.0', '/js/panel.js?v=0.4.0', '/sw.js']) {
+  assert.match(index, /app\.css\?v=0\.5\.0/);
+  assert.match(index, /panel\.js\?v=0\.5\.0/);
+  for (const path of ['/', '/css/app.css?v=0.5.0', '/js/panel.js?v=0.5.0', '/sw.js']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('cache-control'), 'no-cache', path);
@@ -112,10 +112,12 @@ test('vista previa: teléfono realista, orientación y escala por alto', async (
   assert.match(editor, /btn-power/);
   assert.match(editor, /phone-gesture/);
   assert.match(editor, /id="orient-landscape"/);
-  assert.match(css, /aspect-ratio:9\/19\.5/);
-  assert.match(css, /data-orientation="landscape"[^}]*aspect-ratio:19\.5\/9/);
-  assert.match(css, /--phone-h:calc\(100dvh/);
-  assert.match(css, /data-orientation="landscape"\] #preview \.grid\{grid-template-columns:repeat\(4,1fr\)\}/);
+  // Tamaño lógico real de teléfono, escalado solo para caber (sin cqi).
+  assert.match(css, /width:390px;height:844px/);
+  assert.match(css, /data-orientation="landscape"[^}]*width:844px;height:390px/);
+  assert.doesNotMatch(css, /cqi/);
+  assert.match(editorJs, /fitPhone/);
+  assert.match(css, /data-orientation="landscape"\] #preview \.grid\{grid-template-columns:repeat\(4,1fr\)/);
   assert.match(editorJs, /deck-preview-orientation/);
 });
 

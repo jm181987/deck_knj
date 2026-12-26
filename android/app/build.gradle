@@ -7,8 +7,20 @@ android {
         applicationId "site.knjpro.deck"
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName "0.1.0"
+        versionCode 5
+        versionName "0.5.0"
     }
-    buildTypes { release { minifyEnabled false } }
+    buildTypes {
+        release { minifyEnabled false }
+        debug { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Escaneo de QR de pairing (ZXing embebido, sin servicios de Google).
+    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
 }

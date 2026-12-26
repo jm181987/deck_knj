@@ -16,11 +16,11 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Agente Windows | 🟡 | Node corre en Windows; falta instalador y arranque al iniciar sesión |
-| Agente Linux | 🟡 | Node corre; faltan paquetes .deb/.rpm/tar.gz |
-| Agente macOS | 🟡 | Node corre; falta app de barra de menú |
+| Agente Windows | 🟡 | `start-deck.bat` + autostart; falta instalador .exe y bandeja |
+| Agente Linux | 🟡 | `start-deck.sh` + systemd de usuario; faltan .deb/.rpm/tar.gz |
+| Agente macOS | 🟡 | `start-deck.command` + LaunchAgent; falta app de barra de menú |
 | Icono bandeja/menú + ajustes en navegador | 🟡 | Editor en navegador sí; bandeja no |
-| Instalador sin terminal / script de instalación | ⬜ | Hoy: clonar repo + `npm start` |
+| Instalador sin terminal / script de instalación | 🟡 | Doble clic por SO + autostart; falta instalador empaquetado |
 | Actualizaciones del agente | 🟡 | Coolify auto-despliega por webhook; agente local se actualiza a mano |
 | Sin cuenta, sin nube, sin root | ✅ | Pairing local + token por teléfono |
 | Deploy en servidor propio (Coolify) | ✅ | Extra de Deck KNJ, no está en la referencia |
@@ -30,18 +30,18 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Capacidad | Estado | Nota |
 |---|---|---|
 | Panel pantalla completa en Android | ✅ | PWA instalable, wake lock |
-| App Android nativa (APK) | 🟡 | Wrapper WebView en `android/` sin compilar; falta APK firmada |
+| App Android nativa (APK) | 🟡 | App completa (conexión, QR, reconexión, volumen); APK debug en Actions, falta firmada/release |
 | Conexión Wi-Fi con pairing | ✅ | Código de 6 dígitos de un solo uso |
-| Pairing con QR + código de verificación | ⬜ | |
-| Conexión USB (adb, depuración) | ⬜ | Despertar/abrir panel al conectar, instalar app por USB |
+| Pairing con QR + código de verificación | ✅ | QR propio en consola/editor, auto-pairing al escanear; falta verificar escaneo en teléfono real |
+| Conexión USB (adb, depuración) | 🟡 | `adb reverse` desde el editor con detección; falta despertar al enchufar e instalar por USB |
 | Fallback automático USB/Wi-Fi | ⬜ | |
-| Tailscale | 🟡 | Funciona si el agente escucha en la red Tailscale; falta guía/detección |
+| Tailscale | ✅ | IP 100.x detectada y etiquetada en consola/editor + guía |
 | Panel en navegador (iPhone/iPad/tablet) | ✅ | La PWA abre en cualquier navegador moderno |
 | App iOS nativa | ⬜ | |
 | Multi-teléfono, cada uno con su layout | 🟡 | Varios teléfonos emparejados sí; layout compartido, no por teléfono |
 | Un teléfono entre varias PC emparejadas | ⬜ | |
 | Actualización de la app desde el panel | 🟡 | PWA se actualiza sola (SW versionado); APK no |
-| Teclas de volumen para cambiar página | ⬜ | Requiere app nativa |
+| Teclas de volumen para cambiar página | ✅ | En la app Android (falta prueba en teléfono real) |
 
 ## Editor visual
 
@@ -49,7 +49,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 |---|---|---|
 | Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto |
 | Páginas múltiples, swipe y puntos | ✅ | |
-| Agregar/quitar/reordenar widgets | ✅ | Botones antes/después; falta arrastrar y soltar |
+| Agregar/quitar/reordenar widgets | ✅ | Drag and drop en preview y páginas + botones antes/después |
 | Redimensionar widgets | 🟡 | Tamaños 1x1–2x2; falta grilla fina tipo 12×6 |
 | Plantillas | 🟡 | 5 propias; la referencia trae ~36 |
 | Apariencia global/por página/por widget | ⬜ | Fuentes, tamaños, esquinas, superficies, presets |
@@ -63,7 +63,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 |---|---|---|
 | Este dispositivo: batería, conexión, memoria/núcleos, almacenamiento, pantalla, sistema, reloj | ✅ | APIs del navegador; lo no expuesto se declara |
 | Stats PC: CPU, RAM, disco, red, sistema, procesos | ✅ | Etiquetados Servidor/Esta PC según modo |
-| GPU, sensores, temperaturas | ⬜ | NVIDIA/AMD/Intel, LibreHardwareMonitor |
+| GPU, sensores, temperaturas | 🟡 | Temperatura CPU Linux/Windows best-effort; GPU/sensores faltan |
 | Gráficos históricos y detalle CPU/GPU | ⬜ | |
 | Ping y detalle de red | ⬜ | |
 | Control de procesos (matar, prioridad) | ⬜ | |
@@ -95,15 +95,19 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 ## Fases ordenadas
 
-1. **Base sólida (en curso):** panel/editor/pairing/Coolify, datos de este
+1. **Base sólida (hecha):** panel/editor/pairing/Coolify, datos de este
    dispositivo, teléfono realista en la vista previa.
-2. **IA KNJ:** cuotas y sesiones de Claude/Codex, permisos desde el
+2. **Agente local + app Android + conexión (hecha en v0.5.0):** scripts
+   por SO con autostart, QR de pairing, mDNS, Tailscale detectado, USB
+   adb reverse, app Android con APK debug en Actions, drag and drop y
+   cambios sin refresh por SSE. Pendiente de verificar en vivo: escaneo
+   QR y APK en teléfono real, agente en Windows/macOS reales.
+3. **IA KNJ:** cuotas y sesiones de Claude/Codex, permisos desde el
    teléfono, widgets de bots/CRM/prospección KNJ.
-3. **PC completa:** GPU/sensores, gráficos, ping, control de procesos,
+4. **PC completa:** GPU/sensores, gráficos, ping, control de procesos,
    «ahora suena», audio por app/micrófono, macros y combinaciones de teclas.
-4. **Automatización y hogar:** notificaciones, reglas, MQTT, Home Assistant,
+5. **Automatización y hogar:** notificaciones, reglas, MQTT, Home Assistant,
    clima/calendario/temporizadores/radio.
-5. **Distribución:** instaladores Windows/Linux/macOS con arranque al
-   iniciar sesión, APK firmada, USB/adb, QR de pairing, actualizaciones.
-6. **Escala:** layout por teléfono, multi-PC, grilla fina, arrastrar y
-   soltar, apariencia por widget, Smart Stack, idiomas es/pt/en y luego más.
+6. **Distribución y escala:** instaladores empaquetados, APK firmada,
+   actualizaciones, layout por teléfono, multi-PC, grilla fina,
+   apariencia por widget, Smart Stack, idiomas es/pt/en y luego más.

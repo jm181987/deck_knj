@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Deck KNJ</string>
+    <string name="setup_title">Deck KNJ</string>
+    <string name="setup_subtitle">Conectá este teléfono con el agente de tu PC o tu servidor.</string>
+    <string name="agent_url_hint">URL del agente (ej. http://192.168.1.50:8766)</string>
+    <string name="pair_code_hint">Código de pairing (6 dígitos, opcional si escaneás el QR)</string>
+    <string name="connect">Conectar</string>
+    <string name="scan_qr">Escanear QR</string>
+    <string name="scan_prompt">Apuntá al QR que muestra el agente o el editor</string>
+    <string name="retry">Reintentar</string>
+    <string name="change_agent">Cambiar agente</string>
+    <string name="connection_error">No pude conectar con el agente. Revisá que esté corriendo y que el teléfono esté en la misma red Wi-Fi (o conectado por USB/Tailscale).</string>
+    <string name="invalid_url">Esa URL no parece válida. Ejemplo: http://192.168.1.50:8766</string>
+    <string name="invalid_qr">Ese QR no es de Deck KNJ. Escaneá el que muestra el agente o el editor.</string>
+    <string name="settings">Ajustes de conexión</string>
+</resources>

@@ -159,7 +159,7 @@ export const RENDERERS = {
   }),
   system: statWidget((el, s, src) => {
     el.innerHTML = `${head('⬢', `Sistema · ${src}`)}<div class="big mid">${esc(s?.system.hostname || '—')}</div>
-      <div class="sub">${esc(s?.system.platform || '')} ${esc(s?.system.release || '')}<br>Encendido ${dur(s?.system.uptimeSec)}</div>`;
+      <div class="sub">${esc(s?.system.platform || '')} ${esc(s?.system.release || '')}<br>Encendido ${dur(s?.system.uptimeSec)}${s?.temperature ? ` · ${s.temperature.celsius} °C` : ''}</div>`;
   }),
   processes: statWidget((el, s, src) => {
     const rows = (s?.processes || []).slice(0, 6).map((p) =>

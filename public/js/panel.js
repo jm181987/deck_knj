@@ -1,10 +1,12 @@
-import { RENDERERS } from './widgets.js?v=0.4.0';
+import { RENDERERS } from './widgets.js?v=0.5.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
 let updaters = [];
 let stats = null, webhooks = {}, mode = 'local';
 let pageNames = [];
+let configVersion = null;
+const widgetCache = new Map(); // id -> { el, update, signature }
 
 async function api(path, opts = {}) {
   try {
@@ -40,8 +42,8 @@ function showPanel() {
   panel.hidden = false; panel.style.display = 'flex';
 }
 
-async function loadPanel(fromPairing = false) {
-  const cfg = await api('/api/config');
+async function loadPanel(fromPairing = false, providedCfg = null) {
+  const cfg = providedCfg || await api('/api/config');
   mode = cfg.mode || mode;
   if (!cfg.ok) {
     showPairing(fromPairing
@@ -49,12 +51,14 @@ async function loadPanel(fromPairing = false) {
       : '');
     return;
   }
-  showPanel();
-  for (const u of updaters) u.stop?.();
-  updaters = [];
-  pageNames = cfg.pages.map((p) => p.name);
   const pagesEl = $('#pages');
-  pagesEl.innerHTML = '';
+  const keepPage = pagesEl.clientWidth
+    ? Math.round(pagesEl.scrollLeft / pagesEl.clientWidth) : 0;
+  configVersion = cfg.version ?? configVersion;
+  showPanel();
+  pageNames = cfg.pages.map((p) => p.name);
+  const seen = new Set();
+  const sections = [];
   for (const page of cfg.pages) {
     const section = document.createElement('section');
     section.className = 'page';
@@ -63,18 +67,96 @@ async function loadPanel(fromPairing = false) {
     grid.className = 'grid';
     section.appendChild(grid);
     for (const w of page.widgets) {
-      const el = document.createElement('div');
-      el.className = `widget span-${w.span || '1x1'}`;
-      grid.appendChild(el);
-      const renderer = RENDERERS[w.type];
-      if (!renderer) { el.innerHTML = `<div class="w-head"><h3>${w.type}</h3></div><div class="sub">Widget desconocido</div>`; continue; }
-      const update = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, api, toast, mode });
-      if (typeof update === 'function') updaters.push(update);
+      seen.add(w.id);
+      const signature = `${w.type}|${JSON.stringify(w.props || {})}`;
+      let entry = widgetCache.get(w.id);
+      if (entry && entry.signature !== signature) {
+        entry.update?.stop?.();
+        widgetCache.delete(w.id);
+        entry = null;
+      }
+      if (!entry) {
+        const el = document.createElement('div');
+        const renderer = RENDERERS[w.type];
+        let update = null;
+        if (!renderer) {
+          el.innerHTML = `<div class="w-head"><h3>${w.type}</h3></div><div class="sub">Widget desconocido</div>`;
+        } else {
+          const mounted = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, api, toast, mode });
+          if (typeof mounted === 'function') update = mounted;
+        }
+        entry = { el, update, signature };
+        widgetCache.set(w.id, entry);
+      }
+      // Reusar el elemento montado preserva estado local: notas, tareas,
+      // pomodoro en marcha. Solo cambia clase de tamaño y posición.
+      entry.el.className = `widget span-${w.span || '1x1'}`;
+      grid.appendChild(entry.el);
     }
-    pagesEl.appendChild(section);
+    sections.push(section);
   }
+  for (const [id, entry] of widgetCache) {
+    if (!seen.has(id)) { entry.update?.stop?.(); widgetCache.delete(id); }
+  }
+  updaters = [...widgetCache.values()].map((e) => e.update).filter(Boolean);
+  pagesEl.replaceChildren(...sections);
   drawDots(cfg.pages.length);
+  const target = Math.max(0, Math.min(cfg.pages.length - 1, keepPage));
+  if (target > 0) pagesEl.scrollTo({ left: target * pagesEl.clientWidth });
   refreshStats();
+}
+
+// Cambios sin refresh: SSE con token (fetch streaming, EventSource no
+// puede mandar Authorization). Al guardar en el editor, el agente avisa
+// y este panel recarga su config solo, preservando página y estado.
+let eventsStarted = false;
+async function startLiveUpdates() {
+  if (eventsStarted || !token) return;
+  eventsStarted = true;
+  let failures = 0;
+  while (token) {
+    try {
+      const res = await fetch('/api/events', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok || !res.body) throw new Error(`events ${res.status}`);
+      failures = 0;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let split;
+        while ((split = buffer.indexOf('\n\n')) >= 0) {
+          const chunk = buffer.slice(0, split);
+          buffer = buffer.slice(split + 2);
+          const dataLine = chunk.split('\n').find((l) => l.startsWith('data:'));
+          if (!dataLine) continue;
+          try {
+            const data = JSON.parse(dataLine.slice(5).trim());
+            if (data.version != null && configVersion != null
+                && data.version !== configVersion) {
+              await loadPanel();
+              toast('✓ Panel actualizado');
+            } else if (data.version != null && configVersion == null) {
+              configVersion = data.version;
+            }
+          } catch { /* evento roto: ignorar */ }
+        }
+      }
+    } catch { failures += 1; }
+    // Fallback: mientras SSE no conecta, revisar versión cada 5 s.
+    const cfg = await api('/api/config');
+    if (cfg.ok && cfg.version != null && configVersion != null
+        && cfg.version !== configVersion) {
+      await loadPanel(false, cfg);
+      toast('✓ Panel actualizado');
+    }
+    await new Promise((r) => setTimeout(r, Math.min(15000, 2000 * (failures + 1))));
+  }
+  eventsStarted = false;
 }
 
 function drawDots(n) {
@@ -128,7 +210,7 @@ $('#pair-btn').onclick = async () => {
   token = r.token;
   localStorage.setItem('deck-token', token);
   showPanel();
-  loadPanel(true);
+  loadPanel(true).then(startLiveUpdates);
 };
 $('#pair-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#pair-btn').click(); });
 
@@ -163,5 +245,12 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
 }
 
-if (token) loadPanel(); else showPairing();
+const pairFromQr = new URLSearchParams(location.search).get('pair');
+if (pairFromQr && /^\d{6}$/.test(pairFromQr) && !token) {
+  // Llegó escaneando el QR del agente/editor: emparejar directo.
+  $('#pair-code').value = pairFromQr;
+  showPairing('Código del QR cargado. Emparejando…');
+  history.replaceState(null, '', location.pathname);
+  $('#pair-btn').click();
+} else if (token) loadPanel().then(startLiveUpdates); else showPairing();
 setInterval(() => { if (token && !document.hidden) refreshStats(); }, 2000);

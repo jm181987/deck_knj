@@ -39,19 +39,25 @@ export function runAction(action) {
 // más allá del nombre del comando validado contra esta tabla.
 const MEDIA = {
   linux: {
-    'play-pause': ['playerctl', ['play-pause']],
-    next: ['playerctl', ['next']],
-    prev: ['playerctl', ['previous']],
-    'vol-up': ['pactl', ['set-sink-volume', '@DEFAULT_SINK@', '+5%']],
-    'vol-down': ['pactl', ['set-sink-volume', '@DEFAULT_SINK@', '-5%']],
-    mute: ['pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle']],
+    'play-pause': [['playerctl', ['play-pause']]],
+    next: [['playerctl', ['next']]],
+    prev: [['playerctl', ['previous']]],
+    'vol-up': [['pactl', ['set-sink-volume', '@DEFAULT_SINK@', '+5%']],
+      ['wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', '5%+']],
+      ['amixer', ['set', 'Master', '5%+']]],
+    'vol-down': [['pactl', ['set-sink-volume', '@DEFAULT_SINK@', '-5%']],
+      ['wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', '5%-']],
+      ['amixer', ['set', 'Master', '5%-']]],
+    mute: [['pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle']],
+      ['wpctl', ['set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle']],
+      ['amixer', ['set', 'Master', 'toggle']]],
   },
   darwin: {
     'play-pause': ['osascript', ['-e', 'tell application "Music" to playpause']],
     next: ['osascript', ['-e', 'tell application "Music" to next track']],
     prev: ['osascript', ['-e', 'tell application "Music" to previous track']],
-    'vol-up': ['osascript', ['-e', 'set volume output volume ((output volume of (get volume settings)) + 6)']],
-    'vol-down': ['osascript', ['-e', 'set volume output volume ((output volume of (get volume settings)) - 6)']],
+    'vol-up': ['osascript', ['-e', 'set volume output volume (min of {100, ((output volume of (get volume settings)) + 6)})']],
+    'vol-down': ['osascript', ['-e', 'set volume output volume (max of {0, ((output volume of (get volume settings)) - 6)})']],
     mute: ['osascript', ['-e', 'set volume output muted not (output muted of (get volume settings))']],
   },
   win32: {
@@ -74,10 +80,17 @@ export function runMedia(command, platform = process.platform) {
   if (!MEDIA_COMMANDS.includes(command)) return Promise.resolve({ ok: false, error: 'Comando media desconocido.' });
   const entry = MEDIA[platform]?.[command];
   if (!entry) return Promise.resolve({ ok: false, error: `Media no soportado en ${platform}.` });
+  // Linux trae alternativas (pactl -> wpctl -> amixer); el resto, un comando.
+  const attempts = Array.isArray(entry[0]) ? entry : [entry];
   return new Promise((resolve) => {
-    execFile(entry[0], entry[1], { timeout: 5000, windowsHide: true }, (err) =>
-      resolve(err
-        ? { ok: false, error: `No se pudo (${entry[0]}): ${err.message.split('\n')[0]}` }
-        : { ok: true, command }));
+    const tryAt = (i) => {
+      const [cmd, args] = attempts[i];
+      execFile(cmd, args, { timeout: 5000, windowsHide: true }, (err) => {
+        if (!err) return resolve({ ok: true, command });
+        if (i + 1 < attempts.length) return tryAt(i + 1);
+        resolve({ ok: false, error: `No se pudo (${attempts.map((a) => a[0]).join('/')}): ${err.message.split('\n')[0]}` });
+      });
+    };
+    tryAt(0);
   });
 }

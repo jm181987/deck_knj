@@ -43,8 +43,18 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
   (`DECK_PUBLIC=1`, Coolify) localhost ya no da admin: todo exige token.
-- **Wrapper Android nativo** en `android/` (fuente, todavía sin compilar:
-  la vía verificada de la v1 es la PWA instalable — ver `android/README.md`).
+- **App Android nativa** en `android/`: pantalla de conexión con escaneo
+  de QR, pantalla siempre encendida, reconexión automática y teclas de
+  volumen para cambiar de página. El APK debug se compila en GitHub
+  Actions en cada push (artefacto `deck-knj-debug-apk`); ver
+  `android/README.md`. La PWA instalable sigue funcionando igual.
+- **Conexión completa**: Wi-Fi con QR de pairing (en consola y editor),
+  descubrimiento mDNS/Bonjour (`_deck-knj._tcp.local`), Tailscale
+  detectado automáticamente y USB vía `adb reverse` desde el editor.
+- **Drag and drop + cambios sin refresh**: ordená widgets y páginas
+  arrastrando en el editor; cada cambio se autoguardada y el panel del
+  teléfono se actualiza solo por SSE, sin tocar refresh y preservando
+  página, notas, tareas y pomodoro.
 
 ## Cómo correr el agente
 
@@ -56,15 +66,29 @@ cd deck_knj
 npm start
 ```
 
-En **Windows** es lo mismo desde PowerShell o CMD (instalá Node LTS desde
-nodejs.org). Al arrancar, la consola muestra:
+O con doble clic, sin terminal: **`start-deck.bat`** (Windows),
+**`start-deck.command`** (macOS) o **`./start-deck.sh`** (Linux).
+Verifican que Node esté y sea 18+ antes de arrancar.
+
+**Arranque automático al iniciar sesión** (opcional):
+
+- Windows: `powershell -ExecutionPolicy Bypass -File scripts\autostart-windows.ps1`
+  (acceso directo en la carpeta Inicio).
+- Linux: `bash scripts/autostart-linux.sh` (systemd de usuario).
+- macOS: `bash scripts/autostart-macos.sh` (LaunchAgent).
+
+Al arrancar, la consola muestra las URLs por tipo de conexión, el código
+de pairing y un **QR** para escanear con el teléfono:
 
 ```
 Deck KNJ — agente en marcha
-  Panel/editor: http://127.0.0.1:8766   (editor: http://127.0.0.1:8766/editor)
-  Panel/editor: http://192.168.1.50:8766   (editor: http://192.168.1.50:8766/editor)
+  Panel/editor (Wi-Fi): http://192.168.1.50:8766   (editor: …/editor)
+  Panel/editor (Tailscale): http://100.101.102.103:8766
+  Panel/editor (Esta PC): http://127.0.0.1:8766
+  mDNS: mi-pc.local y _deck-knj._tcp.local (puerto 8766)
   Código de pairing (un solo uso): 123456
-  Token admin (guardalo, se muestra una sola vez): …
+  Escaneá con la cámara del teléfono o la app Deck KNJ:
+  █▀▀▀▀▀█ …
 ```
 
 La primera vez se crea `data/config.json` (tu configuración) y
@@ -73,33 +97,56 @@ La primera vez se crea `data/config.json` (tu configuración) y
 > Windows puede pedir permiso de firewall la primera vez: permití el acceso
 > en **redes privadas** para que el teléfono pueda conectar.
 
-## Conectar el teléfono (Wi-Fi)
+## Conectar el teléfono
 
-1. Teléfono y PC en la **misma red Wi-Fi**.
-2. En el navegador del teléfono abrí la URL de red local que mostró el
-   agente, ej. `http://192.168.1.50:8766`.
-3. Ingresá el **código de pairing** de 6 dígitos y un nombre para el teléfono.
-4. Menú del navegador (Chrome) → **«Instalar app»** / «Agregar a pantalla
-   de inicio». Queda como app a pantalla completa con icono propio.
-5. Dejá el teléfono enchufado junto al teclado: el panel mantiene la
-   pantalla encendida mientras está abierto.
+**Wi-Fi con QR (recomendado):** teléfono y PC en la misma red. Escaneá
+el QR de la consola del agente o del editor («Acceso y teléfono») con la
+cámara o con la app Deck KNJ: abre el panel y empareja solo. También
+podés abrir la URL Wi-Fi a mano e ingresar el código de 6 dígitos.
 
-Para emparejar otro teléfono: en el editor (`/editor` desde la PC) hay un
-código nuevo, o reiniciá el agente. Cada código sirve **una sola vez**.
+**App Android:** descargá el APK debug desde GitHub Actions (artefacto
+`deck-knj-debug-apk` de la última corrida de «Android APK»), instalalo y
+escaneá el QR o pegá la URL. Queda guardada; si se corta, reintenta sola.
+Teclas de volumen = página siguiente/anterior. El botón ⚙ cambia de agente.
+
+**PWA:** en Chrome del teléfono, menú → **«Instalar app»**. Pantalla
+completa, icono propio y wake lock, sin APK.
+
+**USB sin Wi-Fi:** con depuración USB activada y
+[Android platform-tools](https://developer.android.com/tools/releases/platform-tools)
+instalado en la PC, en el editor → «Acceso y teléfono» tocá **Activar USB
+(adb reverse)**. En el teléfono abrí `http://127.0.0.1:8766` (o esa URL
+en la app): el tráfico va por el cable.
+
+**Tailscale:** si la PC y el teléfono están en tu tailnet, el agente
+detecta la IP `100.x` y la muestra como URL Tailscale (también en el
+editor). Usá esa URL en la app o el navegador, desde cualquier red.
+
+**Descubrimiento mDNS:** en modo local el agente se anuncia como
+`_deck-knj._tcp.local` y `<equipo>.local` (Bonjour). Se apaga con
+`DECK_MDNS=0`. En modo público (Coolify) no se anuncia.
+
+Para emparejar otro teléfono: en el editor hay QR y código nuevos, o
+reiniciá el agente. Cada código sirve **una sola vez**. Varios teléfonos
+pueden estar emparejados a la vez; se revocan desde el editor.
 
 ## Editor
 
 Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
 
 - Creás/borrás/renombrás páginas y agregás widgets con su tamaño y props.
+- **Arrastrás para ordenar**: widgets desde el asa ⠿ en la vista previa y
+  páginas desde el asa en la lista, con indicador de dónde cae (mouse y
+  touch). Los botones Antes/Después siguen como alternativa.
+- **Autoguardado en vivo**: cada cambio se guarda solo y el panel del
+  teléfono se actualiza al instante por SSE, sin refresh.
 - Aplicás plantillas: Inicio, Este dispositivo, Servidor, Control, Productividad.
 - La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
-  se escala sola al alto de la ventana y la grilla responde como en el
-  teléfono real (2 columnas vertical, 4 horizontal).
+  se renderiza a tamaño lógico real (390×844) y se escala solo lo
+  necesario para caber: texto legible como en el panel real.
 - Ves la **vista previa en vivo** con datos reales.
 - Ves el código de pairing y revocás teléfonos emparejados.
-- **Guardar en el agente** persiste en `data/config.json`; en el teléfono
-  tocá ⟳ para tomar los cambios.
+- Todo persiste en `data/config.json`; el botón Guardar fuerza el guardado.
 
 Desde otro equipo, el editor pide el **token admin** (el que se mostró una
 sola vez al primer arranque, o el valor de `DECK_ADMIN_TOKEN` si lo
@@ -202,7 +249,8 @@ las acciones que vos, el dueño, definís en `data/config.json`:
 - `type: "app"` lanza `command` + `args` **sin shell** (execFile/spawn).
 - Después, en el editor agregás un widget «Botón de acción» y elegís la acción.
 
-Media/volumen usa comandos fijos por SO: `playerctl`/`pactl` en Linux,
+Media/volumen usa comandos fijos por SO: `playerctl` y
+`pactl`→`wpctl`→`amixer` en Linux,
 AppleScript en macOS, teclas multimedia vía PowerShell en Windows.
 Best-effort: si el comando no existe, el panel muestra el error.
 
@@ -243,7 +291,10 @@ deck_knj/
     runtime.js   Variables de entorno (PORT/DATA_DIR/DECK_PUBLIC/…)
     config.js    Config del dueño, plantillas, validación, allowlist
     auth.js      Pairing, tokens (hash), dispositivos, webhooks
-    stats.js     CPU/RAM/disco/red/procesos por SO, best-effort
+    stats.js     CPU/RAM/disco/red/procesos/temperatura por SO, best-effort
+    qr.js        QR de pairing propio (SVG + consola), sin dependencias
+    connection.js Wi-Fi/Tailscale/adb: detección y comandos fijos
+    mdns.js      Descubrimiento mDNS/Bonjour propio
     actions.js   Ejecución allowlist + media/volumen por SO
     widgets.js   Registro de widgets (fuente de verdad)
   public/
@@ -253,7 +304,9 @@ deck_knj/
     js/editor.js CRUD de páginas/widgets + vista previa
     js/widgets.js Render de cada widget
     manifest.webmanifest / sw.js / icons/
-  android/       Wrapper nativo WebView (fuente, sin compilar aún)
+  android/       App nativa: conexión + QR + reconexión (APK en Actions)
+  scripts/       Arranque automático por SO
+  start-deck.*   Arranque con doble clic por SO
   test/          node:test — config, auth, allowlist, stats, servidor
   data/          (se crea al correr, fuera de git) config.json + state.json
   Dockerfile     Imagen para Coolify/Docker (puerto 8766, volumen /app/data)
@@ -283,12 +336,11 @@ La meta es la paridad funcional completa con PhoneBox; el checklist con
 estado (hecho/parcial/falta) y fases ordenadas vive en
 [docs/PARIDAD.md](docs/PARIDAD.md). Resumen:
 
-- Conexión USB/adb (sin Wi-Fi) y despertar el panel al enchufar.
-- APK firmada del wrapper Android + releases.
+- Despertar el panel al enchufar USB y fallback automático USB/Wi-Fi.
+- APK firmada + releases (hoy: APK debug desde Actions).
 - Más widgets: clima sin clave (configurable), calendario, GitHub/CI,
   cuotas de IA, y widgets propios de KNJ (estado de bots, CRM, prospección).
-- Pairing con QR.
-- Varios agentes: un teléfono, varias PCs.
+- Varios agentes: un teléfono, varias PCs; layout por teléfono.
 
 ## Licencia
 
