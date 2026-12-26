@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (v0.7.0: 74 widgets).
+// Registro de widgets de Deck KNJ (v0.8.0: 87 widgets).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -12,7 +12,8 @@
 // públicas sin clave; lo que no se puede medir se declara en el widget.
 
 export const WIDGET_CATEGORIES = ['Este dispositivo', 'Esta PC / Servidor',
-  'Tiempo', 'Productividad', 'Web y datos', 'Control', 'IA', 'KNJ'];
+  'Tiempo', 'Productividad', 'Web y datos', 'Control', 'IA',
+  'Automatización / Casa', 'KNJ'];
 
 export const WIDGETS = [
   {"id": "clock", "name": "Reloj y fecha", "category": "Este dispositivo", "description": "Hora y fecha de este dispositivo.", "icon": "◷", "defaultSpan": "2x1", "props": []},
@@ -86,6 +87,19 @@ export const WIDGETS = [
   {"id": "ai-status", "name": "Estado de proveedores IA", "category": "IA", "description": "Semáforo, latencia y último error de cada proveedor configurado.", "icon": "●", "defaultSpan": "2x1", "props": []},
   {"id": "ai-sessions", "name": "Sesiones de IA", "category": "IA", "description": "Sesiones guardadas en el agente: continuar, renombrar o borrar.", "icon": "☰", "defaultSpan": "2x2", "props": []},
   {"id": "ai-approvals", "name": "Aprobaciones de IA", "category": "IA", "description": "Acciones sensibles propuestas por la IA: aprobás o rechazás, nunca se ejecutan solas.", "icon": "✓", "defaultSpan": "2x2", "props": []},
+  {"id": "automation-status", "name": "Automatización", "category": "Automatización / Casa", "description": "Reglas activas y último disparo del agente.", "icon": "⚙", "defaultSpan": "2x1", "props": []},
+  {"id": "automation-history", "name": "Historial de reglas", "category": "Automatización / Casa", "description": "Últimas ejecuciones de reglas y webhooks.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "rule-run", "name": "Ejecutar regla", "category": "Automatización / Casa", "description": "Dispara una regla de automatización al tocarlo.", "icon": "▶", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "ruleId", "label": "Regla", "type": "automation-rule"}]},
+  {"id": "notifications", "name": "Notificaciones", "category": "Automatización / Casa", "description": "Avisos de reglas y del agente en el panel.", "icon": "🔔", "defaultSpan": "2x2", "props": []},
+  {"id": "mqtt-status", "name": "Estado MQTT", "category": "Automatización / Casa", "description": "Conexión con el broker MQTT del agente.", "icon": "⇄", "defaultSpan": "2x1", "props": []},
+  {"id": "mqtt-value", "name": "Valor MQTT", "category": "Automatización / Casa", "description": "Último valor de un topic MQTT.", "icon": "⇥", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "topic", "label": "Topic (ej. casa/temp)", "type": "text"}]},
+  {"id": "mqtt-publish", "name": "Publicar MQTT", "category": "Automatización / Casa", "description": "Publica un payload en un topic al tocarlo.", "icon": "⇤", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "topic", "label": "Topic", "type": "text"}, {"key": "payload", "label": "Payload", "type": "text", "default": "ON"}]},
+  {"id": "ha-status", "name": "Estado Home Assistant", "category": "Automatización / Casa", "description": "Si Home Assistant está configurado y responde.", "icon": "⌂", "defaultSpan": "2x1", "props": []},
+  {"id": "ha-entity", "name": "Entidad Home Assistant", "category": "Automatización / Casa", "description": "Estado de una entidad de tu casa.", "icon": "⌂", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Título (opcional)", "type": "text"}, {"key": "entityId", "label": "Entidad", "type": "ha-entity"}]},
+  {"id": "ha-switch", "name": "Interruptor HA", "category": "Automatización / Casa", "description": "Encender/apagar un interruptor de Home Assistant.", "icon": "⏻", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Título (opcional)", "type": "text"}, {"key": "entityId", "label": "Entidad", "type": "ha-entity"}]},
+  {"id": "ha-light", "name": "Luz HA", "category": "Automatización / Casa", "description": "Luz de Home Assistant con brillo.", "icon": "💡", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Título (opcional)", "type": "text"}, {"key": "entityId", "label": "Entidad", "type": "ha-entity"}]},
+  {"id": "ha-scene", "name": "Escena / script HA", "category": "Automatización / Casa", "description": "Activa una escena o script de Home Assistant.", "icon": "✦", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "entityId", "label": "Entidad", "type": "ha-entity"}]},
+  {"id": "ha-climate", "name": "Clima HA", "category": "Automatización / Casa", "description": "Termostato de Home Assistant: actual y objetivo.", "icon": "♨", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Título (opcional)", "type": "text"}, {"key": "entityId", "label": "Entidad", "type": "ha-entity"}]},
   {"id": "knj-ai-status", "name": "IA de KNJ BOT CLOUD", "category": "KNJ", "description": "Salud general de bots.knjpro.site (el semáforo interno de IA no es público).", "icon": "✦", "defaultSpan": "2x1", "props": []},
   {"id": "knj-bots", "name": "Estado bots KNJ", "category": "KNJ", "description": "Salud de KNJ BOT CLOUD (bots.knjpro.site).", "icon": "⬢", "defaultSpan": "2x1", "props": []},
   {"id": "knj-links", "name": "Accesos KNJ", "category": "KNJ", "description": "Accesos rápidos a KNJ: web, bots y WhatsApp.", "icon": "↗", "defaultSpan": "2x1", "props": []},

@@ -969,7 +969,7 @@ export const RENDERERS = {
       else { await navigator.clipboard.writeText(text); ctx.toast('✓ Copiado para compartir'); }
     } catch { /* el usuario canceló */ }
   }),
-  // ---- IA (v0.7.0): la clave vive en el agente, nunca en el panel ----
+  // ---- IA: la clave vive en el agente, nunca en el panel ----
   'ai-chat': {
     mount(el, ctx) {
       let sessionId = localStorage.getItem('deck-ai-session') || null;
@@ -1115,7 +1115,7 @@ export const RENDERERS = {
       const draw = async () => {
         const r = await ctx.api('/api/ai/approvals');
         const list = (r.approvals || []).filter((a) => a.status === 'pending');
-        const kindLabel = { open_url: 'Abrir URL', run_action: 'Acción permitida', webhook: 'Webhook' };
+        const kindLabel = { open_url: 'Abrir URL', run_action: 'Acción permitida', webhook: 'Webhook', automation: 'Regla de automatización' };
         el.innerHTML = `${head('✓', 'Aprobaciones de IA')}
           <div class="ai-list">${list.length ? list.map((a) => `<div class="ai-item col">
             <span class="ai-item-main"><b>${esc(a.label)}</b>
@@ -1138,6 +1138,179 @@ export const RENDERERS = {
       return Object.assign(() => {}, { stop: unsub });
     },
   },
+  // ---- Automatización / Casa (v0.8.0): reglas, MQTT, Home Assistant ----
+  // Claves solo en el agente; sin configurar, estado honesto con la variable.
+  'automation-status': asyncWidget('⚙', 'Automatización', async (ctx) => {
+    const r = await ctx.api('/api/automation/status');
+    const a = r.automation || {};
+    const last = (a.history || [])[0];
+    return `${head('⚙', 'Automatización')}
+      <div class="big mid">${a.enabled ?? 0}<small>/${a.rules ?? 0} reglas</small></div>
+      <div class="sub">${a.rules ? 'Reglas activas en el agente' : 'Sin reglas todavía: crealas en el editor → Automatización y casa'}${last ? `<br>Último: ${esc(last.ruleName)} · ${last.ok ? '✓' : '✗'} ${esc(last.detail || '')}` : ''}</div>`;
+  }, 30),
+  'automation-history': asyncWidget('☰', 'Historial de reglas', async (ctx) => {
+    const r = await ctx.api('/api/automation/history');
+    const list = (r.history || []).slice(0, 6);
+    return `${head('☰', 'Historial de reglas')}
+      <div class="ai-list">${list.length ? list.map((h) => `<div class="ai-item">
+        <span class="${h.ok ? 'ok-text' : 'bad-text'}">●</span>
+        <span class="ai-item-main"><b>${esc(h.ruleName)}</b>
+        <small>${new Date(h.at).toLocaleString('es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(h.reason || '')} · ${esc(h.detail || '')}</small></span></div>`).join('')
+        : '<div class="sub">Todavía no se disparó ninguna regla.</div>'}</div>`;
+  }, 30),
+  'rule-run': {
+    mount(el, ctx) {
+      el.innerHTML = `${head('▶', 'Regla')}<button class="big-btn">${esc(ctx.props.label || 'Ejecutar regla')}</button>
+        <div class="sub">${ctx.props.ruleId ? 'Dispara la regla ahora' : 'Elegí la regla en el editor'}</div>`;
+      el.querySelector('button').onclick = async () => {
+        if (!ctx.props.ruleId) return ctx.toast('✗ Elegí la regla en el editor');
+        const r = await ctx.api(`/api/automation/rules/${encodeURIComponent(ctx.props.ruleId)}/run`, { method: 'POST' });
+        ctx.toast(r.pendingApproval ? '⚠ Esperando tu aprobación'
+          : r.ok ? `✓ ${r.label || 'Regla ejecutada'}` : `✗ ${r.error || 'No se pudo'}`);
+      };
+    },
+  },
+  notifications: asyncWidget('🔔', 'Notificaciones', async (ctx) => {
+    const r = await ctx.api('/api/automation/notifications');
+    const list = (r.notifications || []).slice(0, 6);
+    return `${head('🔔', 'Notificaciones')}
+      <div class="ai-list">${list.length ? list.map((n) => `<div class="ai-item">
+        <span class="ai-item-main"><b>${esc(n.message || n.detail || '')}</b>
+        <small>${esc(n.ruleName || '')} · ${new Date(n.at).toLocaleString('es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></span></div>`).join('')
+        : '<div class="sub">Sin avisos. Las reglas con acción «Notificar» aparecen acá.</div>'}</div>`;
+  }, 30),
+  'mqtt-status': asyncWidget('⇄', 'MQTT', async (ctx) => {
+    const r = await ctx.api('/api/mqtt/status');
+    const m = r.mqtt || {};
+    if (!m.configured) {
+      return `${head('⇄', 'MQTT')}<div class="big mid">—</div>
+        <div class="sub">Sin broker configurado en el agente. Cargá DECK_MQTT_URL y DECK_MQTT_TOPICS en Coolify o en el entorno del agente.</div>`;
+    }
+    return `${head('⇄', 'MQTT')}
+      <div class="big mid ${m.connected ? 'ok-text' : 'bad-text'}">${m.connected ? '● Conectado' : '● Sin conexión'}</div>
+      <div class="sub">${esc(m.host)}:${m.port} · ${m.subscriptions?.length || 0} topics${m.lastError ? `<br>${esc(m.lastError)}` : ''}</div>`;
+  }, 30),
+  'mqtt-value': asyncWidget('⇥', 'MQTT', async (ctx) => {
+    const topic = ctx.props.topic || '';
+    if (!topic) return `${head('⇥', ctx.props.label || 'MQTT')}<div class="big mid">—</div><div class="sub">Configurá el topic en el editor</div>`;
+    const r = await ctx.api(`/api/mqtt/value?topic=${encodeURIComponent(topic)}`);
+    if (!r.configured) {
+      return `${head('⇥', ctx.props.label || topic)}<div class="big mid">—</div>
+        <div class="sub">Sin broker MQTT en el agente (DECK_MQTT_URL).</div>`;
+    }
+    const v = r.value;
+    return `${head('⇥', ctx.props.label || topic)}
+      <div class="big mid">${esc(v ? v.payload : '—')}</div>
+      <div class="sub">${esc(topic)}${v ? ` · ${new Date(v.at).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}` : ' · esperando mensajes'}${r.connected ? '' : ' · sin conexión'}</div>`;
+  }, 10),
+  'mqtt-publish': {
+    mount(el, ctx) {
+      el.innerHTML = `${head('⇤', 'MQTT')}<button class="big-btn">${esc(ctx.props.label || 'Publicar')}</button>
+        <div class="sub">${esc(ctx.props.topic || 'Configurá el topic en el editor')}${ctx.props.payload ? ` = ${esc(ctx.props.payload)}` : ''}</div>`;
+      el.querySelector('button').onclick = async () => {
+        if (!ctx.props.topic) return ctx.toast('✗ Configurá el topic en el editor');
+        const r = await ctx.api('/api/mqtt/publish', { method: 'POST',
+          body: JSON.stringify({ topic: ctx.props.topic, payload: ctx.props.payload ?? 'ON' }) });
+        ctx.toast(r.ok ? `✓ Publicado en ${ctx.props.topic}` : `✗ ${r.error || 'No se pudo publicar'}`);
+      };
+    },
+  },
+  'ha-status': asyncWidget('⌂', 'Home Assistant', async (ctx) => {
+    const r = await ctx.api('/api/ha/status');
+    const h = r.ha || {};
+    if (!h.configured) {
+      return `${head('⌂', 'Home Assistant')}<div class="big mid">—</div>
+        <div class="sub">Sin configurar en el agente. Cargá DECK_HA_URL y DECK_HA_TOKEN en Coolify o en el entorno del agente.</div>`;
+    }
+    return `${head('⌂', 'Home Assistant')}
+      <div class="big mid ${h.ok ? 'ok-text' : 'bad-text'}">${h.ok ? '● En línea' : '● Sin respuesta'}</div>
+      <div class="sub">${esc(h.host || '')}${h.error ? `<br>${esc(h.error)}` : ''}</div>`;
+  }, 60),
+  'ha-entity': asyncWidget('⌂', 'Casa', async (ctx) => {
+    const id = ctx.props.entityId || '';
+    if (!id) return `${head('⌂', ctx.props.label || 'Casa')}<div class="big mid">—</div><div class="sub">Elegí la entidad en el editor</div>`;
+    const r = await ctx.api(`/api/ha/state/${encodeURIComponent(id)}`);
+    if (!r.ok) return `${head('⌂', ctx.props.label || id)}<div class="big mid">—</div><div class="sub">${esc(r.error || 'Sin datos')}</div>`;
+    const e = r.entity;
+    return `${head('⌂', ctx.props.label || e.name)}
+      <div class="big mid">${esc(e.state)}${e.unit ? `<small> ${esc(e.unit)}</small>` : ''}</div>
+      <div class="sub">${esc(e.entityId)}</div>`;
+  }, 15),
+  'ha-switch': {
+    mount(el, ctx) {
+      const draw = async () => {
+        const id = ctx.props.entityId || '';
+        if (!id) { el.innerHTML = `${head('⏻', ctx.props.label || 'Interruptor')}<div class="sub">Elegí la entidad en el editor</div>`; return; }
+        const r = await ctx.api(`/api/ha/state/${encodeURIComponent(id)}`);
+        const e = r.entity;
+        const on = e?.state === 'on';
+        el.innerHTML = `${head('⏻', ctx.props.label || e?.name || id)}
+          <button class="big-btn ${on ? 'on-state' : ''}">${r.ok ? (on ? '● Encendido' : '○ Apagado') : '—'}</button>
+          <div class="sub">${r.ok ? esc(id) : esc(r.error || 'Sin datos')}</div>`;
+        el.querySelector('button').onclick = async () => {
+          const out = await ctx.api('/api/ha/service', { method: 'POST',
+            body: JSON.stringify({ entityId: id, service: 'toggle' }) });
+          if (!out.ok) ctx.toast(`✗ ${out.error || 'No se pudo'}`);
+          draw();
+        };
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 15 === 0) draw(); });
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'ha-light': {
+    mount(el, ctx) {
+      const draw = async () => {
+        const id = ctx.props.entityId || '';
+        if (!id) { el.innerHTML = `${head('💡', ctx.props.label || 'Luz')}<div class="sub">Elegí la entidad en el editor</div>`; return; }
+        const r = await ctx.api(`/api/ha/state/${encodeURIComponent(id)}`);
+        const e = r.entity;
+        const on = e?.state === 'on';
+        el.innerHTML = `${head('💡', ctx.props.label || e?.name || id)}
+          <div class="ai-row"><button class="big-btn ${on ? 'on-state' : ''}" data-toggle>${r.ok ? (on ? '● Encendida' : '○ Apagada') : '—'}</button></div>
+          <div class="media-row vol-row">
+            <button data-bright="25">25%</button><button data-bright="50">50%</button>
+            <button data-bright="75">75%</button><button data-bright="100">100%</button>
+          </div>
+          <div class="sub">${r.ok ? `${esc(id)}${e.brightness != null ? ` · brillo ${e.brightness}%` : ''}` : esc(r.error || 'Sin datos')}</div>`;
+        const call = async (service, extra = {}) => {
+          const out = await ctx.api('/api/ha/service', { method: 'POST',
+            body: JSON.stringify({ entityId: id, service, ...extra }) });
+          if (!out.ok) ctx.toast(`✗ ${out.error || 'No se pudo'}`);
+          draw();
+        };
+        el.querySelector('[data-toggle]').onclick = () => call('toggle');
+        el.querySelectorAll('[data-bright]').forEach((b) => b.onclick = () =>
+          call('turn_on', { brightnessPct: Number(b.dataset.bright) }));
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 15 === 0) draw(); });
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'ha-scene': {
+    mount(el, ctx) {
+      el.innerHTML = `${head('✦', 'Escena HA')}<button class="big-btn">${esc(ctx.props.label || 'Activar')}</button>
+        <div class="sub">${esc(ctx.props.entityId || 'Elegí la escena/script en el editor')}</div>`;
+      el.querySelector('button').onclick = async () => {
+        if (!ctx.props.entityId) return ctx.toast('✗ Elegí la escena/script en el editor');
+        const r = await ctx.api('/api/ha/service', { method: 'POST',
+          body: JSON.stringify({ entityId: ctx.props.entityId, service: 'turn_on' }) });
+        ctx.toast(r.ok ? '✓ Activado' : `✗ ${r.error || 'No se pudo'}`);
+      };
+    },
+  },
+  'ha-climate': asyncWidget('♨', 'Clima HA', async (ctx) => {
+    const id = ctx.props.entityId || '';
+    if (!id) return `${head('♨', ctx.props.label || 'Clima')}<div class="big mid">—</div><div class="sub">Elegí el termostato en el editor</div>`;
+    const r = await ctx.api(`/api/ha/state/${encodeURIComponent(id)}`);
+    if (!r.ok) return `${head('♨', ctx.props.label || id)}<div class="big mid">—</div><div class="sub">${esc(r.error || 'Sin datos')}</div>`;
+    const e = r.entity;
+    return `${head('♨', ctx.props.label || e.name)}
+      <div class="big mid">${e.currentTemperature ?? '—'}<small> °C</small></div>
+      <div class="sub">${esc(e.state)}${e.temperature != null ? ` · objetivo ${e.temperature} °C` : ''} · ${esc(id)}</div>`;
+  }, 30),
   'knj-ai-status': asyncWidget('✦', 'IA KNJ', async (ctx) => {
     const r = await ctx.api(`/api/proxy?url=${encodeURIComponent('https://bots.knjpro.site/health')}`);
     const up = r && r.status != null && r.status < 500;

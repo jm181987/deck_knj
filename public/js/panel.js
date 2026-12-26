@@ -1,4 +1,4 @@
-import { RENDERERS } from './widgets.js?v=0.7.0';
+import { RENDERERS } from './widgets.js?v=0.8.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
@@ -134,8 +134,25 @@ async function startLiveUpdates() {
           buffer = buffer.slice(split + 2);
           const dataLine = chunk.split('\n').find((l) => l.startsWith('data:'));
           if (!dataLine) continue;
+          const eventLine = chunk.split('\n').find((l) => l.startsWith('event:'));
+          const eventType = eventLine ? eventLine.slice(6).trim() : 'config';
           try {
             const data = JSON.parse(dataLine.slice(5).trim());
+            if (eventType === 'notification') {
+              toast(`🔔 ${data.message || data.title || 'Aviso de una regla'}`);
+              navigator.vibrate?.(120);
+              continue;
+            }
+            if (eventType === 'page') {
+              const idx = pageNames.findIndex((n) =>
+                n.toLowerCase() === String(data.page || '').toLowerCase());
+              if (idx >= 0) {
+                const pagesEl = $('#pages');
+                pagesEl.scrollTo({ left: idx * pagesEl.clientWidth, behavior: 'smooth' });
+              }
+              continue;
+            }
+            if (eventType !== 'config') continue;
             if (data.version != null && configVersion != null
                 && data.version !== configVersion) {
               await loadPanel();
@@ -254,3 +271,20 @@ if (pairFromQr && /^\d{6}$/.test(pairFromQr) && !token) {
   $('#pair-btn').click();
 } else if (token) loadPanel().then(startLiveUpdates); else showPairing();
 setInterval(() => { if (token && !document.hidden) refreshStats(); }, 2000);
+// Reporte del dispositivo para reglas por umbral (batería/almacenamiento
+// de ESTE teléfono). Solo números, cada 30 s.
+async function reportDevice() {
+  if (!token || document.hidden) return;
+  const report = { online: navigator.onLine };
+  try {
+    const b = await navigator.getBattery?.();
+    if (b) { report.battery = Math.round(b.level * 100); report.charging = b.charging; }
+  } catch { /* no expuesto */ }
+  try {
+    const e = await navigator.storage?.estimate?.();
+    if (e?.quota) report.storagePercent = Math.round((e.usage || 0) / e.quota * 100);
+  } catch { /* no expuesto */ }
+  api('/api/device/report', { method: 'POST', body: JSON.stringify(report) });
+}
+setInterval(reportDevice, 30000);
+setTimeout(reportDevice, 3000);

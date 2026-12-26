@@ -1,5 +1,5 @@
-import { RENDERERS } from './widgets.js?v=0.7.0';
-import { insertionIndex, moveItem } from './reorder.js?v=0.7.0';
+import { RENDERERS } from './widgets.js?v=0.8.0';
+import { insertionIndex, moveItem } from './reorder.js?v=0.8.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -59,6 +59,7 @@ async function load() {
   const ai = await api('/api/ai/providers').catch(() => null);
   if (ai?.ok) aiProviders = ai.providers;
   loadAiConfig();
+  loadAutomation();
   const s = await api('/api/stats');
   if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; }
   setDirty(false);
@@ -175,7 +176,9 @@ function drawPreview() {
       mode: config.mode,
       // Preview: lecturas reales (proxy/QR), acciones bloqueadas.
       api: async (path, opts) => (path.startsWith('/api/proxy') || path.startsWith('/api/qr')
-        || (path.startsWith('/api/ai/') && (!opts || !opts.method || opts.method === 'GET'))
+        || ((path.startsWith('/api/ai/') || path.startsWith('/api/automation/')
+          || path.startsWith('/api/ha/') || path.startsWith('/api/mqtt/'))
+          && (!opts || !opts.method || opts.method === 'GET'))
         ? api(path, opts)
         : { ok: false, error: 'Vista previa: no ejecuta' }),
       toast: () => {},
@@ -214,6 +217,22 @@ function drawSettings() {
       return `<label class="field">${esc(p.label)}
         <select data-prop="${p.key}"><option value="">— elegir —</option>
         ${config.actions.map((a) => `<option value="${esc(a.id)}" ${w.props?.[p.key] === a.id ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}
+        </select></label>`;
+    }
+    if (p.type === 'ha-entity') {
+      const current = w.props?.[p.key] || '';
+      const opts = haEntities.length ? haEntities : (current
+        ? [{ entityId: current, name: current, state: '' }] : []);
+      return `<label class="field">${esc(p.label)}
+        <select data-prop="${p.key}"><option value="">— elegir (descubrí entidades en Automatización y casa) —</option>
+        ${opts.map((e) => `<option value="${esc(e.entityId)}" ${current === e.entityId ? 'selected' : ''}>${esc(e.name)} (${esc(e.entityId)})</option>`).join('')}
+        </select></label>`;
+    }
+    if (p.type === 'automation-rule') {
+      const current = w.props?.[p.key] || '';
+      return `<label class="field">${esc(p.label)}
+        <select data-prop="${p.key}"><option value="">— elegir regla —</option>
+        ${automationRules.map((r) => `<option value="${esc(r.id)}" ${current === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
         </select></label>`;
     }
     if (p.type === 'ai-provider') {
@@ -463,4 +482,215 @@ async function loadAiConfig() {
   box.innerHTML = `<ul class="plain-list">${prov}</ul>
     <p class="muted small">La clave vive solo en el agente: nunca en el panel ni en GitHub.</p>
     <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
+}
+
+// ---- Automatización y casa (v0.8.0): reglas, MQTT, Home Assistant ----
+let automationRules = [], haEntities = [];
+const TRIGGER_LABEL = { schedule: 'Horario (cron)', webhook: 'Webhook entrante',
+  stat: 'Umbral de stat', 'ai-quota': 'Cuota IA', site: 'Sitio caído' };
+const ACTION_LABEL = { action: 'Acción permitida', webhook: 'Webhook saliente',
+  notify: 'Notificar al panel', page: 'Cambiar página', mqtt: 'Publicar MQTT',
+  ha: 'Home Assistant', log: 'Registrar evento' };
+const METRICS = ['cpu.percent', 'ram.usedPercent', 'disk.usedPercent',
+  'temperature.celsius', 'pcBattery.percent', 'gpu.percent', 'load1',
+  'device.battery', 'device.storagePercent'];
+function describeRule(r) {
+  const t = r.trigger, a = r.action;
+  const trig = t.type === 'schedule' ? `cron ${t.cron}`
+    : t.type === 'webhook' ? 'webhook con secreto'
+    : t.type === 'stat' ? `${t.metric} ${t.operator} ${t.threshold}`
+    : t.type === 'ai-quota' ? `cuota IA ≥ ${t.threshold}%`
+    : `sitio caído ${t.url}`;
+  const act = a.type === 'action' ? `acción ${a.actionId}`
+    : a.type === 'webhook' ? `POST ${a.url}`
+    : a.type === 'notify' ? `notificar «${a.message || ''}»`
+    : a.type === 'page' ? `página ${a.page}`
+    : a.type === 'mqtt' ? `MQTT ${a.topic} = ${a.payload ?? ''}`
+    : a.type === 'ha' ? `HA ${a.entityId} ${a.service}` : 'registrar evento';
+  return `${trig} → ${act}${r.requiresApproval ? ' · requiere aprobación' : ''}`;
+}
+async function loadAutomation() {
+  const info = $('#automation-info');
+  if (!info) return;
+  const [cfg, rules, hist] = await Promise.all([
+    api('/api/automation/config-info').catch(() => null),
+    api('/api/automation/rules').catch(() => null),
+    api('/api/automation/history').catch(() => null),
+  ]);
+  if (!cfg?.ok) {
+    info.innerHTML = 'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para gestionar reglas, MQTT y Home Assistant.';
+    return;
+  }
+  automationRules = rules?.rules || [];
+  const mqtt = cfg.mqtt, ha = cfg.ha;
+  info.innerHTML = `<ul class="plain-list">
+    <li><b>MQTT:</b> ${mqtt.configured
+      ? `${mqtt.connected ? '● conectado' : '○ sin conexión'} a ${esc(mqtt.host)}:${mqtt.port} · ${mqtt.subscriptions.length} topics${mqtt.lastError ? `<br><span class="muted small">${esc(mqtt.lastError)}</span>` : ''}`
+      : 'sin configurar (DECK_MQTT_URL / DECK_MQTT_TOPICS)'}</li>
+    <li><b>Home Assistant:</b> ${ha.configured
+      ? `configurado (${esc(ha.host)})`
+      : esc(ha.error || 'sin configurar (DECK_HA_URL / DECK_HA_TOKEN)')}</li>
+    <li><b>Webhooks salientes:</b> ${cfg.webhookHosts.length
+      ? `hosts permitidos: ${cfg.webhookHosts.map(esc).join(', ')}`
+      : 'ningún host permitido todavía (DECK_WEBHOOK_HOSTS)'}</li>
+    </ul>
+    <details><summary class="muted small">Variables del agente</summary>
+    <ul class="plain-list">${cfg.envVars.map((v) =>
+      `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul></details>
+    ${ha.configured ? '<button id="ha-discover">Descubrir entidades HA</button><div id="ha-entities" class="muted small"></div>' : ''}`;
+  const discover = $('#ha-discover');
+  if (discover) discover.onclick = async () => {
+    discover.disabled = true; discover.textContent = 'Buscando…';
+    const r = await api('/api/ha/entities?refresh=1');
+    discover.disabled = false; discover.textContent = 'Descubrir entidades HA';
+    if (!r.ok) { $('#ha-entities').textContent = r.error || 'Sin datos'; return; }
+    haEntities = r.entities;
+    const usable = haEntities.filter((e) =>
+      ['switch', 'light', 'scene', 'script', 'climate', 'sensor', 'input_boolean', 'fan', 'cover', 'lock'].includes(e.domain));
+    $('#ha-entities').innerHTML = `${haEntities.length} entidades (${usable.length} usables en widgets). `
+      + 'Ya podés elegirlas en los ajustes de cada widget HA.'
+      + `<ul class="plain-list">${usable.slice(0, 30).map((e) =>
+        `<li><code>${esc(e.entityId)}</code> — ${esc(e.name)} · ${esc(e.state)}</li>`).join('')}</ul>`;
+    drawSettings();
+  };
+  drawRules();
+  drawRuleForm();
+  const list = (hist?.history || []).slice(0, 10);
+  $('#rules-history').innerHTML = list.length
+    ? `<ul class="plain-list">${list.map((h) => `<li>${h.ok ? '✓' : '✗'} <b>${esc(h.ruleName)}</b>
+        <span class="muted small">${new Date(h.at).toLocaleString('es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+        · ${esc(h.reason || '')} · ${esc(h.detail || '')}</span></li>`).join('')}</ul>`
+    : 'Todavía no se disparó ninguna regla.';
+}
+function drawRules() {
+  const box = $('#rules-list');
+  if (!automationRules.length) {
+    box.innerHTML = '<p class="muted small">Sin reglas todavía. Creá la primera abajo.</p>';
+    return;
+  }
+  box.innerHTML = automationRules.map((r) => `<div class="rule-item">
+    <div class="rule-head"><b>${esc(r.name)}</b>
+      <span class="kind-tag">${r.enabled ? 'activa' : 'pausada'}</span></div>
+    <div class="muted small">${esc(describeRule(r))}</div>
+    ${r.trigger.type === 'webhook' && r.trigger.secret
+      ? `<div class="muted small">POST <code>/api/automation/webhook/${esc(r.id)}</code><br>
+         Header <code>x-deck-secret: ${esc(r.trigger.secret)}</code></div>` : ''}
+    <div class="ai-row">
+      <button data-rule-run="${r.id}">▶ Probar</button>
+      <button data-rule-toggle="${r.id}">${r.enabled ? 'Pausar' : 'Activar'}</button>
+      <button data-rule-del="${r.id}" class="danger-ghost">Borrar</button>
+    </div></div>`).join('');
+  box.querySelectorAll('[data-rule-run]').forEach((b) => b.onclick = async () => {
+    const r = await api(`/api/automation/rules/${b.dataset.ruleRun}/run`, { method: 'POST' });
+    alert(r.pendingApproval ? 'Quedó esperando aprobación en el panel.'
+      : r.ok ? `✓ ${r.label || 'Ejecutada'}` : `✗ ${r.error || 'No se pudo'}`);
+    loadAutomation();
+  });
+  box.querySelectorAll('[data-rule-toggle]').forEach((b) => b.onclick = async () => {
+    const rule = automationRules.find((r) => r.id === b.dataset.ruleToggle);
+    await api(`/api/automation/rules/${rule.id}`, { method: 'PUT',
+      body: JSON.stringify({ enabled: !rule.enabled }) });
+    loadAutomation();
+  });
+  box.querySelectorAll('[data-rule-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm('¿Borrar esta regla?')) return;
+    await api(`/api/automation/rules/${b.dataset.ruleDel}`, { method: 'DELETE' });
+    loadAutomation();
+  });
+}
+function drawRuleForm() {
+  const box = $('#rule-form');
+  const actionOptions = (config?.actions || []).map((a) =>
+    `<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('');
+  const pageOptions = (config?.pages || []).map((p) =>
+    `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
+  box.innerHTML = `<div class="rule-form">
+    <label class="field">Nombre<input id="rf-name" placeholder="Ej. Avisar CPU alta"></label>
+    <label class="field">Disparador<select id="rf-trigger">
+      ${Object.entries(TRIGGER_LABEL).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+    </select></label>
+    <div data-trig="schedule"><label class="field">Cron (min hora día mes día-semana)
+      <input id="rf-cron" placeholder="0 9 * * 1-5"></label></div>
+    <div data-trig="stat" hidden>
+      <label class="field">Métrica<select id="rf-metric">
+        ${METRICS.map((m) => `<option>${m}</option>`).join('')}</select></label>
+      <label class="field">Condición<span class="inline">
+        <select id="rf-operator"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option></select>
+        <input id="rf-threshold" inputmode="decimal" placeholder="80"></span></label>
+    </div>
+    <div data-trig="ai-quota" hidden><label class="field">Umbral de cuota
+      <select id="rf-quota"><option value="80">80%</option><option value="100">100%</option></select></label></div>
+    <div data-trig="site" hidden><label class="field">URL a vigilar
+      <input id="rf-site-url" placeholder="https://tuweb.knjpro.site"></label></div>
+    <div data-trig="webhook" hidden><p class="muted small">El agente genera el secreto; se muestra en la regla creada.</p></div>
+    <label class="field">Acción<select id="rf-action">
+      ${Object.entries(ACTION_LABEL).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+    </select></label>
+    <div data-act="action"><label class="field">Acción permitida
+      <select id="rf-action-id">${actionOptions || '<option value="">Sin acciones en config.json</option>'}</select></label></div>
+    <div data-act="webhook" hidden><label class="field">URL destino (host permitido)
+      <input id="rf-webhook-url" placeholder="https://…"></label></div>
+    <div data-act="notify" hidden><label class="field">Mensaje
+      <input id="rf-message" placeholder="Aviso para el panel"></label></div>
+    <div data-act="page" hidden><label class="field">Página
+      <select id="rf-page">${pageOptions}</select></label></div>
+    <div data-act="mqtt" hidden>
+      <label class="field">Topic<input id="rf-mqtt-topic" placeholder="casa/luz/set"></label>
+      <label class="field">Payload<input id="rf-mqtt-payload" placeholder="ON"></label></div>
+    <div data-act="ha" hidden>
+      <label class="field">Entidad<input id="rf-ha-entity" placeholder="light.living"></label>
+      <label class="field">Servicio<select id="rf-ha-service">
+        <option>turn_on</option><option>turn_off</option><option>toggle</option>
+      </select></label></div>
+    <div data-act="log" hidden><label class="field">Texto del evento
+      <input id="rf-log-message" placeholder="Evento registrado"></label></div>
+    <label class="check-line"><input type="checkbox" id="rf-approval">
+      Requiere aprobación en el panel antes de ejecutar</label>
+    <button id="rf-create" class="primary">Crear regla</button>
+    <div id="rf-error" class="muted small"></div>
+  </div>`;
+  const sync = () => {
+    const t = $('#rf-trigger').value, a = $('#rf-action').value;
+    box.querySelectorAll('[data-trig]').forEach((d) => { d.hidden = d.dataset.trig !== t; });
+    box.querySelectorAll('[data-act]').forEach((d) => { d.hidden = d.dataset.act !== a; });
+  };
+  $('#rf-trigger').onchange = sync;
+  $('#rf-action').onchange = sync;
+  sync();
+  $('#rf-create').onclick = async () => {
+    const t = $('#rf-trigger').value, a = $('#rf-action').value;
+    const body = {
+      name: $('#rf-name').value.trim() || 'Regla sin nombre',
+      requiresApproval: $('#rf-approval').checked,
+      trigger: { type: t },
+      action: { type: a },
+    };
+    if (t === 'schedule') body.trigger.cron = $('#rf-cron').value.trim();
+    if (t === 'stat') {
+      body.trigger.metric = $('#rf-metric').value;
+      body.trigger.operator = $('#rf-operator').value;
+      body.trigger.threshold = Number($('#rf-threshold').value);
+    }
+    if (t === 'ai-quota') body.trigger.threshold = Number($('#rf-quota').value);
+    if (t === 'site') body.trigger.url = $('#rf-site-url').value.trim();
+    if (a === 'action') body.action.actionId = $('#rf-action-id').value;
+    if (a === 'webhook') body.action.url = $('#rf-webhook-url').value.trim();
+    if (a === 'notify') body.action.message = $('#rf-message').value.trim();
+    if (a === 'page') body.action.page = $('#rf-page').value;
+    if (a === 'mqtt') {
+      body.action.topic = $('#rf-mqtt-topic').value.trim();
+      body.action.payload = $('#rf-mqtt-payload').value;
+    }
+    if (a === 'ha') {
+      body.action.entityId = $('#rf-ha-entity').value.trim();
+      body.action.service = $('#rf-ha-service').value;
+    }
+    if (a === 'log') body.action.message = $('#rf-log-message').value.trim();
+    const r = await api('/api/automation/rules', { method: 'POST', body: JSON.stringify(body) });
+    if (!r.ok) {
+      $('#rf-error').textContent = '✗ ' + (r.errors?.join(' · ') || r.error || 'No se pudo crear');
+      return;
+    }
+    loadAutomation();
+  };
 }

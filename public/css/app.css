@@ -345,3 +345,14 @@ a{color:var(--accent2)}
 .ai-list{flex:1 1 auto;min-height:46px}
 .ai-ping{position:absolute;top:8px;right:8px;min-height:34px;min-width:38px}
 .widget{position:relative}
+
+/* ---------- Automatización / Casa v0.8 ---------- */
+.widget button.big-btn.on-state{background:rgba(52,211,153,.18);border-color:var(--ok);color:var(--text)}
+.rule-item{display:flex;flex-direction:column;gap:.35rem;background:#0a1220;border:1px solid var(--line);border-radius:11px;padding:.55rem .6rem;margin-bottom:.45rem}
+.rule-item .rule-head{display:flex;align-items:center;gap:.4rem}
+.rule-item .rule-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rule-item button{min-height:34px;padding:.25rem .55rem;font-size:.8rem}
+.rule-form{display:flex;flex-direction:column;gap:.5rem}
+.rule-form .field{margin:0}
+.check-line{display:flex;align-items:center;gap:.45rem;font-size:.85rem}
+.check-line input{width:auto}

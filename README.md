@@ -25,10 +25,10 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   responsive vertical/horizontal, tema oscuro KNJ, datos en vivo cada 2 s.
 - **Editor visual**: páginas CRUD, agregar/quitar/reordenar widgets, tamaño
   (1x1, 2x1, 1x2, 2x2), paleta con buscador y categorías colapsables,
-  **19 plantillas** listas (Inicio, Este dispositivo, Esta PC, Servidor,
+  **21 plantillas** listas (Inicio, Este dispositivo, Esta PC, Servidor,
   Control, Productividad, Clima y tiempo, Oficina, Streaming, Programador,
   KNJ, Minimal, Reloj de escritorio, Media, Web y datos, Foco, Viaje,
-  IA, Noche; aplicar una nunca pisa una página sin avisar), vista previa en
+  IA, Casa, Automatización, Noche; aplicar una nunca pisa una página sin avisar), vista previa en
   vivo en un teléfono realista (vertical/horizontal, se escala al alto de
   la ventana), pairing y dispositivos.
 - **Datos de sistema = este dispositivo**: batería, conexión, memoria y
@@ -38,7 +38,7 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   del teléfono) no se inventa: el widget lo dice. Los widgets del agente
   quedan como opción separada y etiquetada «Servidor» (en Coolify) o
   «Esta PC» (agente local): CPU, RAM, disco, red, sistema y procesos.
-- **74 widgets reales** en 8 categorías, sin relleno falso (lo que no se
+- **87 widgets reales** en 9 categorías, sin relleno falso (lo que no se
   puede medir se declara en el widget):
   - *Este dispositivo* (15): reloj, batería, conexión, memoria/núcleos,
     almacenamiento, pantalla, sistema, ping al agente, orientación, GPS,
@@ -59,10 +59,14 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
     y compartir.
   - *IA* (5): chat con IA, cuota y uso, estado de proveedores, sesiones
     y aprobaciones (ver «IA» abajo).
+  - *Automatización / Casa* (13): estado e historial de reglas, ejecutar
+    regla, notificaciones, estado/valor/publicar MQTT, estado Home
+    Assistant, entidad, interruptor, luz con brillo, escena/script y
+    clima HA (ver «Automatización y casa» abajo).
   - *KNJ* (3): estado de KNJ BOT CLOUD, IA de KNJ BOT CLOUD y accesos KNJ.
   Los widgets web leen a través de `GET /api/proxy` del agente (evita CORS;
   bloquea localhost y rangos privados, anti-SSRF) y comparten temporizadores
-  y caché: 74 widgets no son 74 intervalos.
+  y caché: 87 widgets no son 87 intervalos.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
@@ -164,10 +168,10 @@ Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
   touch). Los botones Antes/Después siguen como alternativa.
 - **Autoguardado en vivo**: cada cambio se guarda solo y el panel del
   teléfono se actualiza al instante por SSE, sin refresh.
-- Aplicás cualquiera de las **19 plantillas**; si ya existe una página con
+- Aplicás cualquiera de las **21 plantillas**; si ya existe una página con
   ese nombre, el editor pregunta si reemplazarla o agregarla como copia.
 - La paleta tiene **buscador** y categorías colapsables para encontrar
-  rápido entre los 74 widgets.
+  rápido entre los 87 widgets.
 - La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
   se renderiza a tamaño lógico real (390×844) y se escala solo lo
   necesario para caber: texto legible como en el panel real.
@@ -258,6 +262,9 @@ HTTPS de verdad.
 | `DECK_PUBLIC_URL` | — | URL pública para logs/editor |
 | `DECK_AI_API_KEY` / `DECK_AI_MODEL` / `DECK_AI_BASE_URL` | — | Proveedor de IA principal (ver «IA») |
 | `DECK_AI_PROVIDERS_JSON` | — | Proveedores de IA extra (ver «IA») |
+| `DECK_HA_URL` / `DECK_HA_TOKEN` | — | Home Assistant (ver «Automatización y casa») |
+| `DECK_MQTT_URL` / `DECK_MQTT_TOPICS` | — | Broker MQTT (ver «Automatización y casa») |
+| `DECK_WEBHOOK_HOSTS` | — | Hosts permitidos para webhooks salientes de reglas |
 
 
 ## IA (v0.7.0)
@@ -307,6 +314,60 @@ configurada en el agente» y el resto del panel funciona igual.
 - **KNJ**: el widget «IA de KNJ BOT CLOUD» muestra la salud general de
   `bots.knjpro.site/health`; el semáforo interno de IA de KNJ no es
   público y se ve en el panel de KNJ BOT CLOUD.
+
+## Automatización y casa (v0.8.0)
+
+Reglas en el agente, MQTT propio y Home Assistant. **Todas las claves
+viven solo en el agente** (variables de entorno en Coolify o en el entorno
+del agente local): nunca viajan al panel, nunca van en GitHub y no se
+loguean. Sin configurar, los widgets muestran el estado honesto con la
+variable que falta y el resto del panel funciona igual.
+
+**Para activarlo** cargá en Coolify (Environment Variables) o en el
+entorno del agente local, y redeployá/reiniciá:
+
+| Variable | Para qué |
+|---|---|
+| `DECK_HA_URL` | URL de tu Home Assistant, ej. `http://192.168.1.10:8123` |
+| `DECK_HA_TOKEN` | Token de larga duración de HA (Perfil → Seguridad → Tokens de larga duración) |
+| `DECK_MQTT_URL` | Broker MQTT: `mqtt://host:1883` o `mqtts://host:8883` |
+| `DECK_MQTT_USERNAME` / `DECK_MQTT_PASSWORD` | Credenciales del broker (opcionales) |
+| `DECK_MQTT_TOPICS` | Topics a suscribir, separados por coma. Ej. `casa/temp,casa/luz/estado` |
+| `DECK_MQTT_CLIENT_ID` | Client ID (opcional) |
+| `DECK_WEBHOOK_HOSTS` | Hosts permitidos para webhooks salientes de reglas, separados por coma. Ej. `n8n.tudominio.com,hooks.ejemplo.com:8443` |
+
+En el editor, la sección **«Automatización y casa»** (solo admin) muestra
+el estado de MQTT/HA/hosts, lista las reglas, permite crear/pausar/borrar/
+probar y ver el historial. También está **«Descubrir entidades HA»** para
+elegir entidades en los widgets sin tipear IDs a ciegas.
+
+- **Reglas** (persistidas en `data/automation.json`, sin SQL manual):
+  disparadores por **horario** (cron simple de 5 campos, ej. `0 9 * * 1-5`),
+  **webhook entrante** con secreto propio por regla (header `x-deck-secret`,
+  comparación en tiempo constante), **umbral de stat** de PC o de este
+  dispositivo (el teléfono reporta batería/almacenamiento cada 30 s),
+  **cuota IA** al 80/100% y **sitio caído**. Acciones: acción de la
+  allowlist, webhook saliente **solo a hosts permitidos** con reintento
+  acotado, notificación al panel por SSE (toast + vibración + widget
+  Notificaciones), cambiar la página del panel, publicar MQTT, llamar a
+  Home Assistant o registrar evento. Con cooldown entre disparos e
+  historial de ejecuciones. Las reglas sensibles pueden pedir
+  **«requiere aprobación»**: quedan pendientes en el widget
+  «Aprobaciones de IA» y no se ejecutan hasta que apruebes.
+- **MQTT 3.1.1 propio** (sin dependencias): conectar/suscribir/publicar
+  QoS 0/1 con PUBACK, retained, comodines `+`/`#`, TLS con `mqtts://`,
+  reconexión con backoff y últimos valores por topic. Widgets de estado,
+  valor y publicar. El widget de valor suscribe su topic al vuelo.
+- **Home Assistant vía REST**: descubrimiento de entidades, estado,
+  interruptor, luz con brillo (25/50/75/100%), escena/script y clima/
+  termostato (actual y objetivo). Servicios permitidos por allowlist de
+  dominios (switch, light, scene, script, climate, fan, cover, lock,
+  input_boolean): nada fuera de eso se puede llamar desde el panel.
+- Plantillas **Casa** y **Automatización** listas para aplicar.
+
+> En Coolify, Home Assistant/MQTT tienen que ser alcanzables desde el
+> servidor (URL pública, Tailscale o el broker en el mismo servidor).
+> Si tu HA está solo en tu LAN, la vía es el agente local en tu PC.
 
 ## Acciones: la allowlist (importante)
 
@@ -375,6 +436,9 @@ deck_knj/
     actions.js   Ejecución allowlist + media/volumen por SO
     widgets.js   Registro de widgets (fuente de verdad)
     ai.js        IA: proveedores, cuotas, sesiones, aprobaciones
+    automation.js Reglas: cron/webhook/umbral/cuota/sitio → acciones
+    mqtt.js      Cliente MQTT 3.1.1 propio (QoS 0/1, TLS, reconexión)
+    homeassistant.js Home Assistant REST con allowlist de servicios
   public/
     index.html   Panel táctil (PWA)
     editor.html  Editor visual
@@ -417,9 +481,8 @@ estado (hecho/parcial/falta) y fases ordenadas vive en
 
 - Despertar el panel al enchufar USB y fallback automático USB/Wi-Fi.
 - APK firmada + releases (hoy: APK debug desde Actions).
-- CRM/prospección KNJ, gráficos históricos, «ahora suena»,
-  MQTT/Home Assistant e idiomas. (Cuotas/sesiones/aprobaciones de IA:
-  hechas en v0.7.0.)
+- CRM/prospección KNJ, gráficos históricos, «ahora suena» e idiomas.
+  (IA: v0.7.0. Automatización/MQTT/Home Assistant: v0.8.0.)
 - Varios agentes: un teléfono, varias PCs; layout por teléfono.
 
 ## Licencia

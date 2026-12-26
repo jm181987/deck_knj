@@ -14,6 +14,9 @@ import { qrAscii, qrSvg } from './qr.js';
 import { adbReverse, adbStatus, connectionUrls, primaryPairingUrl } from './connection.js';
 import { startMdns } from './mdns.js';
 import { AiStore, loadProviders, AI_ENV_VARS } from './ai.js';
+import { AutomationStore, ruleView, AUTOMATION_ENV_VARS } from './automation.js';
+import { MqttClient, loadMqttConfig, MQTT_ENV_VARS } from './mqtt.js';
+import { HomeAssistant, loadHaConfig, HA_ENV_VARS } from './homeassistant.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -23,7 +26,7 @@ import { AiStore, loadProviders, AI_ENV_VARS } from './ai.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -73,10 +76,37 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
   // Paneles conectados por SSE: al guardar config se les avisa al instante.
   const eventClients = new Set();
-  const broadcastConfig = () => {
-    const payload = `event: config\ndata: ${JSON.stringify({ version: store.version })}\n\n`;
+  const broadcast = (event, data) => {
+    const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const res of eventClients) { try { res.write(payload); } catch { eventClients.delete(res); } }
   };
+  const broadcastConfig = () => broadcast('config', { version: store.version });
+  // Automatización / casa (v0.8.0): claves solo en el agente.
+  const ha = new HomeAssistant(loadHaConfig(env, store.config.homeAssistant));
+  const mqtt = new MqttClient(loadMqttConfig(env, store.config.mqtt), {
+    onMessage: (m) => broadcast('mqtt', m),
+  });
+  const webhookHosts = [
+    ...String(env.DECK_WEBHOOK_HOSTS || '').split(','),
+    ...String(env.DECK_AI_WEBHOOK_HOSTS || '').split(','),
+    ...(store.config.webhookHosts || []),
+  ].map((h) => h.trim()).filter(Boolean);
+  const automation = new AutomationStore(dir, {
+    webhookHosts,
+    isPrivateHost,
+    statsProvider: () => collectStats(),
+    aiUsageProvider: ({ providerId }) => ai.usageSummary({ providerId }),
+    executors: {
+      action: async (actionId) => runAction(findAction(store.config, actionId)),
+      notify: (n) => broadcast('notification', n),
+      page: (n) => broadcast('page', n),
+      mqtt: (topic, payload) => mqtt.publish(topic, payload),
+      ha: (entityId, service, data) => ha.callService(entityId, service, data),
+      proposeApproval: (payload) => ai.proposeApproval(payload),
+    },
+  });
+  mqtt.start();
+  automation.start();
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -121,6 +151,23 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       const value = body && 'value' in body ? body.value : body;
       auth.setWebhookValue(name, value);
       return json(res, 200, { ok: true, name });
+    }
+
+    // Webhook entrante de una regla: secreto propio por regla,
+    // comparación en tiempo constante. Sin secreto válido, 401.
+    const ruleHook = path.match(/^\/api\/automation\/webhook\/([a-zA-Z0-9_-]+)$/);
+    if (ruleHook && method === 'POST') {
+      const rule = automation.rule(ruleHook[1]);
+      if (!rule || rule.trigger.type !== 'webhook'
+          || !safeEqual(req.headers['x-deck-secret'], rule.trigger.secret)) {
+        return json(res, 401, { ok: false, error: 'No autorizado' });
+      }
+      if (!rule.enabled) return json(res, 200, { ok: true, skipped: 'regla pausada' });
+      const body = await readBody(req);
+      const result = await automation.fire(rule, 'webhook entrante',
+        { body: body && typeof body === 'object' ? body : {} });
+      return json(res, 200, { ok: true, fired: !result.skipped,
+        pendingApproval: Boolean(result.pendingApproval) });
     }
 
     // --- Solo admin / localhost ---
@@ -238,7 +285,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const upstream = await fetch(parsed, {
           redirect: 'follow',
           signal: AbortSignal.timeout(8000),
-          headers: { 'User-Agent': 'DeckKNJ/0.7 (+https://deck.knjpro.site)' },
+          headers: { 'User-Agent': 'DeckKNJ/0.8 (+https://deck.knjpro.site)' },
         });
         const buf = Buffer.from(await upstream.arrayBuffer());
         const body = buf.subarray(0, 512 * 1024).toString('utf8');
@@ -325,6 +372,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
           ? { ok: true, label: 'URL lista para abrir en el teléfono.', openUrl: a.url }
           : { ok: false, error: 'URL inválida.' },
         run_action: async (a) => runAction(findAction(store.config, a.actionId)),
+        automation: async (a) => automation.executeApproved(a.ruleId, a.body?.context || {}),
         webhook: async (a) => {
           let parsed;
           try { parsed = new URL(a.url || ''); } catch { parsed = null; }
@@ -343,6 +391,97 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
             : { ok: false, error: `El webhook respondió HTTP ${upstream.status}.` };
         },
       });
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    // --- Automatización / MQTT / Home Assistant (v0.8.0) ---
+    if (path === '/api/automation/status' && method === 'GET') {
+      return json(res, 200, { ok: true, automation: automation.status(),
+        mqtt: mqtt.status(), ha: ha.status() });
+    }
+    if (path === '/api/automation/config-info' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true,
+        mqtt: mqtt.status(), ha: ha.status(), webhookHosts,
+        envVars: [...AUTOMATION_ENV_VARS, ...MQTT_ENV_VARS, ...HA_ENV_VARS]
+          .map(([name, description]) => ({ name, description })) });
+    }
+    if (path === '/api/automation/rules' && method === 'GET') {
+      const admin = isAdmin(req);
+      return json(res, 200, { ok: true,
+        rules: automation.rules().map((r) => ruleView(r, { admin })) });
+    }
+    if (path === '/api/automation/rules' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin puede crear reglas' });
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = automation.addRule(body);
+      return json(res, result.ok ? 200 : 400,
+        result.ok ? { ok: true, rule: ruleView(result.rule, { admin: true }) } : result);
+    }
+    const ruleMatch = path.match(/^\/api\/automation\/rules\/([a-zA-Z0-9_-]+)(\/run)?$/);
+    if (ruleMatch && method === 'PUT' && !ruleMatch[2]) {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin puede editar reglas' });
+      const body = await readBody(req);
+      const result = automation.updateRule(ruleMatch[1], body || {});
+      return json(res, result.ok ? 200 : 400,
+        result.ok ? { ok: true, rule: ruleView(result.rule, { admin: true }) } : result);
+    }
+    if (ruleMatch && method === 'DELETE' && !ruleMatch[2]) {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin puede borrar reglas' });
+      return json(res, 200, { ok: automation.deleteRule(ruleMatch[1]) });
+    }
+    if (ruleMatch && method === 'POST' && ruleMatch[2]) {
+      const rule = automation.rule(ruleMatch[1]);
+      if (!rule) return json(res, 404, { ok: false, error: 'Regla desconocida' });
+      const result = await automation.fire(rule, 'manual desde el panel', {}, { force: true });
+      return json(res, 200, result);
+    }
+    if (path === '/api/automation/history' && method === 'GET') {
+      return json(res, 200, { ok: true, history: automation.history(50) });
+    }
+    if (path === '/api/automation/notifications' && method === 'GET') {
+      return json(res, 200, { ok: true, notifications: automation.notifications(30) });
+    }
+    if (path === '/api/device/report' && method === 'POST') {
+      const body = await readBody(req);
+      return json(res, 200, { ok: true, report: automation.reportDevice(body || {}) });
+    }
+    if (path === '/api/mqtt/status' && method === 'GET') {
+      return json(res, 200, { ok: true, mqtt: mqtt.status() });
+    }
+    if (path === '/api/mqtt/value' && method === 'GET') {
+      const topic = url.searchParams.get('topic') || '';
+      // Suscribir al vuelo lo que el widget pide: el dueño lo puso en su panel.
+      if (topic && mqtt.config) await mqtt.subscribe(topic);
+      return json(res, 200, { ok: true, configured: Boolean(mqtt.config),
+        connected: mqtt.connected, value: topic ? mqtt.value(topic) : null,
+        error: mqtt.config ? mqtt.lastError : mqtt.status().error });
+    }
+    if (path === '/api/mqtt/publish' && method === 'POST') {
+      const body = await readBody(req);
+      const result = await mqtt.publish(body?.topic, body?.payload ?? '',
+        { retain: Boolean(body?.retain) });
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/ha/status' && method === 'GET') {
+      const health = ha.configured ? await ha.health() : ha.status();
+      return json(res, 200, { ok: true, ha: health });
+    }
+    if (path === '/api/ha/entities' && method === 'GET') {
+      const result = await ha.entities({
+        domain: url.searchParams.get('domain') || null,
+        refresh: url.searchParams.get('refresh') === '1',
+      });
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    const haState = path.match(/^\/api\/ha\/state\/(.+)$/);
+    if (haState && method === 'GET') {
+      const result = await ha.state(decodeURIComponent(haState[1]));
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/ha/service' && method === 'POST') {
+      const body = await readBody(req);
+      const result = await ha.callService(body?.entityId, body?.service, body || {});
       return json(res, result.ok ? 200 : 400, result);
     }
     return json(res, 404, { ok: false, error: 'Ruta desconocida' });
@@ -377,7 +516,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
-  return { server, store, auth, runtime, broadcastConfig, eventClients, ai };
+  return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients, ai, automation, mqtt, ha };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

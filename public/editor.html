@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.7.0">
+<link rel="stylesheet" href="/css/app.css?v=0.8.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -46,6 +46,17 @@
     <details class="panel-box ai-box">
       <summary>IA: proveedores y claves</summary>
       <div id="ai-config-info" class="muted small">Cargando…</div>
+    </details>
+
+    <details class="panel-box automation-box" open>
+      <summary>Automatización y casa</summary>
+      <div id="automation-info" class="muted small">Cargando…</div>
+      <h3>Reglas</h3>
+      <div id="rules-list"></div>
+      <h3>Nueva regla</h3>
+      <div id="rule-form"></div>
+      <h3>Historial</h3>
+      <div id="rules-history" class="muted small">—</div>
     </details>
   </aside>
 
@@ -99,6 +110,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.7.0"></script>
+<script type="module" src="/js/editor.js?v=0.8.0"></script>
 </body>
 </html>

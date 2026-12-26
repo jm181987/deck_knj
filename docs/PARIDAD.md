@@ -51,13 +51,13 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop en preview y páginas + botones antes/después |
 | Redimensionar widgets | 🟡 | Tamaños 1x1–2x2; falta grilla fina tipo 12×6 |
-| Plantillas | 🟡 | 19 propias con aviso si pisan; la referencia trae ~36 |
+| Plantillas | 🟡 | 21 propias con aviso si pisan; la referencia trae ~36 |
 | Apariencia global/por página/por widget | ⬜ | Fuentes, tamaños, esquinas, superficies, presets |
 | Smart Stack (varios widgets en un slot) | ⬜ | |
 | Cambio automático de página por actividad | ⬜ | |
-| Notificaciones en el panel | 🟡 | Toast de acciones; falta centro de notificaciones |
+| Notificaciones en el panel | 🟡 | Toast + vibración por SSE y widget Notificaciones; falta centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 74 en Deck KNJ)
+## Widgets (~170 en la referencia, 87 en Deck KNJ)
 
 | Familia | Estado | Nota |
 |---|---|---|
@@ -79,12 +79,12 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Atajos de app/URL, combinaciones de teclas, macros | 🟡 | Atajo URL, acción allowlist y macro secuencial sí; combinaciones de teclas no |
 | Clima, calendarios, menciones Slack, horarios de oración | 🟡 | Clima Open-Meteo sin clave y calendario del mes sí; Slack/oración no |
 | Notas, checklist, pomodoro, temporizadores | ✅ | Notas, checklist, hábitos, pomodoro, cronómetro, temporizador, cuenta regresiva |
-| Webhooks: valores y notificaciones | 🟡 | Valor webhook y botón webhook POST sí; notificaciones no |
+| Webhooks: valores y notificaciones | ✅ | Valor, botón POST, entrante por regla con secreto y saliente a hosts permitidos con reintento |
 | Web sin clave: cripto, cotización, RSS, estado de sitio, GitHub | ✅ | Vía proxy del agente anti-SSRF, sin claves |
 | Productividad extra: calculadora, conversor, QR, contraseñas, UUID, contador, dado/moneda, imagen | ✅ | Todo local en el dispositivo/agente |
-| MQTT | ⬜ | |
-| Home Assistant: controles y dashboards | ⬜ | |
-| Reglas de automatización por actividad | ⬜ | |
+| MQTT | ✅ | Cliente 3.1.1 propio: suscribir/publicar QoS 0/1, retained, TLS, reconexión; falta verificar contra broker real del dueño |
+| Home Assistant: controles y dashboards | 🟡 | REST: descubrimiento, entidad, interruptor, luz con brillo, escena/script, clima; falta dashboard completo y verificar contra HA real |
+| Reglas de automatización por actividad | 🟡 | Horario cron, webhook, umbral PC/dispositivo, cuota IA, sitio caído → acción/webhook/notificar/página/MQTT/HA, con aprobación opcional; falta actividad de app/ventana |
 | Widgets propios KNJ: bots, CRM, prospección | 🟡 | Estado bots KNJ, salud IA KNJ (general) y accesos KNJ sí; CRM/prospección faltan |
 
 ## Idiomas y comunidad
@@ -113,9 +113,13 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
    estimado, semáforo de proveedores y aprobaciones desde el teléfono.
    Pendiente de esta fase: sesiones locales Claude Code/Codex y widgets
    de CRM/prospección KNJ.
-5. **PC completa y automatización:** gráficos, control de procesos,
-   «ahora suena», audio por app/micrófono, combinaciones de teclas,
-   notificaciones, reglas, MQTT, Home Assistant, radio.
+5. **Automatización y casa (hecha en v0.8.0):** reglas en el agente
+   (cron, webhook con secreto, umbral, cuota IA, sitio caído) con
+   aprobación opcional e historial, MQTT 3.1.1 propio, Home Assistant
+   REST con descubrimiento, 87 widgets y 21 plantillas. Pendiente de
+   esta fase: gráficos, control de procesos, «ahora suena», audio por
+   app/micrófono, combinaciones de teclas y radio; verificar MQTT/HA
+   contra broker/HA reales del dueño.
 6. **Distribución y escala:** instaladores empaquetados, APK firmada,
    actualizaciones, layout por teléfono, multi-PC, grilla fina,
    apariencia por widget, Smart Stack, idiomas es/pt/en y luego más.

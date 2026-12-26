@@ -222,6 +222,7 @@ export class AiStore {
       kind: payload.kind, label: String(payload.label || 'Acción propuesta').slice(0, 200),
       url: payload.url ? String(payload.url).slice(0, 500) : null,
       actionId: payload.actionId ? String(payload.actionId).slice(0, 80) : null,
+      ruleId: payload.ruleId ? String(payload.ruleId).slice(0, 80) : null,
       body: payload.body && typeof payload.body === 'object' ? payload.body : null,
       status: 'pending', createdAt: new Date().toISOString(),
       decidedAt: null, result: null,

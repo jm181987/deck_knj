@@ -11,7 +11,7 @@ let seq = 0;
 const wid = () => `w${Date.now().toString(36)}${(seq++).toString(36)}${randomUUID().slice(0, 4)}`;
 const W = (type, span = '1x1', props = {}) => ({ id: wid(), type, span, props });
 
-// 19 plantillas listas. Aplicar una plantilla agrega una página nueva;
+// 21 plantillas listas. Aplicar una plantilla agrega una página nueva;
 // si ya existe una con ese nombre, el editor avisa antes de reemplazar.
 export const TEMPLATES = {
   inicio: () => ({ name: 'Inicio', widgets: [
@@ -106,6 +106,16 @@ export const TEMPLATES = {
     W('ai-status', '2x1'), W('ai-approvals', '2x2'),
     W('ai-sessions', '2x2'),
   ] }),
+  casa: () => ({ name: 'Casa', widgets: [
+    W('ha-status', '2x1'), W('ha-switch'), W('ha-light', '2x1'),
+    W('ha-climate', '2x1'), W('ha-scene'), W('mqtt-value'),
+    W('clock', '2x1'), W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+  ] }),
+  automatizacion: () => ({ name: 'Automatización', widgets: [
+    W('automation-status', '2x1'), W('notifications', '2x2'),
+    W('automation-history', '2x2'), W('mqtt-status', '2x1'),
+    W('ai-approvals', '2x2'),
+  ] }),
   noche: () => ({ name: 'Noche', widgets: [
     W('clock', '2x2'), W('torch'), W('vibrate'),
     W('timer', '1x1', { minutes: '30' }), W('battery', '2x1'),
@@ -131,6 +141,8 @@ export const TEMPLATE_META = [
   ['foco', 'Foco', 'Pomodoro, hábitos y temporizador.'],
   ['viaje', 'Viaje', 'Ubicación, clima, cotización y conversor.'],
   ['ia', 'IA', 'Chat, cuota, estado, sesiones y aprobaciones de IA.'],
+  ['casa', 'Casa', 'Home Assistant y MQTT: luces, interruptores y clima.'],
+  ['automatizacion', 'Automatización', 'Reglas, notificaciones, historial y aprobaciones.'],
   ['noche', 'Noche', 'Reloj, linterna y temporizador.'],
 ].map(([id, name, description]) => ({ id, name, description }));
 
