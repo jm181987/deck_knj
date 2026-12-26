@@ -1,5 +1,7 @@
 import { RENDERERS } from './widgets.js?v=0.8.0';
-import { insertionIndex, moveItem } from './reorder.js?v=0.8.0';
+import { insertionIndex, moveItem, removeWidget, restoreWidget,
+  widgetHasUserData } from './reorder.js?v=0.8.0';
+import { iconSvg } from './icons.js?v=0.8.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -130,7 +132,7 @@ function drawPalette() {
     return `<details class="palette-cat" data-cat="${esc(cat)}" ${open ? 'open' : ''}>
       <summary>${esc(cat)}<span class="count">${items.length}</span></summary>
       <div class="palette-grid">${items.map((w) =>
-        `<button class="palette-btn" data-add="${w.id}"><b>${esc(w.icon || '')} ${esc(w.name)}</b><span>${esc(w.description)}</span></button>`).join('')}
+        `<button class="palette-btn" data-add="${w.id}"><b><span class="w-icon">${iconSvg(w.icon || '')}</span>${esc(w.name)}</b><span>${esc(w.description)}</span></button>`).join('')}
       </div></details>`;
   }).join('');
   box.innerHTML = `<input class="palette-search" id="palette-search" type="search"
@@ -184,14 +186,35 @@ function drawPreview() {
       toast: () => {},
     });
     el.dataset.widgetId = w.id;
+    // Controles del editor sobre el módulo. Los widgets asíncronos
+    // reescriben su innerHTML al cargar: el observador repone los
+    // controles para que eliminar/arrastrar nunca desaparezcan.
+    const controls = document.createElement('span');
+    controls.className = 'widget-controls';
+    if (w.id === selWidget) {
+      const del = document.createElement('button');
+      del.className = 'widget-delete';
+      del.type = 'button';
+      del.title = 'Eliminar módulo (Supr)';
+      del.setAttribute('aria-label', 'Eliminar módulo');
+      del.innerHTML = iconSvg('trash');
+      del.onclick = (e) => { e.stopPropagation(); deleteSelectedWidget(); };
+      controls.appendChild(del);
+    }
     const handle = document.createElement('span');
     handle.className = 'drag-handle widget-drag';
     handle.textContent = '⠿';
     handle.title = 'Arrastrar para ordenar';
     handle.setAttribute('aria-label', 'Arrastrar widget');
-    el.appendChild(handle);
+    controls.appendChild(handle);
+    el.appendChild(controls);
+    const observer = new MutationObserver(() => {
+      if (!el.contains(controls)) el.appendChild(controls);
+    });
+    observer.observe(el, { childList: true });
+    setTimeout(() => observer.disconnect(), 15000);
     el.onclick = (e) => {
-      if (e.target.closest('.widget-drag')) return;
+      if (e.target.closest('.widget-drag,.widget-delete')) return;
       selWidget = w.id; drawPreview(); drawSettings();
     };
     attachDrag(handle, () => [...grid.querySelectorAll('.widget[data-widget-id]')], (from, to) => {
@@ -201,7 +224,10 @@ function drawPreview() {
     });
   }
   if (!p.widgets.length) {
-    grid.innerHTML = '<div class="widget span-2x1"><div class="sub">Página vacía. Agregá widgets desde la paleta.</div></div>';
+    grid.innerHTML = `<div class="widget span-2x2 empty-state">
+      <span class="w-icon big-icon">${iconSvg('layers')}</span>
+      <div class="empty-title">Página vacía</div>
+      <div class="sub">Agregá módulos desde la paleta de la derecha y ordenalos arrastrando.</div></div>`;
   }
   $('#preview').replaceChildren(grid);
 }
@@ -262,7 +288,7 @@ function drawSettings() {
     <div class="settings-actions">
       <button data-up ${wi === 0 ? 'disabled' : ''}>↑ Antes</button>
       <button data-down ${wi === page().widgets.length - 1 ? 'disabled' : ''}>↓ Después</button>
-      <button data-del class="danger-ghost">Quitar</button>
+      <button data-del class="danger-ghost">Eliminar módulo</button>
     </div>`;
   box.querySelectorAll('[data-span]').forEach((b) => b.onclick = () => {
     w.span = b.dataset.span; setDirty(true); drawPreview(); drawSettings();
@@ -280,9 +306,7 @@ function drawSettings() {
     [page().widgets[wi + 1], page().widgets[wi]] = [page().widgets[wi], page().widgets[wi + 1]];
     setDirty(true); drawAll();
   };
-  box.querySelector('[data-del]').onclick = () => {
-    page().widgets.splice(wi, 1); selWidget = null; setDirty(true); drawAll();
-  };
+  box.querySelector('[data-del]').onclick = () => deleteSelectedWidget();
 }
 
 const KIND_LABEL = { lan: 'Wi-Fi', tailscale: 'Tailscale', local: 'Esta PC', public: 'Pública', other: 'Red', 'link-local': 'Red local' };
@@ -370,10 +394,16 @@ $('#page-name-input').oninput = (e) => {
 };
 $('#del-page').onclick = () => {
   if (config.pages.length <= 1) return alert('Tiene que quedar al menos una página.');
-  if (!confirm(`¿Borrar la página «${page().name}»?`)) return;
-  config.pages.splice(selPage, 1);
+  if (!confirm(`¿Borrar la página «${page().name}» con sus ${page().widgets.length} módulos?`)) return;
+  const [removedPage] = config.pages.splice(selPage, 1);
+  const removedIndex = selPage;
   selPage = Math.max(0, selPage - 1); selWidget = null;
   setDirty(true); drawAll();
+  showUndo(`Página «${removedPage.name}» eliminada.`, () => {
+    config.pages.splice(Math.min(removedIndex, config.pages.length), 0, removedPage);
+    selPage = removedIndex; selWidget = null;
+    setDirty(true); drawAll();
+  });
 };
 $('#add-page').onclick = () => {
   config.pages.push({ name: 'Nueva página', widgets: [] });
@@ -453,6 +483,12 @@ tickStatus();
 setInterval(tickStatus, 20000);
 fitPhone();
 requestAnimationFrame(fitPhone);
+if (new URLSearchParams(location.search).has('select')) {
+  const check = setInterval(() => {
+    const first = document.querySelector('#preview .widget[data-widget-id]');
+    if (first) { first.click(); clearInterval(check); }
+  }, 300);
+}
 if (new URLSearchParams(location.search).has('dragdemo')) {
   document.querySelector('.access-box').open = true;
   const check = setInterval(() => {
@@ -483,6 +519,53 @@ async function loadAiConfig() {
     <p class="muted small">La clave vive solo en el agente: nunca en el panel ni en GitHub.</p>
     <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
 }
+
+// ---- Eliminar módulos con deshacer ----
+let undoState = null, undoTimer = null;
+function showUndo(message, restore) {
+  clearTimeout(undoTimer);
+  document.querySelector('.undo-toast')?.remove();
+  const toast = document.createElement('div');
+  toast.className = 'undo-toast';
+  toast.setAttribute('role', 'status');
+  toast.innerHTML = `<span>${esc(message)}</span><button type="button">Deshacer</button>`;
+  document.body.appendChild(toast);
+  undoState = { restore };
+  toast.querySelector('button').onclick = () => {
+    undoState?.restore();
+    undoState = null;
+    toast.remove();
+  };
+  undoTimer = setTimeout(() => { toast.remove(); undoState = null; }, 7000);
+}
+function deleteSelectedWidget() {
+  const w = widget();
+  if (!w) return;
+  const def = registry.find((r) => r.id === w.type);
+  const name = def?.name || w.type;
+  if (widgetHasUserData(w)
+      && !confirm(`«${name}» puede tener datos tuyos (notas/tareas). ¿Eliminar el módulo?`)) {
+    return;
+  }
+  const result = removeWidget(config.pages, selPage, w.id);
+  if (!result.removed) return;
+  config.pages = result.pages;
+  selWidget = null;
+  setDirty(true); drawAll();
+  showUndo(`Módulo «${name}» eliminado.`, () => {
+    config.pages = restoreWidget(config.pages, result.removed);
+    selPage = Math.min(result.removed.pageIndex, config.pages.length - 1);
+    selWidget = result.removed.widget.id;
+    setDirty(true); drawAll();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (!['Delete', 'Backspace'].includes(e.key) || !selWidget) return;
+  const target = e.target;
+  if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+  e.preventDefault();
+  deleteSelectedWidget();
+});
 
 // ---- Automatización y casa (v0.8.0): reglas, MQTT, Home Assistant ----
 let automationRules = [], haEntities = [];

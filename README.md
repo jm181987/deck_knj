@@ -79,9 +79,16 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 - **Conexión completa**: Wi-Fi con QR de pairing (en consola y editor),
   descubrimiento mDNS/Bonjour (`_deck-knj._tcp.local`), Tailscale
   detectado automáticamente y USB vía `adb reverse` desde el editor.
-- **Drag and drop + cambios sin refresh**: ordená widgets y páginas
-  arrastrando en el editor; cada cambio se autoguardada y el panel del
-  teléfono se actualiza solo por SSE, sin tocar refresh y preservando
+- **Interfaz moderna KNJ**: superficies con profundidad, bordes
+  luminosos, acento azul/cian, iconos SVG propios uniformes (sin emojis),
+  micro-interacciones y foco visible, sin perder densidad en vertical.
+- **Drag and drop + eliminar módulos + cambios sin refresh**: ordená
+  widgets y páginas arrastrando en el editor; eliminá un módulo desde la
+  vista previa (botón al seleccionar o tecla Supr, con confirmación si
+  tiene notas/tareas) o desde sus ajustes, con **Deshacer** por unos
+  segundos; borrar páginas también tiene deshacer. Cada cambio se
+  autoguardada y el panel del teléfono se actualiza solo por SSE, sin
+  tocar refresh y preservando
   página, notas, tareas y pomodoro.
 
 ## Cómo correr el agente

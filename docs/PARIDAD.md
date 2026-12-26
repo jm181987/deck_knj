@@ -49,7 +49,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 |---|---|---|
 | Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto |
 | Páginas múltiples, swipe y puntos | ✅ | |
-| Agregar/quitar/reordenar widgets | ✅ | Drag and drop en preview y páginas + botones antes/después |
+| Agregar/quitar/reordenar widgets | ✅ | Drag and drop, eliminar módulo en preview/ajustes/Supr con deshacer y confirmación si tiene datos |
 | Redimensionar widgets | 🟡 | Tamaños 1x1–2x2; falta grilla fina tipo 12×6 |
 | Plantillas | 🟡 | 21 propias con aviso si pisan; la referencia trae ~36 |
 | Apariencia global/por página/por widget | ⬜ | Fuentes, tamaños, esquinas, superficies, presets |

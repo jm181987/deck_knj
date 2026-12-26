@@ -7,6 +7,7 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
+import { iconSvg } from './icons.js?v=0.8.0';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gb = (n) => n == null ? '—' : (n / 1e9).toFixed(1) + ' GB';
@@ -15,7 +16,7 @@ const dur = (s) => s == null ? '—' : s >= 86400 ? `${Math.floor(s / 86400)} d 
   : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : `${Math.floor(s / 60)} min`;
 
 const head = (icon, title) =>
-  `<div class="w-head"><span class="w-icon" aria-hidden="true">${icon}</span><h3>${esc(title)}</h3></div>`;
+  `<div class="w-head"><span class="w-icon" aria-hidden="true">${iconSvg(icon)}</span><h3>${esc(title)}</h3></div>`;
 
 function meter(el, icon, title, percent, sub, { invert = false } = {}) {
   const hot = invert ? percent != null && percent <= 15 : percent >= 85;

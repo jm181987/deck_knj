@@ -139,7 +139,7 @@ async function startLiveUpdates() {
           try {
             const data = JSON.parse(dataLine.slice(5).trim());
             if (eventType === 'notification') {
-              toast(`🔔 ${data.message || data.title || 'Aviso de una regla'}`);
+              toast(data.message || data.title || 'Aviso de una regla');
               navigator.vibrate?.(120);
               continue;
             }

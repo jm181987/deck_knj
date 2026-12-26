@@ -475,3 +475,50 @@ test('API pública sin configurar: estado honesto HA/MQTT', async () => {
     agent.server.close();
   }
 });
+
+test('eliminar módulos con deshacer: posición exacta y datos del dueño', async () => {
+  const { removeWidget, restoreWidget, widgetHasUserData } =
+    await import('../public/js/reorder.js');
+  const pages = [
+    { name: 'Casa', widgets: [
+      { id: 'a', type: 'clock' }, { id: 'b', type: 'notes' }, { id: 'c', type: 'battery' }] },
+    { name: 'Otra', widgets: [{ id: 'd', type: 'clock' }] },
+  ];
+  const { pages: next, removed } = removeWidget(pages, 0, 'b');
+  assert.deepEqual(next[0].widgets.map((w) => w.id), ['a', 'c']);
+  assert.equal(removed.index, 1);
+  assert.equal(pages[0].widgets.length, 3); // original intacto
+  const restored = restoreWidget(next, removed);
+  assert.deepEqual(restored[0].widgets.map((w) => w.id), ['a', 'b', 'c']);
+  // Restaurar dos veces no duplica; borrar inexistente no rompe.
+  assert.deepEqual(restoreWidget(restored, removed)[0].widgets.map((w) => w.id), ['a', 'b', 'c']);
+  assert.equal(removeWidget(pages, 0, 'nope').removed, null);
+  assert.equal(removeWidget(pages, 9, 'a').removed, null);
+  assert.ok(widgetHasUserData({ type: 'notes' }));
+  assert.ok(widgetHasUserData({ type: 'checklist' }));
+  assert.ok(widgetHasUserData({ type: 'text', props: { text: 'hola' } }));
+  assert.ok(!widgetHasUserData({ type: 'clock' }));
+  assert.ok(!widgetHasUserData(null));
+});
+
+test('interfaz moderna: iconos SVG propios sin emojis y borrado en editor', async () => {
+  const { iconSvg, ICON_NAMES } = await import('../public/js/icons.js');
+  const { readFile } = await import('node:fs/promises');
+  const read = (f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+  for (const symbol of ['◷', '🔔', '💡', '⌂', '⚙', 'trash']) {
+    assert.match(iconSvg(symbol), /^<svg /);
+    assert.ok(!iconSvg(symbol).includes(symbol) || symbol === 'trash');
+  }
+  assert.ok(ICON_NAMES.length >= 40);
+  const editor = await read('public/js/editor.js');
+  assert.match(editor, /widget-delete/);
+  assert.match(editor, /deleteSelectedWidget/);
+  assert.match(editor, /Deshacer/);
+  assert.match(editor, /'Delete', 'Backspace'/);
+  const css = await read('public/css/app.css');
+  assert.match(css, /Interfaz moderna v0\.8/);
+  assert.match(css, /focus-visible/);
+  assert.match(css, /prefers-reduced-motion/);
+  const index = await read('public/index.html');
+  assert.ok(!index.includes('⟳') && !index.includes('⛶'));
+});
