@@ -15,8 +15,8 @@ android {
         applicationId "site.knjpro.deck"
         minSdk 21
         targetSdk 34
-        versionCode 11
-        versionName "0.10.1"
+        versionCode 12
+        versionName "0.10.2"
     }
     signingConfigs {
         if (hasKeystore) {
@@ -42,7 +42,7 @@ android {
 }
 
 dependencies {
-    // Escaneo de QR de pairing (ZXing embebido, sin servicios de Google).
-    implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    // Escaneo de QR de pairing con el lector moderno de Google (ML Kit).
+    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"
     testImplementation "junit:junit:4.13.2"
 }

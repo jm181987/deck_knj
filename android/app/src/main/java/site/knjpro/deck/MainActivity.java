@@ -1,9 +1,7 @@
 package site.knjpro.deck;
 
 import android.annotation.SuppressLint;
-import android.Manifest;
 import android.app.Activity;
-import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
@@ -40,8 +38,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.google.zxing.integration.android.IntentIntegrator;
-import com.google.zxing.integration.android.IntentResult;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
 /**
  * Deck KNJ — app Android nativa.
@@ -168,52 +168,29 @@ public class MainActivity extends Activity {
         loadAgent(code.matches("\\d{6}") ? code : null);
     }
 
-    private static final int REQ_CAMERA = 1001;
-
     private void scanQr() {
-        // CAMERA es permiso peligroso: sin pedirlo en runtime, la pantalla
-        // de escaneo se cerraba al abrir la cámara (targetSdk 34).
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
-            return;
-        }
-        startScan();
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode != REQ_CAMERA) return;
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            startScan();
-        } else {
-            showSetup();
-            showSetupError(getString(R.string.camera_denied));
-        }
-    }
-
-    private void startScan() {
+        // Lector QR moderno de Google (ML Kit Code Scanner): la cámara la
+        // maneja Play Services, sin permiso CAMERA propio ni librerías
+        // viejas de captura que Android marca incompatibles.
         try {
-            new IntentIntegrator(this)
-                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-                .setPrompt(getString(R.string.scan_prompt))
-                .setBeepEnabled(false)
-                .setOrientationLocked(false)
-                .initiateScan();
+            GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .enableAutoZoom()
+                .build();
+            GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(this, options);
+            scanner.startScan()
+                .addOnSuccessListener(barcode -> {
+                    if (barcode.getRawValue() != null) handleScanned(barcode.getRawValue());
+                })
+                .addOnCanceledListener(() -> { /* canceló: queda en conexión */ })
+                .addOnFailureListener(e -> {
+                    showSetup();
+                    showSetupError(getString(R.string.scan_failed));
+                });
         } catch (Exception e) {
             showSetup();
             showSetupError(getString(R.string.scan_failed));
         }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
-        if (result != null) {
-            if (result.getContents() != null) handleScanned(result.getContents());
-            return;
-        }
-        super.onActivityResult(requestCode, resultCode, data);
     }
 
     private void handleScanned(String contents) {
