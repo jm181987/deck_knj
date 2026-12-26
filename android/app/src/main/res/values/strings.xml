@@ -17,4 +17,6 @@
     <string name="agents_title">Mis PCs / agentes (● = activo, tocá para cambiar)</string>
     <string name="agent_name_hint">Nombre de esta PC (ej. Oficina, Casa, Servidor)</string>
     <string name="remove_agent">Quitar este agente</string>
+    <string name="camera_denied">Sin permiso de cámara no se puede leer el QR. Aceptalo o escribí la URL y el código a mano.</string>
+    <string name="scan_failed">No se pudo abrir el lector QR en este teléfono. Escribí la URL y el código a mano.</string>
 </resources>

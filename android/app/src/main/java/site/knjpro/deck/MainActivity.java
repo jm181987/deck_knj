@@ -1,7 +1,9 @@
 package site.knjpro.deck;
 
 import android.annotation.SuppressLint;
+import android.Manifest;
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
@@ -166,13 +168,42 @@ public class MainActivity extends Activity {
         loadAgent(code.matches("\\d{6}") ? code : null);
     }
 
+    private static final int REQ_CAMERA = 1001;
+
     private void scanQr() {
-        new IntentIntegrator(this)
-            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-            .setPrompt(getString(R.string.scan_prompt))
-            .setBeepEnabled(false)
-            .setOrientationLocked(false)
-            .initiateScan();
+        // CAMERA es permiso peligroso: sin pedirlo en runtime, la pantalla
+        // de escaneo se cerraba al abrir la cámara (targetSdk 34).
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+            return;
+        }
+        startScan();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_CAMERA) return;
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startScan();
+        } else {
+            showSetup();
+            showSetupError(getString(R.string.camera_denied));
+        }
+    }
+
+    private void startScan() {
+        try {
+            new IntentIntegrator(this)
+                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                .setPrompt(getString(R.string.scan_prompt))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+                .initiateScan();
+        } catch (Exception e) {
+            showSetup();
+            showSetupError(getString(R.string.scan_failed));
+        }
     }
 
     @Override
