@@ -90,9 +90,9 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
 test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const { readFile } = await import('node:fs/promises');
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(index, /app\.css\?v=0\.3\.0/);
-  assert.match(index, /panel\.js\?v=0\.3\.0/);
-  for (const path of ['/', '/css/app.css?v=0.3.0', '/js/panel.js?v=0.3.0', '/sw.js']) {
+  assert.match(index, /app\.css\?v=0\.4\.0/);
+  assert.match(index, /panel\.js\?v=0\.4\.0/);
+  for (const path of ['/', '/css/app.css?v=0.4.0', '/js/panel.js?v=0.4.0', '/sw.js']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('cache-control'), 'no-cache', path);
@@ -101,4 +101,46 @@ test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const panel = await readFile(new URL('../public/js/panel.js', import.meta.url), 'utf8');
   assert.match(panel, /pairing\.style\.display = 'none'/);
   assert.match(panel, /deck-sw-reloaded/);
+});
+
+test('vista previa: teléfono realista, orientación y escala por alto', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = (x) => readFile(new URL('../public/' + x, import.meta.url), 'utf8');
+  const [css, editor, editorJs] = await Promise.all([read('css/app.css'), read('editor.html'), read('js/editor.js')]);
+  assert.match(editor, /phone-statusbar/);
+  assert.match(editor, /phone-camera/);
+  assert.match(editor, /btn-power/);
+  assert.match(editor, /phone-gesture/);
+  assert.match(editor, /id="orient-landscape"/);
+  assert.match(css, /aspect-ratio:9\/19\.5/);
+  assert.match(css, /data-orientation="landscape"[^}]*aspect-ratio:19\.5\/9/);
+  assert.match(css, /--phone-h:calc\(100dvh/);
+  assert.match(css, /data-orientation="landscape"\] #preview \.grid\{grid-template-columns:repeat\(4,1fr\)\}/);
+  assert.match(editorJs, /deck-preview-orientation/);
+});
+
+test('widgets de este dispositivo: snapshot honesto sin inventar', async () => {
+  const { deviceSnapshot } = await import('../public/js/widgets.js');
+  const nav = {
+    onLine: true, hardwareConcurrency: 8, deviceMemory: 8, language: 'es-UY',
+    platform: 'Linux armv8l', maxTouchPoints: 5,
+    connection: { type: 'wifi', effectiveType: '4g', downlink: 10, rtt: 50, saveData: false },
+    getBattery: async () => ({ level: 0.82, charging: true, dischargingTime: Infinity }),
+    storage: { estimate: async () => ({ usage: 50_000_000, quota: 1_000_000_000 }) },
+  };
+  const win = { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3,
+    screen: { width: 390, height: 844, orientation: { type: 'portrait-primary' } } };
+  const d = await deviceSnapshot(nav, win);
+  assert.equal(d.battery.level, 82);
+  assert.equal(d.battery.charging, true);
+  assert.equal(d.battery.dischargingTime, null);
+  assert.equal(d.connection.effectiveType, '4g');
+  assert.equal(d.memoryGB, 8);
+  assert.equal(d.cores, 8);
+  assert.equal(d.storage.percent, 5);
+  assert.deepEqual(d.screen, { w: 390, h: 844 });
+  const empty = await deviceSnapshot({}, {});
+  assert.equal(empty.battery, null);
+  assert.equal(empty.connection, null);
+  assert.equal(empty.memoryGB, null);
 });

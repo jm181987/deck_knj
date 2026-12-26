@@ -20,7 +20,7 @@ import { ensureIcons } from './icons.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -43,7 +43,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
-  const store = new ConfigStore(dir);
+  const store = new ConfigStore(dir, { publicMode: publicMode ?? fromEnv.publicMode });
   // PORT/HOST del entorno pisan data/config.json (Coolify manda).
   const runtime = runtimeFromEnv(env, {
     port: store.config.port, host: store.config.host, dataDir: dir,
@@ -141,10 +141,10 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     }
 
     if (path === '/api/config' && method === 'GET') {
-      return json(res, 200, { ok: true, ...store.publicView() });
+      return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local', ...store.publicView() });
     }
     if (path === '/api/stats' && method === 'GET') {
-      return json(res, 200, { ok: true, stats: await collectStats(), webhooks: auth.webhookValues() });
+      return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local', stats: await collectStats(), webhooks: auth.webhookValues() });
     }
     const actionMatch = path.match(/^\/api\/actions\/([a-zA-Z0-9_-]+)$/);
     if (actionMatch && method === 'POST') {

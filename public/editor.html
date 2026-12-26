@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.3.0">
+<link rel="stylesheet" href="/css/app.css?v=0.4.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -49,11 +49,33 @@
       <input id="page-name-input" aria-label="Nombre de la página" placeholder="Nombre de la página">
       <button id="del-page" class="danger-ghost">Borrar página</button>
     </div>
-    <div class="phone-frame">
-      <div class="phone-notch"></div>
-      <div class="phone-top"><span>DECK <b>KNJ</b></span><span id="preview-page-name"></span><span class="dot-ok"></span></div>
-      <div id="preview"></div>
-      <div class="phone-dots" id="preview-dots"></div>
+    <div class="preview-toolbar" role="group" aria-label="Orientación de la vista previa">
+      <button id="orient-portrait" class="orient-btn" aria-pressed="true"><span class="orient-ico portrait"></span>Vertical</button>
+      <button id="orient-landscape" class="orient-btn" aria-pressed="false"><span class="orient-ico landscape"></span>Horizontal</button>
+    </div>
+    <div class="phone-stage">
+      <div class="phone-frame" id="phone-frame" data-orientation="portrait">
+        <span class="phone-side-btn btn-vol-up" aria-hidden="true"></span>
+        <span class="phone-side-btn btn-vol-down" aria-hidden="true"></span>
+        <span class="phone-side-btn btn-power" aria-hidden="true"></span>
+        <div class="phone-screen">
+          <div class="phone-statusbar">
+            <span id="status-time">--:--</span>
+            <span class="phone-camera" aria-hidden="true"></span>
+            <span class="status-icons" aria-hidden="true">
+              <svg viewBox="0 0 18 12" class="ico-signal"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1" opacity=".35"/></svg>
+              <svg viewBox="0 0 16 12" class="ico-wifi"><path d="M8 10.6 1.2 4.4a10 10 0 0 1 13.6 0Z"/><circle cx="8" cy="10.8" r="1.4" fill="var(--bg)"/></svg>
+              <svg viewBox="0 0 27 12" class="ico-battery"><rect x=".7" y=".7" width="21" height="10.6" rx="3" fill="none" stroke="currentColor" opacity=".55"/><rect x="2.4" y="2.4" width="14.5" height="7.2" rx="1.6"/><path d="M24.2 4v4a2.2 2.2 0 0 0 0-4Z" opacity=".55"/></svg>
+            </span>
+          </div>
+          <div class="phone-top"><span>DECK <b>KNJ</b></span><span id="preview-page-name"></span>
+            <span class="preview-conn"><i></i>conectado</span>
+            <span class="preview-top-btn" aria-hidden="true">⟳</span><span class="preview-top-btn" aria-hidden="true">⛶</span></div>
+          <div id="preview"></div>
+          <div class="phone-dots" id="preview-dots"></div>
+          <div class="phone-gesture" aria-hidden="true"></div>
+        </div>
+      </div>
     </div>
     <p class="muted small center">Tocá un widget de la vista previa para editarlo. Guardá y en el teléfono tocá ⟳.</p>
   </section>
@@ -70,6 +92,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.3.0"></script>
+<script type="module" src="/js/editor.js?v=0.4.0"></script>
 </body>
 </html>

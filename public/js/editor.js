@@ -1,4 +1,4 @@
-import { RENDERERS } from './widgets.js?v=0.3.0';
+import { RENDERERS } from './widgets.js?v=0.4.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -11,11 +11,12 @@ let registry = [], templates = [], config = null, stats = null, webhooks = {};
 let selPage = 0, selWidget = null, dirty = false;
 
 const GROUPS = [
-  ['Sistema', ['clock', 'cpu', 'ram', 'disk', 'network', 'system', 'processes']],
+  ['Este dispositivo', ['clock', 'battery', 'connection', 'device-memory', 'storage', 'screen', 'device-system']],
+  ['Servidor / esta PC', ['cpu', 'ram', 'disk', 'network', 'system', 'processes']],
   ['Productividad', ['notes', 'checklist', 'pomodoro', 'text']],
   ['Control', ['shortcut', 'action', 'media', 'webhook']],
 ];
-const TEMPLATE_NAMES = { inicio: 'Inicio', sistema: 'Sistema', control: 'Control', productividad: 'Productividad' };
+const TEMPLATE_NAMES = { inicio: 'Inicio', sistema: 'Este dispositivo', servidor: 'Servidor', control: 'Control', productividad: 'Productividad' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -106,7 +107,7 @@ function drawPreview() {
     grid.appendChild(el);
     RENDERERS[w.type]?.mount(el, {
       id: 'preview-' + w.id, props: w.props || {}, stats, webhooks,
-      api: async () => ({ ok: false, error: 'Vista previa: no ejecuta' }),
+      mode: config.mode, api: async () => ({ ok: false, error: 'Vista previa: no ejecuta' }),
       toast: () => {},
     });
     el.onclick = () => { selWidget = w.id; drawPreview(); drawSettings(); };
@@ -213,5 +214,23 @@ $('#admin-token-btn').onclick = () => {
   load();
 };
 window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+// Orientación de la vista previa (persistida) + hora real en la barra de estado.
+function applyOrientation(o) {
+  const orient = o === 'landscape' ? 'landscape' : 'portrait';
+  $('#phone-frame').dataset.orientation = orient;
+  $('#orient-portrait').setAttribute('aria-pressed', String(orient === 'portrait'));
+  $('#orient-landscape').setAttribute('aria-pressed', String(orient === 'landscape'));
+  localStorage.setItem('deck-preview-orientation', orient);
+}
+$('#orient-portrait').onclick = () => applyOrientation('portrait');
+$('#orient-landscape').onclick = () => applyOrientation('landscape');
+applyOrientation(new URLSearchParams(location.search).get('orient')
+  || localStorage.getItem('deck-preview-orientation'));
+const tickStatus = () => {
+  $('#status-time').textContent = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+};
+tickStatus();
+setInterval(tickStatus, 20000);
 
 load();

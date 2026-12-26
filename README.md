@@ -12,20 +12,33 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 > Hecho desde cero por Jorge Marquez / KNJ, inspirado en el concepto de
 > «teléfono viejo como panel de escritorio». No usa código ni marca de
 > ningún otro proyecto. Licencia MIT.
+>
+> **Meta:** llegar a hacer todo lo que hace
+> [PhoneBox](https://github.com/ersinkoc/phonebox). El checklist completo
+> de capacidades, estado y fases está en [docs/PARIDAD.md](docs/PARIDAD.md).
 
 ## Qué trae
 
 - **Agente** (Windows / Linux / macOS): sirve el panel, el editor y la API.
-  Stats reales: CPU, RAM, disco, red, uptime, procesos.
 - **Panel táctil (PWA instalable en Android)**: pantalla completa, pantalla
   siempre encendida (wake lock), páginas con swipe y puntos, grilla
   responsive vertical/horizontal, tema oscuro KNJ, datos en vivo cada 2 s.
 - **Editor visual**: páginas CRUD, agregar/quitar/reordenar widgets, tamaño
-  (1x1, 2x1, 1x2, 2x2), plantillas (Inicio, Sistema, Control,
-  Productividad), vista previa en vivo, pairing y dispositivos.
-- **15 widgets**: reloj/fecha, CPU, RAM, disco, red, sistema, procesos,
-  notas, checklist, pomodoro, atajo web, botón de acción, media/volumen,
-  valor webhook y texto libre.
+  (1x1, 2x1, 1x2, 2x2), plantillas (Inicio, Este dispositivo, Servidor,
+  Control, Productividad), vista previa en vivo en un teléfono realista
+  (vertical/horizontal, se escala al alto de la ventana), pairing y
+  dispositivos.
+- **Datos de sistema = este dispositivo**: batería, conexión, memoria y
+  núcleos, almacenamiento de la app, pantalla y plataforma salen de las
+  APIs del navegador del teléfono que usa la app, **no del servidor**.
+  Lo que el navegador no expone (uso de CPU en vivo, RAM usada, procesos
+  del teléfono) no se inventa: el widget lo dice. Los widgets del agente
+  quedan como opción separada y etiquetada «Servidor» (en Coolify) o
+  «Esta PC» (agente local): CPU, RAM, disco, red, sistema y procesos.
+- **21 widgets**: reloj/fecha, batería, conexión, memoria y núcleos,
+  almacenamiento, pantalla, sistema del dispositivo, CPU/RAM/disco/red/
+  sistema/procesos (servidor/PC), notas, checklist, pomodoro, atajo web,
+  botón de acción, media/volumen, valor webhook y texto libre.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
@@ -79,7 +92,10 @@ código nuevo, o reiniciá el agente. Cada código sirve **una sola vez**.
 Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
 
 - Creás/borrás/renombrás páginas y agregás widgets con su tamaño y props.
-- Aplicás plantillas: Inicio, Sistema, Control, Productividad.
+- Aplicás plantillas: Inicio, Este dispositivo, Servidor, Control, Productividad.
+- La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
+  se escala sola al alto de la ventana y la grilla responde como en el
+  teléfono real (2 columnas vertical, 4 horizontal).
 - Ves la **vista previa en vivo** con datos reales.
 - Ves el código de pairing y revocás teléfonos emparejados.
 - **Guardar en el agente** persiste en `data/config.json`; en el teléfono
@@ -95,11 +111,18 @@ Deck KNJ también puede vivir en tu servidor, detrás del proxy HTTPS de
 Coolify, para abrir el panel desde cualquier lado e instalar la PWA con
 HTTPS de verdad.
 
-> **Ojo con qué mide:** en Coolify las stats (CPU/RAM/disco/procesos) son
-> **del servidor**, no de tu PC, y las acciones/media se ejecutarían en el
-> contenedor (en la práctica no sirven ahí). Los atajos web, notas,
-> checklist, pomodoro y webhooks funcionan igual. Para stats y control de
-> **tu PC**, la vía sigue siendo el agente local (`npm start` en la PC).
+> **Qué mide cada cosa:** los widgets de «Este dispositivo» (batería,
+> conexión, memoria/núcleos, almacenamiento de la app, pantalla, sistema)
+> leen el **teléfono que usa la app** vía APIs del navegador, igual en
+> Coolify que en local. Límites reales: el navegador no expone uso de CPU
+> en vivo, RAM usada ni procesos del teléfono, y el almacenamiento es la
+> cuota web de esta app, no el disco entero; si una API no existe en ese
+> navegador, el widget muestra «no disponible». Los widgets etiquetados
+> «Servidor» sí miden el contenedor de Coolify y son opcionales (fuera de
+> las plantillas por defecto); las acciones/media se ejecutarían en el
+> contenedor (en la práctica no sirven ahí). Para stats y control de
+> **tu PC**, la vía sigue siendo el agente local (`npm start` en la PC),
+> donde esos widgets se etiquetan «Esta PC».
 
 ### Paso a paso
 
@@ -255,6 +278,10 @@ npm test
 ```
 
 ## Roadmap
+
+La meta es la paridad funcional completa con PhoneBox; el checklist con
+estado (hecho/parcial/falta) y fases ordenadas vive en
+[docs/PARIDAD.md](docs/PARIDAD.md). Resumen:
 
 - Conexión USB/adb (sin Wi-Fi) y despertar el panel al enchufar.
 - APK firmada del wrapper Android + releases.

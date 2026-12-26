@@ -1,7 +1,11 @@
 // Render de widgets del panel. Para agregar uno nuevo: definilo en
 // src/widgets.js (registro) y sumá acá su mount() con el mismo id.
 // mount(el, ctx) puede devolver una función update(ctx) que el panel llama
-// en cada refresco de stats (cada 2 s). ctx = { id, props, stats, webhooks, api, toast }.
+// en cada refresco de stats (cada 2 s).
+// ctx = { id, props, stats, webhooks, api, toast, mode }.
+// mode 'public' (Coolify): los widgets de sistema son de ESTE dispositivo
+// (APIs del navegador); los del agente se etiquetan «Servidor» y son
+// opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -13,15 +17,81 @@ const dur = (s) => s == null ? '—' : s >= 86400 ? `${Math.floor(s / 86400)} d 
 const head = (icon, title) =>
   `<div class="w-head"><span class="w-icon" aria-hidden="true">${icon}</span><h3>${esc(title)}</h3></div>`;
 
-function meter(el, icon, title, percent, sub) {
+function meter(el, icon, title, percent, sub, { invert = false } = {}) {
+  const hot = invert ? percent != null && percent <= 15 : percent >= 85;
   el.innerHTML = `${head(icon, title)}
     <div class="big">${percent ?? '—'}${percent == null ? '' : '<small>%</small>'}</div>
     <div class="sub">${esc(sub)}</div>
-    <div class="bar ${percent >= 85 ? 'hot' : ''}"><i style="width:${Math.min(100, percent ?? 0)}%"></i></div>`;
+    <div class="bar ${hot ? 'hot' : ''}"><i style="width:${Math.min(100, percent ?? 0)}%"></i></div>`;
 }
+const sourceLabel = (ctx) => (ctx?.mode === 'public' ? 'Servidor' : 'Esta PC');
 const statWidget = (pick) => ({
-  mount(el, ctx) { const u = (c) => pick(el, c.stats); u(ctx); return u; },
+  mount(el, ctx) { const u = (c) => pick(el, c.stats, sourceLabel(c)); u(ctx); return u; },
 });
+
+// ---- Datos de ESTE dispositivo (el que usa la app, no el servidor) ----
+// Solo lo que el navegador expone de verdad; lo que no expone se dice.
+export async function deviceSnapshot(nav = globalThis.navigator, win = globalThis) {
+  const snap = {
+    online: nav?.onLine ?? null,
+    cores: nav?.hardwareConcurrency || null,
+    memoryGB: nav?.deviceMemory || null,
+    language: nav?.language || null,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || null,
+    platform: nav?.userAgentData?.platform || nav?.platform || null,
+    model: null, touchPoints: nav?.maxTouchPoints ?? null,
+    screen: win?.screen ? { w: win.screen.width, h: win.screen.height } : null,
+    viewport: win?.innerWidth ? { w: win.innerWidth, h: win.innerHeight } : null,
+    dpr: win?.devicePixelRatio || null,
+    orientation: win?.innerWidth && win?.innerHeight
+      ? (win.innerWidth > win.innerHeight ? 'landscape' : 'portrait')
+      : (win?.screen?.orientation?.type || null),
+    connection: nav?.connection ? {
+      type: nav.connection.type || null,
+      effectiveType: nav.connection.effectiveType || null,
+      downlink: nav.connection.downlink ?? null,
+      rtt: nav.connection.rtt ?? null,
+      saveData: Boolean(nav.connection.saveData),
+    } : null,
+    battery: null, storage: null,
+  };
+  try {
+    const ua = await nav?.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']);
+    if (ua?.model) snap.model = ua.model;
+  } catch { /* no expuesto */ }
+  try {
+    const b = await nav?.getBattery?.();
+    if (b) snap.battery = { level: Math.round(b.level * 100), charging: b.charging,
+      dischargingTime: Number.isFinite(b.dischargingTime) ? b.dischargingTime : null };
+  } catch { /* no expuesto */ }
+  try {
+    const e = await nav?.storage?.estimate?.();
+    if (e && e.quota) snap.storage = { usage: e.usage || 0, quota: e.quota,
+      percent: Math.round((e.usage || 0) / e.quota * 100) };
+  } catch { /* no expuesto */ }
+  return snap;
+}
+const deviceWidget = (title, draw) => ({
+  mount(el) {
+    el.innerHTML = `${head('◌', title)}<div class="big mid">…</div><div class="sub">Leyendo este dispositivo…</div>`;
+    let alive = true;
+    const render = async () => { const d = await deviceSnapshot(); if (alive) draw(el, d); };
+    render();
+    const t = setInterval(render, 10000);
+    const on = () => render();
+    addEventListener('online', on); addEventListener('offline', on);
+    addEventListener('resize', on); addEventListener('orientationchange', on);
+    return Object.assign(render, { stop: () => {
+      alive = false; clearInterval(t);
+      removeEventListener('online', on); removeEventListener('offline', on);
+      removeEventListener('resize', on); removeEventListener('orientationchange', on);
+    } });
+  },
+});
+const noData = (el, icon, title, what) => {
+  el.innerHTML = `${head(icon, title)}<div class="big mid">—</div>
+    <div class="sub">${what} no disponible en este navegador</div>`;
+};
 
 export const RENDERERS = {
   clock: {
@@ -37,24 +107,64 @@ export const RENDERERS = {
       return Object.assign(tick, { stop: () => clearInterval(t) });
     },
   },
-  cpu: statWidget((el, s) => meter(el, '▦', 'CPU', s?.cpu.percent, `${s?.cpu.cores ?? '—'} núcleos`)),
-  ram: statWidget((el, s) => meter(el, '▤', 'RAM', s?.ram.usedPercent,
+  battery: deviceWidget('Batería', (el, d) => {
+    if (!d.battery) return noData(el, '▭', 'Batería', 'La batería');
+    const left = d.battery.dischargingTime ? ` · quedan ${dur(d.battery.dischargingTime)}` : '';
+    meter(el, '▭', 'Batería', d.battery.level,
+      `Este dispositivo · ${d.battery.charging ? 'cargando' : `descargando${left}`}`, { invert: true });
+  }),
+  connection: deviceWidget('Conexión', (el, d) => {
+    const c = d.connection;
+    const big = d.online === false ? 'Sin conexión'
+      : (c?.effectiveType ? c.effectiveType.toUpperCase() : 'En línea');
+    const bits = [];
+    if (c?.type) bits.push(c.type === 'wifi' ? 'Wi-Fi' : c.type);
+    if (c?.downlink != null) bits.push(`↓ ${c.downlink} Mb/s aprox.`);
+    if (c?.rtt != null) bits.push(`ping ${c.rtt} ms`);
+    if (c?.saveData) bits.push('ahorro de datos');
+    el.innerHTML = `${head('⇅', 'Conexión')}
+      <div class="big mid">${esc(big)}</div>
+      <div class="sub">${esc(bits.join(' · ') || 'Tipo de red no disponible en este navegador')}</div>`;
+  }),
+  'device-memory': deviceWidget('Equipo', (el, d) => {
+    el.innerHTML = `${head('▦', 'Equipo')}
+      <div class="big mid">${d.memoryGB ? `${d.memoryGB} GB` : '—'}</div>
+      <div class="sub">${d.memoryGB ? 'Memoria del equipo' : 'Memoria no disponible en este navegador'}<br>${d.cores ? `${d.cores} núcleos` : 'Núcleos no disponibles'}</div>`;
+  }),
+  storage: deviceWidget('Almacenamiento', (el, d) => {
+    if (!d.storage) return noData(el, '◉', 'Almacenamiento', 'El almacenamiento');
+    meter(el, '◉', 'Almacenamiento', d.storage.percent,
+      `De esta app · ${gb(d.storage.usage)} de ${gb(d.storage.quota)}`);
+  }),
+  screen: deviceWidget('Pantalla', (el, d) => {
+    const land = String(d.orientation).startsWith('landscape');
+    el.innerHTML = `${head('▯', 'Pantalla')}
+      <div class="big mid">${d.screen ? `${d.screen.w}×${d.screen.h}` : '—'}</div>
+      <div class="sub">${land ? 'Horizontal' : 'Vertical'}${d.dpr ? ` · densidad ${d.dpr}x` : ''}<br>Ventana ${d.viewport ? `${d.viewport.w}×${d.viewport.h}` : '—'}</div>`;
+  }),
+  'device-system': deviceWidget('Sistema', (el, d) => {
+    el.innerHTML = `${head('⬢', 'Sistema')}
+      <div class="big mid">${esc(d.model || d.platform || '—')}</div>
+      <div class="sub">${esc([d.platform, d.language, d.timezone].filter(Boolean).join(' · ') || 'No disponible en este navegador')}</div>`;
+  }),
+  cpu: statWidget((el, s, src) => meter(el, '▦', `CPU · ${src}`, s?.cpu.percent, `${s?.cpu.cores ?? '—'} núcleos`)),
+  ram: statWidget((el, s, src) => meter(el, '▤', `RAM · ${src}`, s?.ram.usedPercent,
     `${gb(s ? s.ram.total - s.ram.free : null)} de ${gb(s?.ram.total)}`)),
-  disk: statWidget((el, s) => meter(el, '◉', `Disco ${s?.disk?.path ?? ''}`, s?.disk?.usedPercent,
+  disk: statWidget((el, s, src) => meter(el, '◉', `Disco · ${src}`, s?.disk?.usedPercent,
     `Libre ${gb(s?.disk?.free)} de ${gb(s?.disk?.total)}`)),
-  network: statWidget((el, s) => {
+  network: statWidget((el, s, src) => {
     const ip = s?.network.addresses?.[0]?.address || '—';
-    el.innerHTML = `${head('⇅', 'Red')}<div class="big mid">${esc(ip)}</div>
+    el.innerHTML = `${head('⇅', `Red · ${src}`)}<div class="big mid">${esc(ip)}</div>
       <div class="sub">↓ ${rate(s?.network.rxRate)}<br>↑ ${rate(s?.network.txRate)}</div>`;
   }),
-  system: statWidget((el, s) => {
-    el.innerHTML = `${head('⬢', 'Sistema')}<div class="big mid">${esc(s?.system.hostname || '—')}</div>
+  system: statWidget((el, s, src) => {
+    el.innerHTML = `${head('⬢', `Sistema · ${src}`)}<div class="big mid">${esc(s?.system.hostname || '—')}</div>
       <div class="sub">${esc(s?.system.platform || '')} ${esc(s?.system.release || '')}<br>Encendido ${dur(s?.system.uptimeSec)}</div>`;
   }),
-  processes: statWidget((el, s) => {
+  processes: statWidget((el, s, src) => {
     const rows = (s?.processes || []).slice(0, 6).map((p) =>
       `<tr><td>${esc(p.name)}</td><td>${p.cpu != null ? p.cpu.toFixed(1) + '%' : gb(p.mem)}</td></tr>`).join('');
-    el.innerHTML = `${head('☰', 'Procesos')}<table>${rows || '<tr><td>Sin datos</td><td></td></tr>'}</table>`;
+    el.innerHTML = `${head('☰', `Procesos · ${src}`)}<table>${rows || '<tr><td>Sin datos</td><td></td></tr>'}</table>`;
   }),
   notes: {
     mount(el, ctx) {

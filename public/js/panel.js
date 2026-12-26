@@ -1,9 +1,9 @@
-import { RENDERERS } from './widgets.js?v=0.3.0';
+import { RENDERERS } from './widgets.js?v=0.4.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
 let updaters = [];
-let stats = null, webhooks = {};
+let stats = null, webhooks = {}, mode = 'local';
 let pageNames = [];
 
 async function api(path, opts = {}) {
@@ -42,6 +42,7 @@ function showPanel() {
 
 async function loadPanel(fromPairing = false) {
   const cfg = await api('/api/config');
+  mode = cfg.mode || mode;
   if (!cfg.ok) {
     showPairing(fromPairing
       ? `Emparejado, pero no pude cargar el panel: ${cfg.error || 'error desconocido'}. Tocá Emparejar de nuevo o recargá.`
@@ -67,7 +68,7 @@ async function loadPanel(fromPairing = false) {
       grid.appendChild(el);
       const renderer = RENDERERS[w.type];
       if (!renderer) { el.innerHTML = `<div class="w-head"><h3>${w.type}</h3></div><div class="sub">Widget desconocido</div>`; continue; }
-      const update = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, api, toast });
+      const update = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, api, toast, mode });
       if (typeof update === 'function') updaters.push(update);
     }
     pagesEl.appendChild(section);
@@ -96,7 +97,7 @@ async function refreshStats() {
   if (r.ok) {
     stats = r.stats;
     webhooks = r.webhooks || {};
-    for (const u of updaters) { try { u({ stats, webhooks }); } catch { /* widget aislado */ } }
+    for (const u of updaters) { try { u({ stats, webhooks, mode }); } catch { /* widget aislado */ } }
   } else if (r.error?.includes('pairing')) {
     localStorage.removeItem('deck-token');
     token = null;

@@ -13,11 +13,17 @@ const W = (type, span = '1x1', props = {}) => ({ id: wid(), type, span, props })
 
 export const TEMPLATES = {
   inicio: () => ({ name: 'Inicio', widgets: [
-    W('clock', '2x1'), W('cpu'), W('ram'),
+    W('clock', '2x1'), W('battery'), W('connection'),
     W('shortcut', '1x1', { label: 'KNJ', url: 'https://tuweb.knjpro.site' }),
-    W('notes', '2x1'), W('pomodoro'), W('media', '2x1'),
+    W('notes', '2x1'), W('pomodoro'), W('storage', '2x1'),
   ] }),
-  sistema: () => ({ name: 'Sistema', widgets: [
+  // Datos de ESTE dispositivo (el teléfono que usa la app), no del servidor.
+  sistema: () => ({ name: 'Este dispositivo', widgets: [
+    W('battery', '2x1'), W('connection'), W('storage'),
+    W('device-memory', '2x1'), W('screen'), W('device-system'),
+  ] }),
+  // Opcional y etiquetado: datos del servidor (Coolify) o de la PC del agente.
+  servidor: () => ({ name: 'Servidor', widgets: [
     W('cpu', '2x1'), W('ram'), W('disk'),
     W('network', '2x1'), W('system', '2x1'), W('processes', '2x2'),
   ] }),
@@ -70,14 +76,27 @@ export function validateConfig(cfg) {
   return errors;
 }
 
+// En modo público (Coolify) los widgets de sistema viejos mostraban el
+// servidor: se reemplazan una sola vez por los de este dispositivo.
+const DEVICE_MIGRATION = { cpu: 'device-memory', ram: 'battery', disk: 'storage',
+  network: 'connection', system: 'device-system', processes: 'screen' };
+
 export class ConfigStore {
-  constructor(dataDir) {
+  constructor(dataDir, { publicMode = false } = {}) {
     this.path = join(dataDir, 'config.json');
     mkdirSync(dirname(this.path), { recursive: true });
     if (existsSync(this.path)) {
       this.config = { ...defaultConfig(), ...JSON.parse(readFileSync(this.path, 'utf8')) };
     } else {
       this.config = defaultConfig();
+      this.save();
+    }
+    if (publicMode && !this.config.deviceWidgetsV4) {
+      for (const pg of this.config.pages) {
+        if (pg.name === 'Sistema') pg.name = 'Este dispositivo';
+        for (const w of pg.widgets) if (DEVICE_MIGRATION[w.type]) w.type = DEVICE_MIGRATION[w.type];
+      }
+      this.config.deviceWidgetsV4 = true;
       this.save();
     }
     const errors = validateConfig(this.config);
