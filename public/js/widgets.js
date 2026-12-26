@@ -75,14 +75,14 @@ const deviceWidget = (title, draw) => ({
   mount(el) {
     el.innerHTML = `${head('◌', title)}<div class="big mid">…</div><div class="sub">Leyendo este dispositivo…</div>`;
     let alive = true;
-    const render = async () => { const d = await deviceSnapshot(); if (alive) draw(el, d); };
+    const render = async () => { const d = await sharedDeviceSnapshot(); if (alive) draw(el, d); };
     render();
-    const t = setInterval(render, 10000);
+    const unsubTick = subscribeTick((n) => { if (n % 10 === 0) render(); });
     const on = () => render();
     addEventListener('online', on); addEventListener('offline', on);
     addEventListener('resize', on); addEventListener('orientationchange', on);
     return Object.assign(render, { stop: () => {
-      alive = false; clearInterval(t);
+      alive = false; unsubTick();
       removeEventListener('online', on); removeEventListener('offline', on);
       removeEventListener('resize', on); removeEventListener('orientationchange', on);
     } });
@@ -92,6 +92,92 @@ const noData = (el, icon, title, what) => {
   el.innerHTML = `${head(icon, title)}<div class="big mid">—</div>
     <div class="sub">${what} no disponible en este navegador</div>`;
 };
+
+// ---- Temporizadores y red compartidos (rendimiento con 60+ widgets) ----
+// Un solo intervalo de 1 s para todos los widgets que cuentan tiempo y
+// una sola lectura de dispositivo cada 10 s, compartida entre widgets.
+const tickSubs = new Set();
+let tickTimer = null, tickCount = 0;
+export function subscribeTick(fn) {
+  tickSubs.add(fn);
+  if (!tickTimer) {
+    tickTimer = setInterval(() => {
+      tickCount += 1;
+      for (const f of [...tickSubs]) { try { f(tickCount); } catch { /* aislado */ } }
+    }, 1000);
+  }
+  return () => {
+    tickSubs.delete(fn);
+    if (!tickSubs.size) { clearInterval(tickTimer); tickTimer = null; }
+  };
+}
+let deviceCache = { at: 0, promise: null };
+function sharedDeviceSnapshot() {
+  if (!deviceCache.promise || Date.now() - deviceCache.at > 10000) {
+    deviceCache = { at: Date.now(), promise: deviceSnapshot() };
+  }
+  return deviceCache.promise;
+}
+const fetchCache = new Map();
+function fetchJson(url, ttlMs = 60000) {
+  const hit = fetchCache.get(url);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = fetch(url).then(async (r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  });
+  fetchCache.set(url, { at: Date.now(), promise });
+  promise.catch(() => fetchCache.delete(url));
+  return promise;
+}
+// JSON vía agente: evita CORS y redes que bloquean APIs desde el teléfono.
+function proxyJson(ctx, url, ttlMs = 60000) {
+  const key = `proxy:${url}`;
+  const hit = fetchCache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+  const promise = (async () => {
+    const r = await ctx.api(`/api/proxy?url=${encodeURIComponent(url)}`);
+    if (!r || r.status == null || r.status >= 400) {
+      throw new Error(r?.status ? `HTTP ${r.status}` : (r?.error || 'sin respuesta'));
+    }
+    return JSON.parse(r.body);
+  })();
+  fetchCache.set(key, { at: Date.now(), promise });
+  promise.catch(() => fetchCache.delete(key));
+  return promise;
+}
+// Lectura vía agente (RSS/estado): evita CORS sin claves.
+async function proxyGet(ctx, url) {
+  const r = await ctx.api(`/api/proxy?url=${encodeURIComponent(url)}`);
+  if (!r || r.ok === false && !r.status) throw new Error(r?.error || 'Sin respuesta');
+  return r;
+}
+const num = (v, fallback) => {
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return Number.isFinite(n) ? n : fallback;
+};
+const mmss = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+function buttonWidget(icon, title, label, onClick, sub = '') {
+  return { mount(el, ctx) {
+    el.innerHTML = `${head(icon, title)}<button class="big-btn">${esc(label)}</button>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}`;
+    el.querySelector('button').onclick = () => onClick(ctx, el);
+  } };
+}
+function asyncWidget(icon, title, load, ttlSec = 300) {
+  return { mount(el, ctx) {
+    let alive = true;
+    const render = async () => {
+      try { const html = await load(ctx); if (alive) el.innerHTML = html; }
+      catch (e) {
+        if (alive) el.innerHTML = `${head(icon, title)}<div class="big mid">—</div><div class="sub">Sin datos: ${esc(e.message || 'error de red')}</div>`;
+      }
+    };
+    el.innerHTML = `${head(icon, title)}<div class="big mid">…</div><div class="sub">Cargando…</div>`;
+    render();
+    const unsub = subscribeTick((n) => { if (n % ttlSec === 0) render(); });
+    return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+  } };
+}
 
 export const RENDERERS = {
   clock: {
@@ -103,8 +189,8 @@ export const RENDERERS = {
           <div class="sub">${esc(d.toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short' }))}</div>`;
       };
       tick();
-      const t = setInterval(tick, 1000);
-      return Object.assign(tick, { stop: () => clearInterval(t) });
+      const unsub = subscribeTick(tick);
+      return Object.assign(tick, { stop: unsub });
     },
   },
   battery: deviceWidget('Batería', (el, d) => {
@@ -196,28 +282,26 @@ export const RENDERERS = {
   },
   pomodoro: {
     mount(el) {
-      let left = 25 * 60, timer = null, mode = 'Enfoque';
+      let left = 25 * 60, running = false, mode = 'Enfoque';
       const draw = () => {
-        el.innerHTML = `${head('◐', 'Pomodoro')}
-          <div class="big mid">${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}</div>
-          <div class="btn-row"><button data-t>${timer ? 'Pausar' : 'Iniciar'}</button><button data-r>Reiniciar</button></div>`;
-        el.querySelector('[data-t]').onclick = () => {
-          if (timer) { clearInterval(timer); timer = null; }
-          else timer = setInterval(() => {
-            if (--left <= 0) {
-              clearInterval(timer); timer = null;
-              mode = mode === 'Enfoque' ? 'Descanso' : 'Enfoque';
-              left = (mode === 'Enfoque' ? 25 : 5) * 60;
-              navigator.vibrate?.([200, 100, 200]);
-            }
-            draw();
-          }, 1000);
-          draw();
-        };
-        el.querySelector('[data-r]').onclick = () => { clearInterval(timer); timer = null; mode = 'Enfoque'; left = 25 * 60; draw(); };
+        el.innerHTML = `${head('◐', `Pomodoro · ${mode}`)}
+          <div class="big mid">${mmss(left)}</div>
+          <div class="btn-row"><button data-t>${running ? 'Pausar' : 'Iniciar'}</button><button data-r>Reiniciar</button></div>`;
+        el.querySelector('[data-t]').onclick = () => { running = !running; draw(); };
+        el.querySelector('[data-r]').onclick = () => { running = false; mode = 'Enfoque'; left = 25 * 60; draw(); };
       };
+      const unsub = subscribeTick(() => {
+        if (!running) return;
+        if (--left <= 0) {
+          running = false;
+          mode = mode === 'Enfoque' ? 'Descanso' : 'Enfoque';
+          left = (mode === 'Enfoque' ? 25 : 5) * 60;
+          navigator.vibrate?.([200, 100, 200]);
+        }
+        draw();
+      });
       draw();
-      return Object.assign(() => {}, { stop: () => clearInterval(timer) });
+      return Object.assign(() => {}, { stop: unsub });
     },
   },
   shortcut: {
@@ -266,6 +350,653 @@ export const RENDERERS = {
   text: {
     mount(el, ctx) {
       el.innerHTML = `${head('T', ctx.props.label || 'Texto')}<div class="text-body">${esc(ctx.props.text || '')}</div>`;
+    },
+  },
+  // ---- Este dispositivo (extra) ----
+  ping: {
+    mount(el, ctx) {
+      let alive = true;
+      const render = async () => {
+        const t0 = performance.now();
+        try {
+          await fetch('/api/health', { cache: 'no-store' });
+          const ms = Math.round(performance.now() - t0);
+          if (alive) el.innerHTML = `${head('◎', 'Ping')}<div class="big mid">${ms}<small> ms</small></div><div class="sub">Hasta el agente Deck KNJ</div>`;
+        } catch {
+          if (alive) el.innerHTML = `${head('◎', 'Ping')}<div class="big mid">—</div><div class="sub">Sin conexión con el agente</div>`;
+        }
+      };
+      render();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) render(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  orientation: deviceWidget('Orientación', (el, d) => {
+    const land = String(d.orientation).startsWith('landscape');
+    const angle = globalThis.screen?.orientation?.angle;
+    el.innerHTML = `${head('⟳', 'Orientación')}<div class="big mid">${land ? 'Horizontal' : 'Vertical'}</div>
+      <div class="sub">${angle != null ? `Ángulo ${angle}° · ` : ''}${d.viewport ? `${d.viewport.w}×${d.viewport.h}` : ''}</div>`;
+  }),
+  geolocation: {
+    mount(el, ctx) {
+      const draw = (big, sub, btn) => {
+        el.innerHTML = `${head('⌖', 'Ubicación')}<div class="big mid">${esc(big)}</div><div class="sub">${esc(sub)}</div>${btn ? '<div class="btn-row"><button data-g>Obtener ubicación</button></div>' : ''}`;
+        const b = el.querySelector('[data-g]');
+        if (b) b.onclick = () => {
+          if (!navigator.geolocation) return draw('—', 'GPS no disponible en este navegador');
+          draw('…', 'Buscando señal GPS…');
+          navigator.geolocation.getCurrentPosition(
+            (pos) => draw(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`,
+              `Precisión ±${Math.round(pos.coords.accuracy)} m · ${new Date(pos.timestamp).toLocaleTimeString('es')}`, true),
+            (err) => draw('—', err.code === 1 ? 'Permiso denegado en este dispositivo' : 'No se pudo obtener la ubicación', true),
+            { timeout: 10000 });
+        };
+      };
+      draw('GPS', 'Tocá para ver tus coordenadas', true);
+    },
+  },
+  'wake-lock': {
+    mount(el, ctx) {
+      let lock = null;
+      const draw = () => {
+        el.innerHTML = `${head('☀', 'Pantalla')}<button class="big-btn">${lock ? '☀ Encendida' : 'Mantener encendida'}</button>
+          <div class="sub">${'wakeLock' in navigator ? 'Wake Lock de este dispositivo' : 'No disponible en este navegador'}</div>`;
+        el.querySelector('button').onclick = async () => {
+          try {
+            if (lock) { await lock.release(); lock = null; }
+            else lock = await navigator.wakeLock.request('screen');
+          } catch { ctx.toast('✗ No se pudo mantener la pantalla'); }
+          draw();
+        };
+      };
+      draw();
+      return Object.assign(() => {}, { stop: () => lock?.release?.().catch(() => {}) });
+    },
+  },
+  fullscreen: buttonWidget('⛶', 'Pantalla completa', '⛶ Alternar', async (ctx) => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch { ctx.toast('✗ Pantalla completa no disponible'); }
+  }),
+  vibrate: buttonWidget('≋', 'Vibrar', '≋ Vibrar', (ctx) => {
+    if (!navigator.vibrate?.([120, 60, 120])) ctx.toast('✗ Vibración no disponible en este dispositivo');
+  }),
+  torch: {
+    mount(el, ctx) {
+      let stream = null, track = null, on = false;
+      const draw = () => {
+        el.innerHTML = `${head('✦', 'Linterna')}<button class="big-btn">${on ? '✦ Apagar' : '✦ Encender'}</button>
+          <div class="sub">Cámara trasera de este dispositivo</div>`;
+        el.querySelector('button').onclick = async () => {
+          try {
+            if (!track) {
+              stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+              track = stream.getVideoTracks()[0];
+              if (!track.getCapabilities?.().torch) throw new Error('sin torch');
+            }
+            on = !on;
+            await track.applyConstraints({ advanced: [{ torch: on }] });
+            if (!on) { stream.getTracks().forEach((t) => t.stop()); stream = track = null; }
+          } catch {
+            on = false;
+            stream?.getTracks().forEach((t) => t.stop()); stream = track = null;
+            ctx.toast('✗ Linterna no disponible en este navegador/dispositivo');
+          }
+          draw();
+        };
+      };
+      draw();
+      return Object.assign(() => {}, { stop: () => stream?.getTracks().forEach((t) => t.stop()) });
+    },
+  },
+  'session-time': {
+    mount(el) {
+      const start = Date.now();
+      const draw = () => {
+        const sec = Math.floor((Date.now() - start) / 1000);
+        el.innerHTML = `${head('◔', 'Sesión')}<div class="big mid">${sec >= 3600 ? `${Math.floor(sec / 3600)} h ${mmss(sec % 3600)}` : mmss(sec)}</div><div class="sub">Panel abierto en este dispositivo</div>`;
+      };
+      draw();
+      const unsub = subscribeTick(draw);
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  // ---- Esta PC / Servidor (extra) ----
+  temperature: statWidget((el, s, src) => {
+    const t = s?.temperature?.celsius;
+    el.innerHTML = `${head('♨', `Temperatura · ${src}`)}<div class="big mid">${t != null ? `${t}<small> °C</small>` : '—'}</div>
+      <div class="sub">${t != null ? 'Sensor del equipo' : 'Este equipo no expone temperatura'}</div>`;
+  }),
+  gpu: statWidget((el, s, src) => {
+    const g = s?.gpu;
+    if (!g) {
+      el.innerHTML = `${head('▩', `GPU · ${src}`)}<div class="big mid">—</div><div class="sub">Sin GPU NVIDIA detectada (nvidia-smi)</div>`;
+      return;
+    }
+    meter(el, '▩', `GPU · ${src}`, g.percent,
+      `${g.name} · ${g.memUsedMB ?? '—'}/${g.memTotalMB ?? '—'} MB${g.temperatureC != null ? ` · ${g.temperatureC} °C` : ''}`);
+  }),
+  'pc-battery': statWidget((el, s, src) => {
+    const b = s?.pcBattery;
+    if (!b) {
+      el.innerHTML = `${head('▭', `Batería PC · ${src}`)}<div class="big mid">—</div><div class="sub">Este equipo no reporta batería</div>`;
+      return;
+    }
+    meter(el, '▭', `Batería PC · ${src}`, b.percent, b.charging ? 'Cargando / conectada' : 'Descargando', { invert: true });
+  }),
+  load: statWidget((el, s, src) => {
+    const l = s?.system.load || [];
+    el.innerHTML = `${head('≣', `Carga · ${src}`)}<div class="big mid">${l[0] ?? '—'}</div>
+      <div class="sub">1 min · ${l[1] ?? '—'} 5 min · ${l[2] ?? '—'} 15 min</div>`;
+  }),
+  uptime: statWidget((el, s, src) => {
+    el.innerHTML = `${head('◔', `Uptime · ${src}`)}<div class="big mid">${dur(s?.system.uptimeSec)}</div>
+      <div class="sub">${esc(s?.system.hostname || '')} encendido</div>`;
+  }),
+  'top-process': statWidget((el, s, src) => {
+    const p = s?.processes?.[0];
+    el.innerHTML = `${head('▲', `Proceso principal · ${src}`)}<div class="big mid">${esc(p?.name || '—')}</div>
+      <div class="sub">${p ? (p.cpu != null ? `CPU ${p.cpu.toFixed(1)}%` : `Memoria ${gb(p.mem)}`) : 'Sin datos de procesos'}</div>`;
+  }),
+  traffic: statWidget((el, s, src) => {
+    el.innerHTML = `${head('⇅', `Tráfico · ${src}`)}<div class="big mid">↓ ${rate(s?.network.rxRate)}</div>
+      <div class="sub">↑ ${rate(s?.network.txRate)} · ${esc(s?.network.addresses?.[0]?.address || '')}</div>`;
+  }),
+  'cpu-model': statWidget((el, s, src) => {
+    el.innerHTML = `${head('▦', `Procesador · ${src}`)}<div class="big mid">${s?.cpu.cores ?? '—'} núcleos</div>
+      <div class="sub">${esc(s?.cpu.model || 'Modelo no disponible')}</div>`;
+  }),
+  // ---- Tiempo ----
+  date: {
+    mount(el) {
+      const draw = () => {
+        const d = new Date();
+        const start = new Date(d.getFullYear(), 0, 1);
+        const week = Math.ceil(((d - start) / 86400000 + start.getDay() + 1) / 7);
+        el.innerHTML = `${head('▦', 'Fecha')}<div class="big mid">${d.getDate()} ${esc(d.toLocaleDateString('es', { month: 'short' }))}</div>
+          <div class="sub">${esc(d.toLocaleDateString('es', { weekday: 'long' }))} · semana ${week}</div>`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 60 === 0) draw(); });
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  stopwatch: {
+    mount(el) {
+      let startAt = null, acc = 0, laps = [];
+      const elapsed = () => acc + (startAt ? Date.now() - startAt : 0);
+      const fmt = (ms) => `${mmss(Math.floor(ms / 1000))}.${Math.floor(ms % 1000 / 100)}`;
+      const draw = () => {
+        el.innerHTML = `${head('◷', 'Cronómetro')}<div class="big mid">${fmt(elapsed())}</div>
+          <div class="sub">${laps.length ? `Vueltas: ${laps.slice(-3).map(fmt).join(' · ')}` : 'Sin vueltas'}</div>
+          <div class="btn-row"><button data-t>${startAt ? 'Pausar' : 'Iniciar'}</button><button data-l>Vuelta</button><button data-r>↺</button></div>`;
+        el.querySelector('[data-t]').onclick = () => {
+          if (startAt) { acc = elapsed(); startAt = null; } else startAt = Date.now();
+          draw();
+        };
+        el.querySelector('[data-l]').onclick = () => { if (elapsed() > 0) laps.push(elapsed()); draw(); };
+        el.querySelector('[data-r]').onclick = () => { startAt = null; acc = 0; laps = []; draw(); };
+      };
+      draw();
+      const unsub = subscribeTick(() => { if (startAt) draw(); });
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  timer: {
+    mount(el, ctx) {
+      const total = Math.max(1, Math.round(num(ctx.props.minutes, 10) * 60));
+      let left = total, running = false;
+      const draw = () => {
+        el.innerHTML = `${head('◐', 'Temporizador')}<div class="big mid">${mmss(left)}</div>
+          <div class="bar"><i style="width:${Math.round(left / total * 100)}%"></i></div>
+          <div class="btn-row"><button data-t>${running ? 'Pausar' : 'Iniciar'}</button><button data-r>Reiniciar</button></div>`;
+        el.querySelector('[data-t]').onclick = () => { running = !running; draw(); };
+        el.querySelector('[data-r]').onclick = () => { running = false; left = total; draw(); };
+      };
+      const unsub = subscribeTick(() => {
+        if (!running) return;
+        if (--left <= 0) {
+          left = 0; running = false;
+          navigator.vibrate?.([300, 100, 300, 100, 300]);
+          ctx.toast('⏰ Temporizador terminado');
+        }
+        draw();
+      });
+      draw();
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  countdown: {
+    mount(el, ctx) {
+      const draw = () => {
+        const target = new Date(`${ctx.props.date || '2027-01-01'}T00:00:00`);
+        const diff = target - Date.now();
+        const label = ctx.props.label || 'Cuenta regresiva';
+        if (Number.isNaN(target.getTime())) {
+          el.innerHTML = `${head('⌛', label)}<div class="big mid">—</div><div class="sub">Fecha inválida: usá AAAA-MM-DD</div>`;
+          return;
+        }
+        if (diff <= 0) {
+          el.innerHTML = `${head('⌛', label)}<div class="big mid">¡Llegó!</div><div class="sub">${target.toLocaleDateString('es')}</div>`;
+          return;
+        }
+        const days = Math.floor(diff / 86400000);
+        const hours = Math.floor(diff % 86400000 / 3600000);
+        el.innerHTML = `${head('⌛', label)}<div class="big mid">${days}<small> días</small></div>
+          <div class="sub">y ${hours} h · ${target.toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' })}</div>`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 60 === 0) draw(); });
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  'world-clock': {
+    mount(el, ctx) {
+      const draw = () => {
+        const tz = ctx.props.timezone || 'Europe/Madrid';
+        try {
+          const time = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', timeZone: tz });
+          const day = new Date().toLocaleDateString('es', { weekday: 'short', day: 'numeric', month: 'short', timeZone: tz });
+          el.innerHTML = `${head('◎', ctx.props.label || tz)}<div class="big mid">${time}</div><div class="sub">${esc(day)} · ${esc(tz)}</div>`;
+        } catch {
+          el.innerHTML = `${head('◎', 'Hora mundial')}<div class="big mid">—</div><div class="sub">Zona horaria inválida: ${esc(tz)}</div>`;
+        }
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 20 === 0) draw(); });
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  calendar: {
+    mount(el) {
+      const d = new Date();
+      const year = d.getFullYear(), month = d.getMonth();
+      const first = new Date(year, month, 1);
+      const startDay = (first.getDay() + 6) % 7; // lunes primero
+      const days = new Date(year, month + 1, 0).getDate();
+      let cells = ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((x) => `<span class="cal-dow">${x}</span>`).join('');
+      for (let i = 0; i < startDay; i++) cells += '<span></span>';
+      for (let day = 1; day <= days; day++) {
+        cells += `<span class="${day === d.getDate() ? 'cal-today' : ''}">${day}</span>`;
+      }
+      el.innerHTML = `${head('▦', d.toLocaleDateString('es', { month: 'long', year: 'numeric' }))}
+        <div class="cal-grid">${cells}</div>`;
+    },
+  },
+  'year-progress': {
+    mount(el) {
+      const d = new Date();
+      const start = new Date(d.getFullYear(), 0, 1);
+      const end = new Date(d.getFullYear() + 1, 0, 1);
+      const percent = Math.round((d - start) / (end - start) * 100);
+      const left = Math.ceil((end - d) / 86400000);
+      meter(el, '▰', `Año ${d.getFullYear()}`, percent, `Quedan ${left} días`);
+    },
+  },
+  // ---- Productividad ----
+  habits: {
+    mount(el, ctx) {
+      const items = String(ctx.props.items || 'Entrenar,Leer,Sin azúcar')
+        .split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6);
+      const now = new Date();
+      const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+      const weekKey = monday.toISOString().slice(0, 10);
+      const key = `deck-habits-${ctx.id}-${weekKey}`;
+      let state = {};
+      try { state = JSON.parse(localStorage.getItem(key) || '{}'); } catch { state = {}; }
+      const today = (now.getDay() + 6) % 7;
+      const draw = () => {
+        const rows = items.map((item, i) => {
+          const days = state[i] || [];
+          const dots = [0, 1, 2, 3, 4, 5, 6].map((day) =>
+            `<button class="habit-dot ${days.includes(day) ? 'on' : ''} ${day === today ? 'today' : ''}" data-h="${i}" data-d="${day}" aria-label="${esc(item)} día ${day + 1}">${'LMXJVSD'[day]}</button>`).join('');
+          return `<div class="habit-row"><span>${esc(item)}</span><div class="habit-dots">${dots}</div></div>`;
+        }).join('');
+        el.innerHTML = `${head('✓', 'Hábitos')}<div class="habits">${rows}</div>
+          <div class="sub">Semana del ${monday.toLocaleDateString('es', { day: 'numeric', month: 'short' })}</div>`;
+        el.querySelectorAll('[data-h]').forEach((b) => b.onclick = () => {
+          const i = b.dataset.h, day = Number(b.dataset.d);
+          state[i] = state[i] || [];
+          state[i] = state[i].includes(day) ? state[i].filter((x) => x !== day) : [...state[i], day];
+          localStorage.setItem(key, JSON.stringify(state));
+          draw();
+        });
+      };
+      draw();
+    },
+  },
+  counter: {
+    mount(el, ctx) {
+      const key = `deck-counter-${ctx.id}`;
+      let value = Number(localStorage.getItem(key) || 0) || 0;
+      const draw = () => {
+        el.innerHTML = `${head('＋', ctx.props.label || 'Contador')}<div class="big mid">${value}</div>
+          <div class="btn-row"><button data-c="-1">−</button><button data-c="0">↺</button><button data-c="1">+</button></div>`;
+        el.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
+          value = b.dataset.c === '0' ? 0 : value + Number(b.dataset.c);
+          localStorage.setItem(key, String(value));
+          draw();
+        });
+      };
+      draw();
+    },
+  },
+  dice: {
+    mount(el) {
+      const faces = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+      let value = null;
+      const draw = () => {
+        el.innerHTML = `${head('⚄', 'Dado')}<button class="big-btn dice-btn">${value ? faces[value - 1] : '⚄ Tirar'}</button>
+          <div class="sub">${value ? `Salió ${value} · tocá para tirar de nuevo` : 'Tocá para tirar'}</div>`;
+        el.querySelector('button').onclick = () => {
+          value = 1 + Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * 6);
+          navigator.vibrate?.(40);
+          draw();
+        };
+      };
+      draw();
+    },
+  },
+  coin: {
+    mount(el) {
+      let value = null;
+      const draw = () => {
+        el.innerHTML = `${head('◍', 'Moneda')}<button class="big-btn">${value || '◍ Tirar'}</button>
+          <div class="sub">${value ? 'Tocá para tirar de nuevo' : 'Cara o cruz'}</div>`;
+        el.querySelector('button').onclick = () => {
+          value = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? 'Cara' : 'Cruz';
+          navigator.vibrate?.(40);
+          draw();
+        };
+      };
+      draw();
+    },
+  },
+  calculator: {
+    mount(el) {
+      let expr = '';
+      const draw = (result) => {
+        el.innerHTML = `${head('＝', 'Calculadora')}
+          <div class="calc-display">${esc(result ?? (expr || '0'))}</div>
+          <div class="calc-grid">${['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '−', '0', '.', '=', '+']
+            .map((k) => `<button data-k="${k}">${k}</button>`).join('')}
+            <button data-k="C" class="calc-clear">C</button></div>`;
+        el.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => {
+          const k = b.dataset.k;
+          if (k === 'C') { expr = ''; draw(); return; }
+          if (k === '=') {
+            // Solo dígitos y operadores: nada de eval sobre texto libre.
+            const safe = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+            if (!/^[\d+\-*/.() ]+$/.test(safe) || !safe.trim()) { draw('Error'); expr = ''; return; }
+            try {
+              const value = Function(`"use strict"; return (${safe})`)();
+              expr = Number.isFinite(value) ? String(Math.round(value * 1e10) / 1e10) : '';
+              draw(expr || 'Error');
+            } catch { expr = ''; draw('Error'); }
+            return;
+          }
+          expr = (expr + k).slice(0, 24);
+          draw();
+        });
+      };
+      draw();
+    },
+  },
+  converter: {
+    mount(el) {
+      const units = [
+        ['km → millas', (v) => v * 0.621371], ['millas → km', (v) => v / 0.621371],
+        ['kg → libras', (v) => v * 2.20462], ['libras → kg', (v) => v / 2.20462],
+        ['°C → °F', (v) => v * 9 / 5 + 32], ['°F → °C', (v) => (v - 32) * 5 / 9],
+        ['MB → GB', (v) => v / 1024], ['GB → MB', (v) => v * 1024],
+        ['cm → pulgadas', (v) => v / 2.54], ['pulgadas → cm', (v) => v * 2.54],
+      ];
+      let sel = 0, value = '1';
+      const draw = () => {
+        const result = units[sel][1](num(value, 0));
+        el.innerHTML = `${head('⇄', 'Conversor')}
+          <div class="conv-row"><input inputmode="decimal" value="${esc(value)}" aria-label="Valor">
+          <select aria-label="Conversión">${units.map(([label], i) =>
+            `<option value="${i}" ${i === sel ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+          <div class="big mid">${esc(String(Math.round(result * 10000) / 10000))}</div>`;
+        const input = el.querySelector('input');
+        input.oninput = () => { value = input.value; const pos = input.selectionStart; draw();
+          const next = el.querySelector('input'); next.focus(); next.setSelectionRange(pos, pos); };
+        el.querySelector('select').onchange = (e) => { sel = Number(e.target.value); draw(); };
+      };
+      draw();
+    },
+  },
+  'password-gen': {
+    mount(el, ctx) {
+      let value = '';
+      const draw = () => {
+        el.innerHTML = `${head('⚿', 'Contraseña segura')}
+          <div class="mono-box">${esc(value || 'Tocá generar')}</div>
+          <div class="btn-row"><button data-g>Generar</button><button data-c ${value ? '' : 'disabled'}>Copiar</button></div>`;
+        el.querySelector('[data-g]').onclick = () => {
+          const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%&*?';
+          const bytes = crypto.getRandomValues(new Uint8Array(18));
+          value = [...bytes].map((b) => chars[b % chars.length]).join('');
+          draw();
+        };
+        const copy = el.querySelector('[data-c]');
+        if (copy) copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(value); ctx.toast('✓ Contraseña copiada'); }
+          catch { ctx.toast('✗ No se pudo copiar'); }
+        };
+      };
+      draw();
+    },
+  },
+  'uuid-gen': {
+    mount(el, ctx) {
+      let value = '';
+      const draw = () => {
+        el.innerHTML = `${head('№', 'UUID')}
+          <div class="mono-box">${esc(value || 'Tocá generar')}</div>
+          <div class="btn-row"><button data-g>Generar</button><button data-c ${value ? '' : 'disabled'}>Copiar</button></div>`;
+        el.querySelector('[data-g]').onclick = () => { value = crypto.randomUUID(); draw(); };
+        const copy = el.querySelector('[data-c]');
+        if (copy) copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(value); ctx.toast('✓ UUID copiado'); }
+          catch { ctx.toast('✗ No se pudo copiar'); }
+        };
+      };
+      draw();
+    },
+  },
+  'qr-code': asyncWidget('▞', 'QR', async (ctx) => {
+    const text = ctx.props.text || 'https://tuweb.knjpro.site';
+    const r = await ctx.api(`/api/qr?text=${encodeURIComponent(text)}`);
+    if (!r.ok) throw new Error(r.error || 'No se pudo generar');
+    return `${head('▞', ctx.props.label || 'QR')}<div class="qr-widget">${r.svg}</div>
+      <div class="sub">${esc(text)}</div>`;
+  }, 3600),
+  image: {
+    mount(el, ctx) {
+      el.innerHTML = `${head('▧', ctx.props.label || 'Imagen')}
+        ${ctx.props.url ? `<img class="widget-img" src="${esc(ctx.props.url)}" alt="${esc(ctx.props.label || 'Imagen')}" loading="lazy">`
+          : '<div class="sub">Configurá la URL de la imagen en el editor.</div>'}`;
+      const img = el.querySelector('img');
+      if (img) img.onerror = () => { img.replaceWith(Object.assign(document.createElement('div'),
+        { className: 'sub', textContent: 'No se pudo cargar la imagen.' })); };
+    },
+  },
+  // ---- Web y datos (APIs públicas sin clave) ----
+  weather: asyncWidget('☁', 'Clima', async (ctx) => {
+    const lat = num(ctx.props.lat, -30.9053), lon = num(ctx.props.lon, -55.5508);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+      + '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m'
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1';
+    const d = await proxyJson(ctx, url, 15 * 60000);
+    const codes = { 0: 'Despejado', 1: 'Mayormente despejado', 2: 'Parcialmente nublado', 3: 'Nublado',
+      45: 'Niebla', 48: 'Niebla', 51: 'Llovizna', 53: 'Llovizna', 55: 'Llovizna',
+      61: 'Lluvia leve', 63: 'Lluvia', 65: 'Lluvia fuerte', 71: 'Nieve', 73: 'Nieve', 75: 'Nieve',
+      80: 'Chaparrones', 81: 'Chaparrones', 82: 'Chaparrones fuertes', 95: 'Tormenta', 96: 'Tormenta', 99: 'Tormenta' };
+    const c = d.current || {}, daily = d.daily || {};
+    return `${head('☁', `Clima · ${ctx.props.label || 'Rivera'}`)}
+      <div class="big">${Math.round(c.temperature_2m)}<small> °C</small></div>
+      <div class="sub">${esc(codes[c.weather_code] || '—')} · máx ${Math.round(daily.temperature_2m_max?.[0])}° mín ${Math.round(daily.temperature_2m_min?.[0])}°<br>
+      Humedad ${c.relative_humidity_2m}% · viento ${Math.round(c.wind_speed_10m)} km/h · lluvia ${daily.precipitation_probability_max?.[0] ?? '—'}%</div>`;
+  }, 900),
+  crypto: asyncWidget('₿', 'Cripto', async (ctx) => {
+    const coin = (ctx.props.coin || 'bitcoin').toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const d = await proxyJson(ctx, `https://api.coingecko.com/api/v3/simple/price?ids=${coin}&vs_currencies=usd&include_24hr_change=true`, 5 * 60000);
+    const entry = d[coin];
+    if (!entry) throw new Error(`moneda desconocida: ${coin}`);
+    const change = entry.usd_24h_change;
+    return `${head('₿', coin)}<div class="big mid">US$ ${entry.usd.toLocaleString('es', { maximumFractionDigits: entry.usd < 1 ? 4 : 0 })}</div>
+      <div class="sub">${change != null ? `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(1)}% en 24 h` : ''} · CoinGecko</div>`;
+  }, 300),
+  fx: asyncWidget('$', 'Cotización', async (ctx) => {
+    const from = (ctx.props.from || 'USD').toUpperCase().replace(/[^A-Z]/g, '');
+    const to = (ctx.props.to || 'UYU').toUpperCase().replace(/[^A-Z]/g, '');
+    const d = await proxyJson(ctx, `https://open.er-api.com/v6/latest/${from}`, 60 * 60000);
+    const rateValue = d.rates?.[to];
+    if (!rateValue) throw new Error(`moneda desconocida: ${to}`);
+    return `${head('$', `${from} → ${to}`)}<div class="big mid">${rateValue.toLocaleString('es', { maximumFractionDigits: 2 })}</div>
+      <div class="sub">1 ${from} = ${rateValue} ${to} · ${esc((d.time_last_update_utc || '').slice(0, 16))}</div>`;
+  }, 1800),
+  rss: asyncWidget('☰', 'Titulares', async (ctx) => {
+    const url = ctx.props.url || 'https://feeds.bbci.co.uk/mundo/rss.xml';
+    const r = await proxyGet(ctx, url);
+    const titles = [...String(r.body || '').matchAll(/<item[\s>][\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/g)]
+      .map((m) => m[1].replace(/<[^>]+>/g, '').trim()).filter(Boolean).slice(0, 5);
+    const atom = titles.length ? titles
+      : [...String(r.body || '').matchAll(/<entry[\s>][\s\S]*?<title[^>]*>([\s\S]*?)<\/title>/g)]
+        .map((m) => m[1].replace(/<[^>]+>/g, '').trim()).filter(Boolean).slice(0, 5);
+    if (!atom.length) throw new Error('el feed no trajo titulares');
+    return `${head('☰', ctx.props.label || 'Titulares')}
+      <div class="rss-list">${atom.map((t) => `<p>${esc(t)}</p>`).join('')}</div>`;
+  }, 900),
+  'site-status': asyncWidget('●', 'Estado', async (ctx) => {
+    const url = ctx.props.url || 'https://tuweb.knjpro.site';
+    const r = await ctx.api(`/api/proxy?url=${encodeURIComponent(url)}`);
+    const up = r && r.status != null && r.status < 500;
+    return `${head('●', ctx.props.label || url)}
+      <div class="big mid ${up ? 'ok-text' : 'bad-text'}">${up ? '● En línea' : '● Caído'}</div>
+      <div class="sub">${r?.status ? `HTTP ${r.status} · ` : ''}${r?.ms != null ? `${r.ms} ms` : 'sin respuesta'} · ${esc(url.replace(/^https?:\/\//, ''))}</div>`;
+  }, 120),
+  'github-repo': asyncWidget('⑂', 'GitHub', async (ctx) => {
+    const repo = (ctx.props.repo || 'jm181987/deck_knj').replace(/[^a-zA-Z0-9_.\/-]/g, '');
+    const d = await proxyJson(ctx, `https://api.github.com/repos/${repo}`, 15 * 60000);
+    return `${head('⑂', d.full_name || repo)}
+      <div class="big mid">★ ${d.stargazers_count ?? '—'}</div>
+      <div class="sub">${d.open_issues_count ?? '—'} issues abiertas · push ${new Date(d.pushed_at).toLocaleDateString('es')}<br>${esc(d.description || '')}</div>`;
+  }, 900),
+  // ---- Control (extra) ----
+  macro: {
+    mount(el, ctx) {
+      el.innerHTML = `${head('≫', 'Macro')}<button class="big-btn">${esc(ctx.props.label || 'Ejecutar macro')}</button>
+        <div class="sub">${esc(ctx.props.actionIds || 'Configurá los ids en el editor')}</div>`;
+      el.querySelector('button').onclick = async () => {
+        const ids = String(ctx.props.actionIds || '').split(',').map((x) => x.trim()).filter(Boolean);
+        if (!ids.length) return ctx.toast('✗ Macro sin acciones configuradas');
+        let ok = 0;
+        for (const id of ids) {
+          const r = await ctx.api(`/api/actions/${encodeURIComponent(id)}`, { method: 'POST' });
+          if (r.ok) ok += 1;
+        }
+        ctx.toast(ok === ids.length ? `✓ Macro completa (${ok}/${ids.length})` : `✗ Macro: ${ok}/${ids.length} acciones`);
+      };
+    },
+  },
+  'media-play': {
+    mount(el, ctx) {
+      el.innerHTML = `${head('⏯', 'Media PC')}<button class="big-btn media-big">⏯</button><div class="sub">Play / pausa en la PC</div>`;
+      el.querySelector('button').onclick = async () => {
+        const r = await ctx.api('/api/media/play-pause', { method: 'POST' });
+        if (!r.ok) ctx.toast(`✗ ${r.error}`);
+      };
+    },
+  },
+  volume: {
+    mount(el, ctx) {
+      el.innerHTML = `${head('♪', 'Volumen PC')}<div class="media-row vol-row">
+        <button data-m="vol-down" aria-label="Bajar volumen">−</button>
+        <button data-m="mute" aria-label="Silenciar">✕</button>
+        <button data-m="vol-up" aria-label="Subir volumen">+</button></div>`;
+      el.querySelectorAll('[data-m]').forEach((b) => b.onclick = async () => {
+        const r = await ctx.api(`/api/media/${b.dataset.m}`, { method: 'POST' });
+        if (!r.ok) ctx.toast(`✗ ${r.error}`);
+      });
+    },
+  },
+  'webhook-post': {
+    mount(el, ctx) {
+      el.innerHTML = `${head('⇥', 'Webhook')}<button class="big-btn">${esc(ctx.props.label || 'Enviar')}</button>
+        <div class="sub">${esc(ctx.props.url || 'Configurá la URL en el editor')}</div>`;
+      el.querySelector('button').onclick = async () => {
+        if (!/^https?:\/\//.test(ctx.props.url || '')) return ctx.toast('✗ URL de webhook inválida');
+        try {
+          const res = await fetch(ctx.props.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: ctx.props.body || JSON.stringify({ source: 'deck-knj', at: new Date().toISOString() }),
+          });
+          ctx.toast(res.ok ? '✓ Webhook enviado' : `✗ Webhook HTTP ${res.status}`);
+        } catch { ctx.toast('✗ No se pudo enviar el webhook'); }
+      };
+    },
+  },
+  clipboard: {
+    mount(el, ctx) {
+      let value = '';
+      const draw = () => {
+        el.innerHTML = `${head('▤', 'Portapapeles')}
+          <div class="mono-box">${esc(value || 'Tocá pegar para leerlo')}</div>
+          <div class="btn-row"><button data-p>Pegar</button><button data-c ${value ? '' : 'disabled'}>Copiar</button></div>`;
+        el.querySelector('[data-p]').onclick = async () => {
+          try { value = (await navigator.clipboard.readText()).slice(0, 500) || '(vacío)'; }
+          catch { ctx.toast('✗ Portapapeles no disponible: revisá el permiso'); }
+          draw();
+        };
+        const copy = el.querySelector('[data-c]');
+        if (copy) copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(value); ctx.toast('✓ Copiado'); }
+          catch { ctx.toast('✗ No se pudo copiar'); }
+        };
+      };
+      draw();
+    },
+  },
+  share: buttonWidget('↗', 'Compartir', '↗ Compartir', async (ctx) => {
+    const text = ctx.props.text || 'https://tuweb.knjpro.site';
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); ctx.toast('✓ Copiado para compartir'); }
+    } catch { /* el usuario canceló */ }
+  }),
+  // ---- KNJ ----
+  'knj-bots': asyncWidget('⬢', 'Bots KNJ', async (ctx) => {
+    const r = await ctx.api(`/api/proxy?url=${encodeURIComponent('https://bots.knjpro.site/health')}`);
+    const up = r && r.status != null && r.status < 500;
+    let detail = '';
+    try {
+      const body = JSON.parse(r.body || '{}');
+      detail = body.status || body.ok === true ? 'OK' : '';
+      if (typeof body === 'object') {
+        const bits = Object.entries(body).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v))
+          .slice(0, 3).map(([k, v]) => `${k}: ${v}`);
+        detail = bits.join(' · ');
+      }
+    } catch { detail = ''; }
+    return `${head('⬢', 'KNJ BOT CLOUD')}
+      <div class="big mid ${up ? 'ok-text' : 'bad-text'}">${up ? '● En línea' : '● Sin respuesta'}</div>
+      <div class="sub">bots.knjpro.site${r?.ms != null ? ` · ${r.ms} ms` : ''}${detail ? `<br>${esc(detail)}` : ''}</div>`;
+  }, 120),
+  'knj-links': {
+    mount(el) {
+      const links = [
+        ['Tu web KNJ', 'https://tuweb.knjpro.site'],
+        ['Bots KNJ', 'https://bots.knjpro.site'],
+        ['WhatsApp KNJ', 'https://wa.me/message/W7FN2N5R5DRJI1'],
+      ];
+      el.innerHTML = `${head('↗', 'Accesos KNJ')}<div class="link-list">${links.map(([label, url]) =>
+        `<button data-url="${url}">${label} ↗</button>`).join('')}</div>`;
+      el.querySelectorAll('[data-url]').forEach((b) => b.onclick = () => window.open(b.dataset.url, '_blank'));
     },
   },
 };

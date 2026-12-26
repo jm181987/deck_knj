@@ -24,10 +24,13 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   siempre encendida (wake lock), páginas con swipe y puntos, grilla
   responsive vertical/horizontal, tema oscuro KNJ, datos en vivo cada 2 s.
 - **Editor visual**: páginas CRUD, agregar/quitar/reordenar widgets, tamaño
-  (1x1, 2x1, 1x2, 2x2), plantillas (Inicio, Este dispositivo, Servidor,
-  Control, Productividad), vista previa en vivo en un teléfono realista
-  (vertical/horizontal, se escala al alto de la ventana), pairing y
-  dispositivos.
+  (1x1, 2x1, 1x2, 2x2), paleta con buscador y categorías colapsables,
+  **18 plantillas** listas (Inicio, Este dispositivo, Esta PC, Servidor,
+  Control, Productividad, Clima y tiempo, Oficina, Streaming, Programador,
+  KNJ, Minimal, Reloj de escritorio, Media, Web y datos, Foco, Viaje,
+  Noche; aplicar una nunca pisa una página sin avisar), vista previa en
+  vivo en un teléfono realista (vertical/horizontal, se escala al alto de
+  la ventana), pairing y dispositivos.
 - **Datos de sistema = este dispositivo**: batería, conexión, memoria y
   núcleos, almacenamiento de la app, pantalla y plataforma salen de las
   APIs del navegador del teléfono que usa la app, **no del servidor**.
@@ -35,10 +38,29 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   del teléfono) no se inventa: el widget lo dice. Los widgets del agente
   quedan como opción separada y etiquetada «Servidor» (en Coolify) o
   «Esta PC» (agente local): CPU, RAM, disco, red, sistema y procesos.
-- **21 widgets**: reloj/fecha, batería, conexión, memoria y núcleos,
-  almacenamiento, pantalla, sistema del dispositivo, CPU/RAM/disco/red/
-  sistema/procesos (servidor/PC), notas, checklist, pomodoro, atajo web,
-  botón de acción, media/volumen, valor webhook y texto libre.
+- **68 widgets reales** en 7 categorías, sin relleno falso (lo que no se
+  puede medir se declara en el widget):
+  - *Este dispositivo* (15): reloj, batería, conexión, memoria/núcleos,
+    almacenamiento, pantalla, sistema, ping al agente, orientación, GPS,
+    pantalla encendida, pantalla completa, vibrar, linterna, sesión.
+  - *Esta PC / Servidor* (14): CPU, RAM, disco, red, sistema, procesos,
+    temperatura, GPU NVIDIA (nvidia-smi), batería de la PC, carga, uptime,
+    proceso principal, tráfico y modelo de procesador.
+  - *Tiempo* (8): fecha, cronómetro, temporizador, cuenta regresiva,
+    hora mundial, calendario del mes, progreso del año, pomodoro.
+  - *Productividad* (13): notas, checklist, hábitos semanales, contador,
+    dado, moneda, calculadora, conversor, generador de contraseñas y de
+    UUID, código QR, imagen y texto libre.
+  - *Web y datos* (7, APIs públicas sin clave vía proxy del agente):
+    clima Open-Meteo, cripto CoinGecko, cotización de monedas, titulares
+    RSS, estado de un sitio, repo de GitHub y valor webhook.
+  - *Control* (9): atajo web, botón de acción, macro de acciones,
+    media/volumen, play/pausa, volumen, botón webhook POST, portapapeles
+    y compartir.
+  - *KNJ* (2): estado de KNJ BOT CLOUD y accesos KNJ.
+  Los widgets web leen a través de `GET /api/proxy` del agente (evita CORS;
+  bloquea localhost y rangos privados, anti-SSRF) y comparten temporizadores
+  y caché: 68 widgets no son 68 intervalos.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
@@ -140,7 +162,10 @@ Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
   touch). Los botones Antes/Después siguen como alternativa.
 - **Autoguardado en vivo**: cada cambio se guarda solo y el panel del
   teléfono se actualiza al instante por SSE, sin refresh.
-- Aplicás plantillas: Inicio, Este dispositivo, Servidor, Control, Productividad.
+- Aplicás cualquiera de las **18 plantillas**; si ya existe una página con
+  ese nombre, el editor pregunta si reemplazarla o agregarla como copia.
+- La paleta tiene **buscador** y categorías colapsables para encontrar
+  rápido entre los 68 widgets.
 - La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
   se renderiza a tamaño lógico real (390×844) y se escala solo lo
   necesario para caber: texto legible como en el panel real.
@@ -314,8 +339,9 @@ deck_knj/
 
 ## Crear un widget nuevo
 
-1. Definilo en `src/widgets.js`: `id`, `name`, `description` y `props`
-   editables. El editor y la validación se arman solos desde ahí.
+1. Definilo en `src/widgets.js`: `id`, `name`, `category`, `description`,
+   `icon`, `defaultSpan` y `props` editables (con `default` si aplica).
+   El editor y la validación se arman solos desde ahí.
 2. Sumá su render en `public/js/widgets.js` con el mismo `id`:
    `mount(el, ctx)` dibuja y puede devolver `update(ctx)` para el refresco
    en vivo. `ctx` trae `props`, `stats`, `webhooks`, `api()` y `toast()`.
@@ -338,8 +364,8 @@ estado (hecho/parcial/falta) y fases ordenadas vive en
 
 - Despertar el panel al enchufar USB y fallback automático USB/Wi-Fi.
 - APK firmada + releases (hoy: APK debug desde Actions).
-- Más widgets: clima sin clave (configurable), calendario, GitHub/CI,
-  cuotas de IA, y widgets propios de KNJ (estado de bots, CRM, prospección).
+- Cuotas y sesiones de IA, permisos desde el teléfono, CRM/prospección KNJ,
+  gráficos históricos, «ahora suena», MQTT/Home Assistant e idiomas.
 - Varios agentes: un teléfono, varias PCs; layout por teléfono.
 
 ## Licencia

@@ -1,42 +1,88 @@
-// Registro de widgets de Deck KNJ.
+// Registro de widgets de Deck KNJ (v0.6.0: 68 widgets).
 //
 // Para agregar un widget nuevo:
-//   1. Sumá su definición acá (id, nombre, descripción, props editables).
+//   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
+//      tamaño por defecto y props editables).
 //   2. Sumá su render en public/js/widgets.js con el mismo id.
 //   3. Si necesita datos nuevos del agente, exponelos en src/stats.js
 //      (o en una ruta nueva de src/agent.js) y leelos desde el render.
-// El editor y la validación de config se arman solos desde este registro.
+// El editor (paleta con buscador y categorías) y la validación de config
+// se arman solos desde este registro. Sin relleno falso: cada widget
+// muestra/hace algo real con datos del navegador, del agente o de APIs
+// públicas sin clave; lo que no se puede medir se declara en el widget.
+
+export const WIDGET_CATEGORIES = ['Este dispositivo', 'Esta PC / Servidor',
+  'Tiempo', 'Productividad', 'Web y datos', 'Control', 'KNJ'];
 
 export const WIDGETS = [
-  { id: 'clock',     name: 'Reloj y fecha',      description: 'Hora y fecha de este dispositivo.', props: [] },
-  { id: 'battery',   name: 'Batería',            description: 'Nivel y carga de este dispositivo.', props: [] },
-  { id: 'connection',name: 'Conexión',           description: 'Red de este dispositivo: Wi-Fi/datos y velocidad aprox.', props: [] },
-  { id: 'device-memory', name: 'Memoria y núcleos', description: 'Memoria y núcleos de este dispositivo.', props: [] },
-  { id: 'storage',   name: 'Almacenamiento',     description: 'Espacio que usa esta app en este dispositivo.', props: [] },
-  { id: 'screen',    name: 'Pantalla',           description: 'Resolución y orientación de este dispositivo.', props: [] },
-  { id: 'device-system', name: 'Sistema del dispositivo', description: 'Plataforma, idioma y zona horaria de este dispositivo.', props: [] },
-  { id: 'cpu',       name: 'CPU (servidor/PC)',  description: 'Uso de procesador del servidor o de la PC del agente.', props: [] },
-  { id: 'ram',       name: 'RAM (servidor/PC)',  description: 'Memoria del servidor o de la PC del agente.', props: [] },
-  { id: 'disk',      name: 'Disco (servidor/PC)',description: 'Disco del servidor o de la PC del agente.', props: [] },
-  { id: 'network',   name: 'Red (servidor/PC)',  description: 'IP y tráfico del servidor o de la PC del agente.', props: [] },
-  { id: 'system',    name: 'Sistema (servidor/PC)', description: 'Equipo y uptime del servidor o de la PC del agente.', props: [] },
-  { id: 'processes', name: 'Procesos (servidor/PC)', description: 'Procesos del servidor o de la PC del agente.', props: [] },
-  { id: 'notes',     name: 'Notas',              description: 'Nota editable que queda en el teléfono.', props: [] },
-  { id: 'checklist', name: 'Checklist',          description: 'Lista de tareas tildable en el teléfono.', props: [] },
-  { id: 'pomodoro',  name: 'Pomodoro',           description: 'Temporizador de enfoque 25/5.', props: [] },
-  { id: 'shortcut',  name: 'Atajo web',          description: 'Abre una URL en el teléfono.', props: [
-      { key: 'label', label: 'Texto del botón', type: 'text' },
-      { key: 'url', label: 'URL (https://…)', type: 'url' } ] },
-  { id: 'action',    name: 'Botón de acción',    description: 'Ejecuta una acción permitida en la PC.', props: [
-      { key: 'label', label: 'Texto del botón', type: 'text' },
-      { key: 'actionId', label: 'Acción (id de la allowlist)', type: 'action' } ] },
-  { id: 'media',     name: 'Media y volumen',    description: 'Play/pausa, siguiente, anterior y volumen de la PC.', props: [] },
-  { id: 'webhook',   name: 'Valor webhook',      description: 'Último valor recibido por webhook.', props: [
-      { key: 'label', label: 'Título', type: 'text' },
-      { key: 'name', label: 'Nombre del webhook', type: 'text' } ] },
-  { id: 'text',      name: 'Texto libre',        description: 'Un texto fijo a tu manera.', props: [
-      { key: 'label', label: 'Título', type: 'text' },
-      { key: 'text', label: 'Texto', type: 'text' } ] },
+  {"id": "clock", "name": "Reloj y fecha", "category": "Este dispositivo", "description": "Hora y fecha de este dispositivo.", "icon": "◷", "defaultSpan": "2x1", "props": []},
+  {"id": "battery", "name": "Batería", "category": "Este dispositivo", "description": "Nivel y carga de este dispositivo.", "icon": "▭", "defaultSpan": "1x1", "props": []},
+  {"id": "connection", "name": "Conexión", "category": "Este dispositivo", "description": "Red de este dispositivo: Wi-Fi/datos y velocidad aprox.", "icon": "⇅", "defaultSpan": "1x1", "props": []},
+  {"id": "device-memory", "name": "Memoria y núcleos", "category": "Este dispositivo", "description": "Memoria y núcleos de este dispositivo.", "icon": "▦", "defaultSpan": "1x1", "props": []},
+  {"id": "storage", "name": "Almacenamiento", "category": "Este dispositivo", "description": "Espacio que usa esta app en este dispositivo.", "icon": "◉", "defaultSpan": "1x1", "props": []},
+  {"id": "screen", "name": "Pantalla", "category": "Este dispositivo", "description": "Resolución y orientación de este dispositivo.", "icon": "▯", "defaultSpan": "1x1", "props": []},
+  {"id": "device-system", "name": "Sistema del dispositivo", "category": "Este dispositivo", "description": "Plataforma, idioma y zona horaria.", "icon": "⬢", "defaultSpan": "1x1", "props": []},
+  {"id": "ping", "name": "Ping al agente", "category": "Este dispositivo", "description": "Latencia real hasta el agente Deck KNJ.", "icon": "◎", "defaultSpan": "1x1", "props": []},
+  {"id": "orientation", "name": "Orientación", "category": "Este dispositivo", "description": "Vertical/horizontal y ángulo de este dispositivo.", "icon": "⟳", "defaultSpan": "1x1", "props": []},
+  {"id": "geolocation", "name": "Ubicación", "category": "Este dispositivo", "description": "Coordenadas GPS de este dispositivo, con tu permiso.", "icon": "⌖", "defaultSpan": "2x1", "props": []},
+  {"id": "wake-lock", "name": "Pantalla encendida", "category": "Este dispositivo", "description": "Mantiene la pantalla despierta mientras el panel está abierto.", "icon": "☀", "defaultSpan": "1x1", "props": []},
+  {"id": "fullscreen", "name": "Pantalla completa", "category": "Este dispositivo", "description": "Entra o sale de pantalla completa.", "icon": "⛶", "defaultSpan": "1x1", "props": []},
+  {"id": "vibrate", "name": "Vibrar", "category": "Este dispositivo", "description": "Hace vibrar este dispositivo.", "icon": "≋", "defaultSpan": "1x1", "props": []},
+  {"id": "torch", "name": "Linterna", "category": "Este dispositivo", "description": "Linterna de la cámara, si el navegador la expone.", "icon": "✦", "defaultSpan": "1x1", "props": []},
+  {"id": "session-time", "name": "Tiempo de sesión", "category": "Este dispositivo", "description": "Cuánto lleva abierto el panel en este dispositivo.", "icon": "◔", "defaultSpan": "1x1", "props": []},
+  {"id": "cpu", "name": "CPU", "category": "Esta PC / Servidor", "description": "Uso de procesador del servidor o de la PC del agente.", "icon": "▦", "defaultSpan": "2x1", "props": []},
+  {"id": "ram", "name": "RAM", "category": "Esta PC / Servidor", "description": "Memoria del servidor o de la PC del agente.", "icon": "▤", "defaultSpan": "1x1", "props": []},
+  {"id": "disk", "name": "Disco", "category": "Esta PC / Servidor", "description": "Disco del servidor o de la PC del agente.", "icon": "◉", "defaultSpan": "1x1", "props": []},
+  {"id": "network", "name": "Red", "category": "Esta PC / Servidor", "description": "IP y tráfico del servidor o de la PC del agente.", "icon": "⇅", "defaultSpan": "2x1", "props": []},
+  {"id": "system", "name": "Sistema", "category": "Esta PC / Servidor", "description": "Equipo y uptime del servidor o de la PC del agente.", "icon": "⬢", "defaultSpan": "2x1", "props": []},
+  {"id": "processes", "name": "Procesos", "category": "Esta PC / Servidor", "description": "Procesos que más consumen en la PC/servidor.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "temperature", "name": "Temperatura", "category": "Esta PC / Servidor", "description": "Temperatura del equipo, si el sistema la expone.", "icon": "♨", "defaultSpan": "1x1", "props": []},
+  {"id": "gpu", "name": "GPU", "category": "Esta PC / Servidor", "description": "GPU NVIDIA vía nvidia-smi, si está presente.", "icon": "▩", "defaultSpan": "2x1", "props": []},
+  {"id": "pc-battery", "name": "Batería de la PC", "category": "Esta PC / Servidor", "description": "Batería de la notebook/servidor, si existe.", "icon": "▭", "defaultSpan": "1x1", "props": []},
+  {"id": "load", "name": "Carga del sistema", "category": "Esta PC / Servidor", "description": "Load average 1/5/15 min de la PC/servidor.", "icon": "≣", "defaultSpan": "1x1", "props": []},
+  {"id": "uptime", "name": "Uptime", "category": "Esta PC / Servidor", "description": "Tiempo encendido de la PC/servidor.", "icon": "◔", "defaultSpan": "1x1", "props": []},
+  {"id": "top-process", "name": "Proceso principal", "category": "Esta PC / Servidor", "description": "El proceso que más consume ahora.", "icon": "▲", "defaultSpan": "2x1", "props": []},
+  {"id": "traffic", "name": "Tráfico de red", "category": "Esta PC / Servidor", "description": "Subida y bajada actuales de la PC/servidor.", "icon": "⇅", "defaultSpan": "1x1", "props": []},
+  {"id": "cpu-model", "name": "Procesador", "category": "Esta PC / Servidor", "description": "Modelo y núcleos de la PC/servidor.", "icon": "▦", "defaultSpan": "2x1", "props": []},
+  {"id": "date", "name": "Fecha", "category": "Tiempo", "description": "Día, fecha y semana del año.", "icon": "▦", "defaultSpan": "1x1", "props": []},
+  {"id": "stopwatch", "name": "Cronómetro", "category": "Tiempo", "description": "Cronómetro con vueltas en este dispositivo.", "icon": "◷", "defaultSpan": "1x1", "props": []},
+  {"id": "timer", "name": "Temporizador", "category": "Tiempo", "description": "Cuenta atrás configurable con aviso por vibración.", "icon": "◐", "defaultSpan": "1x1", "props": [{"key": "minutes", "label": "Minutos", "type": "number", "default": "10"}]},
+  {"id": "countdown", "name": "Cuenta regresiva", "category": "Tiempo", "description": "Días y horas hasta una fecha que elijas.", "icon": "⌛", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Qué esperás", "type": "text"}, {"key": "date", "label": "Fecha (AAAA-MM-DD)", "type": "text", "default": "2027-01-01"}]},
+  {"id": "world-clock", "name": "Hora mundial", "category": "Tiempo", "description": "Hora en otra zona horaria.", "icon": "◎", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Ciudad", "type": "text"}, {"key": "timezone", "label": "Zona horaria (ej. Europe/Madrid)", "type": "text", "default": "Europe/Madrid"}]},
+  {"id": "calendar", "name": "Calendario del mes", "category": "Tiempo", "description": "Mes actual con hoy marcado.", "icon": "▦", "defaultSpan": "2x2", "props": []},
+  {"id": "year-progress", "name": "Progreso del año", "category": "Tiempo", "description": "Cuánto del año ya pasó.", "icon": "▰", "defaultSpan": "2x1", "props": []},
+  {"id": "pomodoro", "name": "Pomodoro", "category": "Tiempo", "description": "Temporizador de enfoque 25/5.", "icon": "◐", "defaultSpan": "1x1", "props": []},
+  {"id": "notes", "name": "Notas", "category": "Productividad", "description": "Nota editable que queda en el teléfono.", "icon": "✎", "defaultSpan": "2x1", "props": []},
+  {"id": "checklist", "name": "Checklist", "category": "Productividad", "description": "Lista de tareas tildable en el teléfono.", "icon": "✓", "defaultSpan": "2x2", "props": []},
+  {"id": "habits", "name": "Hábitos de la semana", "category": "Productividad", "description": "Hábitos diarios tildables, se reinician cada semana.", "icon": "✓", "defaultSpan": "2x2", "props": [{"key": "items", "label": "Hábitos separados por coma", "type": "text", "default": "Entrenar,Leer,Sin azúcar"}]},
+  {"id": "counter", "name": "Contador", "category": "Productividad", "description": "Contador +/− que queda guardado en el teléfono.", "icon": "＋", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Qué contás", "type": "text"}]},
+  {"id": "dice", "name": "Dado", "category": "Productividad", "description": "Tira un dado de 6 caras.", "icon": "⚄", "defaultSpan": "1x1", "props": []},
+  {"id": "coin", "name": "Moneda", "category": "Productividad", "description": "Cara o cruz.", "icon": "◍", "defaultSpan": "1x1", "props": []},
+  {"id": "calculator", "name": "Calculadora rápida", "category": "Productividad", "description": "Operaciones básicas sin salir del panel.", "icon": "＝", "defaultSpan": "2x1", "props": []},
+  {"id": "converter", "name": "Conversor de unidades", "category": "Productividad", "description": "Longitud, peso, temperatura y datos.", "icon": "⇄", "defaultSpan": "2x1", "props": []},
+  {"id": "password-gen", "name": "Generador de contraseñas", "category": "Productividad", "description": "Contraseña segura generada en este dispositivo.", "icon": "⚿", "defaultSpan": "2x1", "props": []},
+  {"id": "uuid-gen", "name": "Generador UUID", "category": "Productividad", "description": "UUID v4 generado en este dispositivo.", "icon": "№", "defaultSpan": "2x1", "props": []},
+  {"id": "qr-code", "name": "Código QR", "category": "Productividad", "description": "QR de un texto o URL, generado por el agente.", "icon": "▞", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "text", "label": "Texto o URL", "type": "text", "default": "https://tuweb.knjpro.site"}]},
+  {"id": "image", "name": "Imagen", "category": "Productividad", "description": "Una imagen desde una URL.", "icon": "▧", "defaultSpan": "2x2", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "url", "label": "URL de la imagen", "type": "url"}]},
+  {"id": "text", "name": "Texto libre", "category": "Productividad", "description": "Un texto fijo a tu manera.", "icon": "T", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "text", "label": "Texto", "type": "textarea"}]},
+  {"id": "weather", "name": "Clima", "category": "Web y datos", "description": "Clima actual y de hoy, Open-Meteo sin clave.", "icon": "☁", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Lugar", "type": "text", "default": "Rivera"}, {"key": "lat", "label": "Latitud", "type": "number", "default": "-30.9053"}, {"key": "lon", "label": "Longitud", "type": "number", "default": "-55.5508"}]},
+  {"id": "crypto", "name": "Cripto", "category": "Web y datos", "description": "Precio de una criptomoneda en USD, sin clave.", "icon": "₿", "defaultSpan": "1x1", "props": [{"key": "coin", "label": "Moneda (bitcoin, ethereum…)", "type": "text", "default": "bitcoin"}]},
+  {"id": "fx", "name": "Cotización moneda", "category": "Web y datos", "description": "Tipo de cambio entre dos monedas, sin clave.", "icon": "$", "defaultSpan": "1x1", "props": [{"key": "from", "label": "Desde (USD, BRL, UYU…)", "type": "text", "default": "USD"}, {"key": "to", "label": "Hasta", "type": "text", "default": "UYU"}]},
+  {"id": "rss", "name": "Titulares RSS", "category": "Web y datos", "description": "Últimos titulares de un feed RSS/Atom.", "icon": "☰", "defaultSpan": "2x2", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "url", "label": "URL del feed", "type": "url", "default": "https://feeds.bbci.co.uk/mundo/rss.xml"}]},
+  {"id": "site-status", "name": "Estado de un sitio", "category": "Web y datos", "description": "Si un sitio responde y cuánto tarda.", "icon": "●", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Nombre", "type": "text"}, {"key": "url", "label": "URL", "type": "url", "default": "https://tuweb.knjpro.site"}]},
+  {"id": "github-repo", "name": "Repo de GitHub", "category": "Web y datos", "description": "Estrellas, issues y último push de un repo público.", "icon": "⑂", "defaultSpan": "2x1", "props": [{"key": "repo", "label": "owner/repo", "type": "text", "default": "jm181987/deck_knj"}]},
+  {"id": "webhook", "name": "Valor webhook", "category": "Web y datos", "description": "Último valor recibido por webhook.", "icon": "⇥", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "name", "label": "Nombre del webhook", "type": "text"}]},
+  {"id": "shortcut", "name": "Atajo web", "category": "Control", "description": "Abre una URL en el teléfono.", "icon": "↗", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "url", "label": "URL (https://…)", "type": "url"}]},
+  {"id": "action", "name": "Botón de acción", "category": "Control", "description": "Ejecuta una acción permitida en la PC.", "icon": "▶", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "actionId", "label": "Acción (id de la allowlist)", "type": "action"}]},
+  {"id": "macro", "name": "Macro de acciones", "category": "Control", "description": "Ejecuta varias acciones permitidas en secuencia.", "icon": "≫", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "actionIds", "label": "Ids de acciones separados por coma", "type": "text"}]},
+  {"id": "media", "name": "Media y volumen", "category": "Control", "description": "Play/pausa, siguiente, anterior y volumen de la PC.", "icon": "♪", "defaultSpan": "2x1", "props": []},
+  {"id": "media-play", "name": "Play / Pausa", "category": "Control", "description": "Botón grande de play/pausa de la PC.", "icon": "⏯", "defaultSpan": "1x1", "props": []},
+  {"id": "volume", "name": "Volumen", "category": "Control", "description": "Subir, bajar y silenciar la PC.", "icon": "♪", "defaultSpan": "1x1", "props": []},
+  {"id": "webhook-post", "name": "Botón webhook", "category": "Control", "description": "Envía un POST a una URL al tocarlo.", "icon": "⇥", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "url", "label": "URL destino", "type": "url"}, {"key": "body", "label": "Cuerpo JSON (opcional)", "type": "textarea"}]},
+  {"id": "clipboard", "name": "Portapapeles", "category": "Control", "description": "Pega el texto del portapapeles de este dispositivo.", "icon": "▤", "defaultSpan": "2x1", "props": []},
+  {"id": "share", "name": "Compartir", "category": "Control", "description": "Comparte un texto/URL con las apps del teléfono.", "icon": "↗", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "text", "label": "Texto a compartir", "type": "text", "default": "https://tuweb.knjpro.site"}]},
+  {"id": "knj-bots", "name": "Estado bots KNJ", "category": "KNJ", "description": "Salud de KNJ BOT CLOUD (bots.knjpro.site).", "icon": "⬢", "defaultSpan": "2x1", "props": []},
+  {"id": "knj-links", "name": "Accesos KNJ", "category": "KNJ", "description": "Accesos rápidos a KNJ: web, bots y WhatsApp.", "icon": "↗", "defaultSpan": "2x1", "props": []},
 ];
 
 export const WIDGET_IDS = new Set(WIDGETS.map((w) => w.id));

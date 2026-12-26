@@ -1,4 +1,4 @@
-import { RENDERERS } from './widgets.js?v=0.5.0';
+import { RENDERERS } from './widgets.js?v=0.6.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');

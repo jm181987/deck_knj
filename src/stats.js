@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
-import { readFileSync, readdirSync, statfsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statfsSync } from 'node:fs';
 
 // Stats reales de la PC sin dependencias. Todo best-effort: si una métrica
 // no se puede leer en ese SO, va null y el widget lo muestra como «—».
@@ -183,6 +183,68 @@ async function processes() {
   return value;
 }
 
+// GPU NVIDIA vía nvidia-smi si está presente; si no, null honesto.
+export function parseNvidiaSmi(output) {
+  const line = String(output || '').trim().split('\n')[0] || '';
+  const parts = line.split(',').map((x) => x.trim());
+  if (parts.length < 5 || !parts[0]) return null;
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  return { name: parts[0], percent: num(parts[1]), memUsedMB: num(parts[2]),
+    memTotalMB: num(parts[3]), temperatureC: num(parts[4]) };
+}
+let gpuCache = { at: 0, value: null };
+async function gpu() {
+  if (Date.now() - gpuCache.at < 10000) return gpuCache.value;
+  const out = await run('nvidia-smi',
+    ['--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu',
+     '--format=csv,noheader,nounits']);
+  gpuCache = { at: Date.now(), value: out ? parseNvidiaSmi(out) : null };
+  return gpuCache.value;
+}
+
+// Batería de la PC/notebook: Linux /sys, Windows CIM, macOS pmset.
+export function parsePmsetBattery(output) {
+  const m = String(output || '').match(/(\d+)%;\s*([a-z ]+?);/i);
+  if (!m) return null;
+  return { percent: Number(m[1]), charging: /charging|charged|finishing/i.test(m[2]) && !/discharging/i.test(m[2]) };
+}
+export function parseWindowsBattery(output) {
+  const m = String(output || '').trim().match(/^(\d+)\s+(\d+)$/);
+  if (!m) return null;
+  // BatteryStatus 2 = cargando/conectada; 1 = descargando.
+  return { percent: Number(m[1]), charging: Number(m[2]) === 2 };
+}
+let pcBatteryCache = { at: 0, value: null };
+async function pcBattery() {
+  if (Date.now() - pcBatteryCache.at < 30000) return pcBatteryCache.value;
+  let value = null;
+  if (process.platform === 'linux') {
+    try {
+      for (const name of readdirSync('/sys/class/power_supply')) {
+        const base = `/sys/class/power_supply/${name}`;
+        if (!existsSync(`${base}/capacity`)) continue;
+        const type = existsSync(`${base}/type`) ? readFileSync(`${base}/type`, 'utf8').trim() : '';
+        if (type && type !== 'Battery') continue;
+        const percent = Number(readFileSync(`${base}/capacity`, 'utf8').trim());
+        const status = existsSync(`${base}/status`) ? readFileSync(`${base}/status`, 'utf8').trim() : '';
+        if (Number.isFinite(percent)) {
+          value = { percent, charging: /charging|full/i.test(status) };
+          break;
+        }
+      }
+    } catch { /* sin batería */ }
+  } else if (process.platform === 'win32') {
+    const out = await run('powershell', ['-NoProfile', '-Command',
+      '$b=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1; if($b){ "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" }']);
+    value = out ? parseWindowsBattery(out) : null;
+  } else if (process.platform === 'darwin') {
+    const out = await run('pmset', ['-g', 'batt']);
+    value = out ? parsePmsetBattery(out) : null;
+  }
+  pcBatteryCache = { at: Date.now(), value };
+  return value;
+}
+
 export async function collectStats() {
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
@@ -202,5 +264,7 @@ export async function collectStats() {
       load: os.loadavg().map((n) => Math.round(n * 100) / 100),
     },
     processes: await processes(),
+    gpu: await gpu(),
+    pcBattery: await pcBattery(),
   };
 }

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ConfigStore, TEMPLATES } from './config.js';
+import { ConfigStore, TEMPLATES, TEMPLATE_META } from './config.js';
 import { AuthStore, isLoopback, safeEqual } from './auth.js';
 import { runtimeFromEnv } from './runtime.js';
 import { collectStats } from './stats.js';
@@ -22,7 +22,7 @@ import { startMdns } from './mdns.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -33,6 +33,24 @@ const MIME = {
 
 export function lanUrls(port) {
   return connectionUrls(port).map((u) => u.url);
+}
+
+// Hosts que el proxy nunca debe tocar: la propia red del dueño.
+export function isPrivateHost(hostname) {
+  const h = String(hostname || '').toLowerCase();
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  const m = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true;
+  return false;
 }
 
 export function createAgent({ dataDir = null, env = {}, publicMode = null, adminToken = undefined } = {}) {
@@ -180,15 +198,51 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
 
     if (path === '/api/widgets' && method === 'GET') {
-      return json(res, 200, { ok: true, widgets: WIDGETS, templates: Object.keys(TEMPLATES) });
+      return json(res, 200, { ok: true, widgets: WIDGETS, templates: TEMPLATE_META });
     }
-    const templateMatch = path.match(/^\/api\/templates\/([a-z]+)$/);
+    const templateMatch = path.match(/^\/api\/templates\/([a-z-]+)$/);
     if (templateMatch && method === 'GET') {
       const make = TEMPLATES[templateMatch[1]];
       if (!make) return json(res, 404, { ok: false, error: 'Plantilla desconocida' });
       return json(res, 200, { ok: true, page: make() });
     }
 
+    if (path === '/api/qr' && method === 'GET') {
+      const text = (url.searchParams.get('text') || '').slice(0, 500);
+      if (!text) return json(res, 400, { ok: false, error: 'Falta text' });
+      try {
+        return json(res, 200, { ok: true, svg: qrSvg(text) });
+      } catch {
+        return json(res, 400, { ok: false, error: 'Texto demasiado largo para un QR' });
+      }
+    }
+    // Proxy de lectura para widgets web (RSS, estado de sitio): el
+    // navegador no puede leer feeds por CORS. Solo http(s) público:
+    // se bloquean localhost, .local y rangos privados (anti-SSRF).
+    if (path === '/api/proxy' && method === 'GET') {
+      const target = url.searchParams.get('url') || '';
+      let parsed;
+      try { parsed = new URL(target); } catch { parsed = null; }
+      if (!parsed || !['http:', 'https:'].includes(parsed.protocol)
+          || isPrivateHost(parsed.hostname)) {
+        return json(res, 400, { ok: false, error: 'URL no permitida' });
+      }
+      const started = Date.now();
+      try {
+        const upstream = await fetch(parsed, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(8000),
+          headers: { 'User-Agent': 'DeckKNJ/0.6 (+https://deck.knjpro.site)' },
+        });
+        const buf = Buffer.from(await upstream.arrayBuffer());
+        const body = buf.subarray(0, 512 * 1024).toString('utf8');
+        return json(res, 200, { ok: true, status: upstream.status,
+          ms: Date.now() - started, body });
+      } catch (e) {
+        return json(res, 200, { ok: false, status: null,
+          ms: Date.now() - started, error: 'No respondió' });
+      }
+    }
     if (path === '/api/config' && method === 'GET') {
       return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local', ...store.publicView() });
     }

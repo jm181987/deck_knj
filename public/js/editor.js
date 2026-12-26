@@ -1,5 +1,5 @@
-import { RENDERERS } from './widgets.js?v=0.5.0';
-import { insertionIndex, moveItem } from './reorder.js?v=0.5.0';
+import { RENDERERS } from './widgets.js?v=0.6.0';
+import { insertionIndex, moveItem } from './reorder.js?v=0.6.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -10,14 +10,6 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
 let adminToken = localStorage.getItem('deck-admin-token');
 let registry = [], templates = [], config = null, stats = null, webhooks = {};
 let selPage = 0, selWidget = null, dirty = false;
-
-const GROUPS = [
-  ['Este dispositivo', ['clock', 'battery', 'connection', 'device-memory', 'storage', 'screen', 'device-system']],
-  ['Servidor / esta PC', ['cpu', 'ram', 'disk', 'network', 'system', 'processes']],
-  ['Productividad', ['notes', 'checklist', 'pomodoro', 'text']],
-  ['Control', ['shortcut', 'action', 'media', 'webhook']],
-];
-const TEMPLATE_NAMES = { inicio: 'Inicio', sistema: 'Este dispositivo', servidor: 'Servidor', control: 'Control', productividad: 'Productividad' };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -94,28 +86,68 @@ function drawPages() {
       setDirty(true); drawAll();
     }));
   $('#templates').innerHTML = templates.map((t) =>
-    `<button data-template="${t}">+ ${esc(TEMPLATE_NAMES[t] || t)}</button>`).join('');
+    `<button class="template-btn" data-template="${t.id}"><b>+ ${esc(t.name)}</b><span>${esc(t.description || '')}</span></button>`).join('');
   $('#templates').querySelectorAll('[data-template]').forEach((b) => b.onclick = async () => {
     const r = await api(`/api/templates/${b.dataset.template}`);
-    if (r.ok) { config.pages.push(r.page); selPage = config.pages.length - 1; selWidget = null; setDirty(true); drawAll(); }
+    if (!r.ok) return;
+    const existing = config.pages.findIndex((pg) => pg.name === r.page.name);
+    if (existing >= 0) {
+      // Nunca pisar sin aviso: reemplazar o agregar como copia.
+      if (confirm(`Ya existe una página «${r.page.name}».\nAceptar: reemplazarla por la plantilla.\nCancelar: agregarla como copia.`)) {
+        config.pages[existing] = r.page;
+        selPage = existing;
+      } else {
+        r.page.name = `${r.page.name} (copia)`;
+        config.pages.push(r.page);
+        selPage = config.pages.length - 1;
+      }
+    } else {
+      config.pages.push(r.page);
+      selPage = config.pages.length - 1;
+    }
+    selWidget = null; setDirty(true); drawAll();
   });
   $('#actions-list').innerHTML = config.actions.length
     ? config.actions.map((a) => `<li><code>${esc(a.id)}</code> — ${esc(a.label)}</li>`).join('')
     : '<li class="muted">Sin acciones todavía.</li>';
 }
 
+let paletteQuery = '';
+const paletteOpen = new Set(['Este dispositivo']);
 function drawPalette() {
-  const byId = Object.fromEntries(registry.map((w) => [w.id, w]));
-  const grouped = new Set(GROUPS.flatMap(([, ids]) => ids));
-  const rest = registry.filter((w) => !grouped.has(w.id)).map((w) => w.id);
-  const groups = rest.length ? [...GROUPS, ['Otros', rest]] : GROUPS;
-  $('#palette').innerHTML = groups.map(([name, ids]) => `
-    <div class="palette-group"><h3>${name}</h3><div class="palette-grid">
-      ${ids.filter((id) => byId[id]).map((id) =>
-        `<button class="palette-btn" data-add="${id}"><b>${esc(byId[id].name)}</b><span>${esc(byId[id].description)}</span></button>`).join('')}
-    </div></div>`).join('');
-  $('#palette').querySelectorAll('[data-add]').forEach((b) => b.onclick = () => {
-    const w = { id: uid(), type: b.dataset.add, span: '1x1', props: {} };
+  const box = $('#palette');
+  const q = paletteQuery.trim().toLowerCase();
+  const matches = (w) => !q || `${w.name} ${w.description} ${w.category}`.toLowerCase().includes(q);
+  const categories = [...new Set(registry.map((w) => w.category))];
+  const groupsHtml = categories.map((cat) => {
+    const items = registry.filter((w) => w.category === cat && matches(w));
+    if (!items.length) return '';
+    const open = q || paletteOpen.has(cat);
+    return `<details class="palette-cat" data-cat="${esc(cat)}" ${open ? 'open' : ''}>
+      <summary>${esc(cat)}<span class="count">${items.length}</span></summary>
+      <div class="palette-grid">${items.map((w) =>
+        `<button class="palette-btn" data-add="${w.id}"><b>${esc(w.icon || '')} ${esc(w.name)}</b><span>${esc(w.description)}</span></button>`).join('')}
+      </div></details>`;
+  }).join('');
+  box.innerHTML = `<input class="palette-search" id="palette-search" type="search"
+      placeholder="Buscar entre ${registry.length} widgets…" value="${esc(paletteQuery)}" aria-label="Buscar widgets">`
+    + (groupsHtml || '<p class="palette-empty">Ningún widget coincide con la búsqueda.</p>');
+  const search = box.querySelector('#palette-search');
+  search.oninput = () => {
+    paletteQuery = search.value;
+    const pos = search.selectionStart;
+    drawPalette();
+    const next = $('#palette-search');
+    next.focus(); next.setSelectionRange(pos, pos);
+  };
+  box.querySelectorAll('.palette-cat').forEach((d) => d.addEventListener('toggle', () => {
+    if (d.open) paletteOpen.add(d.dataset.cat); else paletteOpen.delete(d.dataset.cat);
+  }));
+  box.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => {
+    const def = registry.find((w) => w.id === b.dataset.add);
+    const props = {};
+    for (const prop of def?.props || []) if (prop.default != null) props[prop.key] = prop.default;
+    const w = { id: uid(), type: b.dataset.add, span: def?.defaultSpan || '1x1', props };
     page().widgets.push(w);
     selWidget = w.id;
     setDirty(true); drawAll();
@@ -137,7 +169,11 @@ function drawPreview() {
     grid.appendChild(el);
     RENDERERS[w.type]?.mount(el, {
       id: 'preview-' + w.id, props: w.props || {}, stats, webhooks,
-      mode: config.mode, api: async () => ({ ok: false, error: 'Vista previa: no ejecuta' }),
+      mode: config.mode,
+      // Preview: lecturas reales (proxy/QR), acciones bloqueadas.
+      api: async (path, opts) => (path.startsWith('/api/proxy') || path.startsWith('/api/qr')
+        ? api(path, opts)
+        : { ok: false, error: 'Vista previa: no ejecuta' }),
       toast: () => {},
     });
     el.dataset.widgetId = w.id;
@@ -176,8 +212,13 @@ function drawSettings() {
         ${config.actions.map((a) => `<option value="${esc(a.id)}" ${w.props?.[p.key] === a.id ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}
         </select></label>`;
     }
+    if (p.type === 'textarea') {
+      return `<label class="field">${esc(p.label)}
+        <textarea data-prop="${p.key}" rows="2">${esc(w.props?.[p.key] ?? p.default ?? '')}</textarea></label>`;
+    }
     return `<label class="field">${esc(p.label)}
-      <input data-prop="${p.key}" value="${esc(w.props?.[p.key] || '')}" placeholder="${p.type === 'url' ? 'https://…' : ''}"></label>`;
+      <input data-prop="${p.key}" ${p.type === 'number' ? 'inputmode="decimal"' : ''}
+        value="${esc(w.props?.[p.key] ?? p.default ?? '')}" placeholder="${p.type === 'url' ? 'https://…' : ''}"></label>`;
   }).join('');
   box.innerHTML = `
     <p style="margin:0 0 .7rem"><strong>${esc(def.name)}</strong>

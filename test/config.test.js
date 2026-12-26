@@ -52,7 +52,7 @@ test('plantillas por defecto: datos de este dispositivo, servidor opcional', () 
   assert.ok(types(TEMPLATES.inicio()).includes('battery'));
   assert.ok(!types(TEMPLATES.inicio()).includes('cpu'));
   assert.deepEqual(types(TEMPLATES.sistema()),
-    ['battery', 'connection', 'storage', 'device-memory', 'screen', 'device-system']);
+    ['battery', 'connection', 'storage', 'device-memory', 'screen', 'device-system', 'ping', 'orientation']);
   assert.ok(types(TEMPLATES.servidor()).includes('cpu'));
   assert.ok(!defaultConfig().pages.some((pg) => pg.name === 'Servidor'));
 });
