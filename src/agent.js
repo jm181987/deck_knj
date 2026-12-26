@@ -1,0 +1,185 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { ConfigStore, TEMPLATES } from './config.js';
+import { AuthStore, isLoopback } from './auth.js';
+import { collectStats } from './stats.js';
+import { findAction, runAction, runMedia } from './actions.js';
+import { WIDGETS } from './widgets.js';
+import { ensureIcons } from './icons.js';
+
+// Agente Deck KNJ: sirve el panel (PWA), el editor y la API en la red local.
+// Sin nube y sin dependencias. Pensado para LAN o Tailscale, no para
+// exponer a internet tal cual (ver README > Seguridad).
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PUBLIC = join(ROOT, 'public');
+export const VERSION = '0.1.0';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
+
+export function lanUrls(port) {
+  const urls = [`http://127.0.0.1:${port}`];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family === 'IPv4' && !a.internal) urls.push(`http://${a.address}:${port}`);
+    }
+  }
+  return urls;
+}
+
+export function createAgent({ dataDir = join(ROOT, 'data') } = {}) {
+  ensureIcons(PUBLIC);
+  const store = new ConfigStore(dataDir);
+  const auth = new AuthStore(dataDir);
+
+  const json = (res, status, body) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(body));
+  };
+  const readBody = (req) => new Promise((resolve) => {
+    let data = '';
+    req.on('data', (c) => { data += c; if (data.length > 1_000_000) req.destroy(); });
+    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch { resolve(null); } });
+    req.on('error', () => resolve(null));
+  });
+  const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || null;
+  const roleOf = (req) => auth.roleFor(tokenOf(req));
+  const isAdmin = (req) => isLoopback(req) || roleOf(req) === 'admin';
+  const isDeviceOrAdmin = (req) => isAdmin(req) || roleOf(req) === 'device';
+
+  async function api(req, res, url) {
+    const path = url.pathname;
+    const method = req.method;
+
+    if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ', version: VERSION });
+
+    if (path === '/api/pair' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = auth.pair(body.code, body.name);
+      return json(res, result.ok ? 200 : 401, result);
+    }
+
+    // Webhook entrante: secreto propio si está configurado; si no, token.
+    const webhookMatch = path.match(/^\/api\/webhook\/([a-zA-Z0-9_-]{1,40})$/);
+    if (webhookMatch && method === 'POST') {
+      const name = webhookMatch[1];
+      const secret = store.config.webhookSecrets?.[name];
+      const ok = secret
+        ? req.headers['x-deck-secret'] === secret
+        : isDeviceOrAdmin(req);
+      if (!ok) return json(res, 401, { ok: false, error: 'No autorizado' });
+      const body = await readBody(req);
+      const value = body && 'value' in body ? body.value : body;
+      auth.setWebhookValue(name, value);
+      return json(res, 200, { ok: true, name });
+    }
+
+    // --- Solo admin / localhost ---
+    if (path === '/api/pairing' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo desde la PC o con token admin' });
+      return json(res, 200, { ok: true, code: auth.pairCode, urls: lanUrls(store.config.port) });
+    }
+    if (path === '/api/pairing/regenerate' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, code: auth.regeneratePairCode() });
+    }
+    if (path === '/api/devices' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, devices: auth.listDevices() });
+    }
+    const deviceMatch = path.match(/^\/api\/devices\/([a-zA-Z0-9]+)$/);
+    if (deviceMatch && method === 'DELETE') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: auth.revokeDevice(deviceMatch[1]) });
+    }
+    if (path === '/api/config' && method === 'PUT') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin/localhost puede editar' });
+      const body = await readBody(req);
+      if (!body?.pages) return json(res, 400, { ok: false, error: 'Falta pages[]' });
+      const result = store.updatePages(body.pages);
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/widgets' && method === 'GET') {
+      return json(res, 200, { ok: true, widgets: WIDGETS, templates: Object.keys(TEMPLATES) });
+    }
+    const templateMatch = path.match(/^\/api\/templates\/([a-z]+)$/);
+    if (templateMatch && method === 'GET') {
+      const make = TEMPLATES[templateMatch[1]];
+      if (!make) return json(res, 404, { ok: false, error: 'Plantilla desconocida' });
+      return json(res, 200, { ok: true, page: make() });
+    }
+
+    // --- Dispositivo emparejado o admin ---
+    if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
+
+    if (path === '/api/config' && method === 'GET') {
+      return json(res, 200, { ok: true, ...store.publicView() });
+    }
+    if (path === '/api/stats' && method === 'GET') {
+      return json(res, 200, { ok: true, stats: await collectStats(), webhooks: auth.webhookValues() });
+    }
+    const actionMatch = path.match(/^\/api\/actions\/([a-zA-Z0-9_-]+)$/);
+    if (actionMatch && method === 'POST') {
+      const result = runAction(findAction(store.config, actionMatch[1]));
+      return json(res, result.ok ? 200 : 403, result);
+    }
+    const mediaMatch = path.match(/^\/api\/media\/([a-z-]+)$/);
+    if (mediaMatch && method === 'POST') {
+      const result = await runMedia(mediaMatch[1]);
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    return json(res, 404, { ok: false, error: 'Ruta desconocida' });
+  }
+
+  async function serveStatic(req, res, url) {
+    let path = decodeURIComponent(url.pathname);
+    if (path === '/') path = '/index.html';
+    if (path === '/editor') path = '/editor.html';
+    const file = normalize(join(PUBLIC, path));
+    if (!file.startsWith(PUBLIC) || !existsSync(file)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('No encontrado');
+    }
+    const body = await readFile(file);
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(file)] || 'application/octet-stream',
+      'Cache-Control': extname(file) === '.html' ? 'no-store' : 'public, max-age=3600',
+    });
+    res.end(body);
+  }
+
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const handler = url.pathname.startsWith('/api/') ? api : serveStatic;
+    Promise.resolve(handler(req, res, url)).catch((e) => {
+      console.error('Error:', e);
+      if (!res.headersSent) json(res, 500, { ok: false, error: 'Error interno' });
+    });
+  });
+
+  return { server, store, auth };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const { server, store, auth } = createAgent();
+  const { port, host } = store.config;
+  server.listen(port, host, () => {
+    console.log('Deck KNJ — agente en marcha');
+    for (const u of lanUrls(port)) console.log(`  Panel/editor: ${u}   (editor: ${u}/editor)`);
+    console.log(`  Código de pairing (un solo uso): ${auth.pairCode}`);
+    if (auth.adminTokenOnce) {
+      console.log(`  Token admin (guardalo, se muestra una sola vez): ${auth.adminTokenOnce}`);
+    }
+    console.log('  En el teléfono: abrí la URL de red local, ingresá el código e instalá la PWA.');
+  });
+}

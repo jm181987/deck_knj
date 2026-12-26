@@ -1,0 +1,88 @@
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+// Seguridad de Deck KNJ:
+// - Pairing: código corto de un solo uso que el agente muestra en la PC
+//   (consola + editor localhost). Al usarlo se consume y se genera otro.
+// - Cada teléfono recibe un token persistente; en disco solo va su hash.
+// - Token admin: se genera la primera vez y se muestra una sola vez en la
+//   consola. El editor también funciona desde localhost sin token.
+// - Intentos de pairing limitados (5 fallos => espera 5 minutos).
+
+const hash = (s) => createHash('sha256').update(String(s)).digest('hex');
+const eq = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+export class AuthStore {
+  constructor(dataDir) {
+    this.path = join(dataDir, 'state.json');
+    mkdirSync(dirname(this.path), { recursive: true });
+    this.state = existsSync(this.path)
+      ? JSON.parse(readFileSync(this.path, 'utf8'))
+      : { devices: [], adminHash: null, webhooks: {} };
+    this.state.devices ||= [];
+    this.state.webhooks ||= {};
+    this.adminTokenOnce = null;
+    if (!this.state.adminHash) {
+      this.adminTokenOnce = randomBytes(24).toString('base64url');
+      this.state.adminHash = hash(this.adminTokenOnce);
+      this.save();
+    }
+    this.pairCode = this.newPairCode();
+    this.pairFails = 0;
+    this.pairLockedUntil = 0;
+  }
+  save() { writeFileSync(this.path, JSON.stringify(this.state, null, 2) + '\n'); }
+  newPairCode() { return String(randomInt(0, 1_000_000)).padStart(6, '0'); }
+  regeneratePairCode() { this.pairCode = this.newPairCode(); return this.pairCode; }
+
+  pair(code, name = 'Teléfono', now = Date.now()) {
+    if (now < this.pairLockedUntil) return { ok: false, error: 'Demasiados intentos. Esperá unos minutos.' };
+    if (!eq(hash(code || ''), hash(this.pairCode))) {
+      if (++this.pairFails >= 5) { this.pairLockedUntil = now + 5 * 60_000; this.pairFails = 0; }
+      return { ok: false, error: 'Código incorrecto.' };
+    }
+    this.pairFails = 0;
+    this.regeneratePairCode(); // un solo uso
+    const token = randomBytes(32).toString('base64url');
+    const device = {
+      id: randomBytes(6).toString('hex'),
+      name: String(name).slice(0, 60) || 'Teléfono',
+      tokenHash: hash(token),
+      createdAt: new Date(now).toISOString(),
+      lastSeenAt: new Date(now).toISOString(),
+    };
+    this.state.devices.push(device);
+    this.save();
+    return { ok: true, token, deviceId: device.id };
+  }
+
+  // Devuelve 'admin' | 'device' | null
+  roleFor(token) {
+    if (!token) return null;
+    const h = hash(token);
+    if (eq(h, this.state.adminHash)) return 'admin';
+    const device = this.state.devices.find((d) => eq(h, d.tokenHash));
+    if (device) { device.lastSeenAt = new Date().toISOString(); return 'device'; }
+    return null;
+  }
+  listDevices() {
+    return this.state.devices.map(({ id, name, createdAt, lastSeenAt }) => ({ id, name, createdAt, lastSeenAt }));
+  }
+  revokeDevice(id) {
+    const before = this.state.devices.length;
+    this.state.devices = this.state.devices.filter((d) => d.id !== id);
+    if (this.state.devices.length !== before) { this.save(); return true; }
+    return false;
+  }
+  setWebhookValue(name, value) {
+    this.state.webhooks[name] = { value, at: new Date().toISOString() };
+    this.save();
+  }
+  webhookValues() { return this.state.webhooks; }
+}
+
+export function isLoopback(req) {
+  const ip = req.socket?.remoteAddress || '';
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}

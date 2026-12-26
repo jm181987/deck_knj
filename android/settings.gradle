@@ -1,0 +1,2 @@
+rootProject.name = "DeckKNJ"
+include ":app"

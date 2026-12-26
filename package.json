@@ -1,0 +1,1 @@
+{"author":"Jorge Marquez / KNJ","description":"Deck KNJ: panel táctil propio en un teléfono Android viejo + agente en la PC + editor visual. Sin nube, sin dependencias.","engines":{"node":">=18"},"license":"MIT","name":"deck-knj","private":true,"scripts":{"start":"node src/agent.js","test":"node --test"},"type":"module","version":"0.1.0"}
