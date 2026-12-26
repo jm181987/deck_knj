@@ -246,15 +246,15 @@ test('scripts de arranque y autostart por SO', () => {
 
 test('app Android: conexión, QR, reconexión, icono y workflow APK', () => {
   const activity = read('android/app/src/main/java/site/knjpro/deck/MainActivity.java');
-  assert.match(activity, /IntentIntegrator/);
+  assert.match(activity, /GmsBarcodeScanning/);
   assert.match(activity, /onConnectionLost/);
   assert.match(activity, /KEYCODE_VOLUME_UP/);
   assert.match(activity, /FLAG_KEEP_SCREEN_ON/);
   const manifest = read('android/app/src/main/AndroidManifest.xml');
-  assert.match(manifest, /android.permission.CAMERA/);
+  assert.doesNotMatch(manifest, /android.permission.CAMERA/);
   assert.match(manifest, /@mipmap\/ic_launcher/);
-  assert.match(read('android/app/build.gradle'), /zxing-android-embedded/);
-  assert.match(read('android/app/build.gradle'), /versionName "0.10.0"/);
+  assert.match(read('android/app/build.gradle'), /play-services-code-scanner/);
+  assert.match(read('android/app/build.gradle'), /versionName "0.10.2"/);
   const workflow = read('.github/workflows/android.yml');
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /upload-artifact/);

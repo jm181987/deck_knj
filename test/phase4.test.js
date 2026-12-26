@@ -185,7 +185,7 @@ test('API IA: rutas con token, clave ausente de toda respuesta', async () => {
     assert.ok(info.envVars.some((v) => v.name === 'DECK_AI_API_KEY'));
     assert.ok(!JSON.stringify(info).includes(SECRET));
     const health = await (await fetch(`${base}/api/health`)).json();
-    assert.equal(health.version, '0.10.0');
+    assert.equal(health.version, '0.11.0');
   } finally {
     agent.server.close();
   }

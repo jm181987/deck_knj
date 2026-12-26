@@ -213,7 +213,7 @@ test('parsers puros: CI, PRs, oración, pila y no leídas', () => {
   assert.equal(unreadCount([]), 0);
 });
 
-test('Android multi-PC: lista, activo, migración y versión 0.10.0', () => {
+test('Android multi-PC: lista, activo, migración y versión 0.10.2', () => {
   const java = readFileSync(new URL(
     '../android/app/src/main/java/site/knjpro/deck/MainActivity.java', import.meta.url), 'utf8');
   assert.match(java, /KEY_AGENTS = "agents"/);
@@ -223,8 +223,8 @@ test('Android multi-PC: lista, activo, migración y versión 0.10.0', () => {
   assert.match(java, /removeAgent\(/);
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode 10/);
-  assert.match(gradle, /versionName "0\.10\.0"/);
+  assert.match(gradle, /versionCode 12/);
+  assert.match(gradle, /versionName "0\.10\.2"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });
