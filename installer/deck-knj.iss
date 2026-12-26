@@ -1,6 +1,6 @@
 [Setup]
 AppName=Deck KNJ
-AppVersion=0.11.0
+AppVersion=0.12.0
 AppPublisher=KNJ
 DefaultDirName={localappdata}\DeckKNJ
 DisableProgramGroupPage=yes
@@ -18,8 +18,9 @@ Source: "..\package.json"; DestDir: "{app}"
 Source: "..\start-deck.bat"; DestDir: "{app}"
 Source: "node\node.exe"; DestDir: "{app}\node"
 Source: "deck-knj.ico"; DestDir: "{app}"
+Source: "..\scripts\tray-windows.ps1"; DestDir: "{app}\scripts"
 [Icons]
-Name: "{userdesktop}\Deck KNJ"; Filename: "{app}\start-deck.bat"; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
-Name: "{userstartup}\Deck KNJ"; Filename: "{app}\start-deck.bat"; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
+Name: "{userdesktop}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
+Name: "{userstartup}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
 [Run]
-Filename: "{app}\start-deck.bat"; Description: "Arrancar Deck KNJ"; Flags: postinstall nowait skipifsilent
+Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; Description: "Arrancar Deck KNJ"; Flags: postinstall nowait skipifsilent

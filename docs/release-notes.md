@@ -1,4 +1,4 @@
-# Deck KNJ v0.11.0
+# Deck KNJ v0.12.0
 
 Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
 
@@ -12,5 +12,6 @@ Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu tel�
 - 105 widgets, 36 plantillas, 13 idiomas, editor con drag and drop y actualización sin refresh.
 - Datos de sistema del dispositivo y de la PC, IA con cuotas y aprobaciones, automatización, MQTT, Home Assistant y OBS.
 - App Android multi-PC con QR ML Kit.
+- Windows: bandeja del sistema con logo KNJ (editor, panel, reiniciar, salir); el agente corre oculto, sin ventana negra.
 
 Nota: el .exe aún no tiene firma de certificado pago; Windows puede avisar «editor desconocido» (Más información → Ejecutar de todas formas).

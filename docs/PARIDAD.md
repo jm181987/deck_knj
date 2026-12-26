@@ -16,7 +16,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Agente Windows | 🟡 | Zip con `start-deck.bat` + autostart (package.sh/CI); falta .exe firmado y bandeja |
+| Agente Windows | 🟡 | Zip con `start-deck.bat` + autostart (package.sh/CI); falta .exe firmado; bandeja con logo desde v0.12.0 |
 | Agente Linux | 🟡 | tar.gz + `.desktop` + systemd de usuario; faltan .deb/.rpm y bandeja |
 | Agente macOS | 🟡 | Zip con `start-deck.command` + LaunchAgent; falta app de barra de menú |
 | Icono bandeja/menú + ajustes en navegador | 🟡 | Editor en navegador sí; bandeja no (vía: app nativa Tauri/nativa por SO, parcial honesto) |
