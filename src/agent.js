@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConfigStore, TEMPLATES, TEMPLATE_META } from './config.js';
 import { AuthStore, isLoopback, safeEqual } from './auth.js';
 import { runtimeFromEnv } from './runtime.js';
@@ -740,7 +740,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     ai, automation, mqtt, ha, history, updateChecker, obs, knjStatus };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { server, auth, runtime } = createAgent({ env: process.env });
   server.listen(runtime.port, runtime.host, () => {
     console.log(`Deck KNJ v${VERSION} — agente en marcha${runtime.publicMode ? ' (modo público)' : ''}`);
