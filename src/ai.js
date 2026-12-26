@@ -1,0 +1,408 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+// Capa de IA de Deck KNJ (v0.7.0): proveedores OpenAI-compatibles.
+// La clave vive SOLO en el agente: variable de entorno o data/config.json
+// local del dueño (fuera de git). Nunca viaja al panel ni se loguea.
+// El panel elige proveedor/modelo; el agente hace de proxy únicamente
+// hacia los hosts que el dueño configuró (allowlist por construcción).
+
+const num = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+const slug = (s, fallback) => String(s || fallback).toLowerCase()
+  .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback;
+
+function normalizeProvider(raw, env, fallbackId) {
+  if (!raw || typeof raw !== 'object') return null;
+  let baseUrl;
+  try {
+    const u = new URL(String(raw.baseUrl || 'https://api.openai.com/v1'));
+    if (!['http:', 'https:'].includes(u.protocol)) return null;
+    baseUrl = u.toString().replace(/\/$/, '');
+  } catch { return null; }
+  const apiKey = raw.apiKeyEnv ? (env[raw.apiKeyEnv] || null)
+    : (raw.apiKey ? String(raw.apiKey) : null);
+  return {
+    id: slug(raw.id, fallbackId),
+    name: String(raw.name || raw.id || fallbackId).slice(0, 60),
+    baseUrl,
+    host: new URL(baseUrl).host,
+    model: String(raw.model || '').slice(0, 120) || null,
+    apiKey: apiKey ? String(apiKey) : null,
+    monthlyTokenLimit: num(raw.monthlyTokenLimit),
+    monthlyRequestLimit: num(raw.monthlyRequestLimit),
+    priceInputPer1M: num(raw.priceInputPer1M),
+    priceOutputPer1M: num(raw.priceOutputPer1M),
+    currency: String(raw.currency || 'USD').slice(0, 8),
+  };
+}
+
+// Proveedores desde el entorno y/o config local del dueño:
+// - Principal: DECK_AI_API_KEY + DECK_AI_BASE_URL + DECK_AI_MODEL (+DECK_AI_NAME)
+// - Extra: DECK_AI_PROVIDERS_JSON = [{"id","name","baseUrl","model","apiKeyEnv",...}]
+// - Local: data/config.json -> "ai": { "providers": [ ... ] } (apiKey o apiKeyEnv)
+export function loadProviders(env = {}, configAi = null) {
+  const providers = [];
+  const seen = new Set();
+  const add = (p) => { if (p && !seen.has(p.id)) { seen.add(p.id); providers.push(p); } };
+  if (env.DECK_AI_API_KEY || env.DECK_AI_BASE_URL || env.DECK_AI_MODEL) {
+    add(normalizeProvider({
+      id: 'principal', name: env.DECK_AI_NAME || 'Principal',
+      baseUrl: env.DECK_AI_BASE_URL, model: env.DECK_AI_MODEL,
+      apiKey: env.DECK_AI_API_KEY,
+      monthlyTokenLimit: env.DECK_AI_MONTHLY_TOKEN_LIMIT,
+      monthlyRequestLimit: env.DECK_AI_MONTHLY_REQUEST_LIMIT,
+      priceInputPer1M: env.DECK_AI_PRICE_INPUT_PER_1M,
+      priceOutputPer1M: env.DECK_AI_PRICE_OUTPUT_PER_1M,
+      currency: env.DECK_AI_CURRENCY,
+    }, env, 'principal'));
+  }
+  if (env.DECK_AI_PROVIDERS_JSON) {
+    try {
+      const list = JSON.parse(env.DECK_AI_PROVIDERS_JSON);
+      if (Array.isArray(list)) list.forEach((raw, i) => add(normalizeProvider(raw, env, `proveedor-${i + 1}`)));
+    } catch { /* JSON inválido: se ignora, el estado honesto lo muestra */ }
+  }
+  for (const [i, raw] of (configAi?.providers || []).entries()) {
+    add(normalizeProvider(raw, env, `proveedor-${i + 1}`));
+  }
+  return providers;
+}
+
+// Vista pública: jamás la clave.
+export function providerView(p) {
+  return {
+    id: p.id, name: p.name, baseUrl: p.baseUrl, host: p.host, model: p.model,
+    configured: Boolean(p.apiKey), hasModel: Boolean(p.model),
+    monthlyTokenLimit: p.monthlyTokenLimit, monthlyRequestLimit: p.monthlyRequestLimit,
+    priceInputPer1M: p.priceInputPer1M, priceOutputPer1M: p.priceOutputPer1M,
+    currency: p.currency,
+  };
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+const monthOf = (date) => date.slice(0, 7);
+
+// Herramienta que la IA puede PROPONER. Nunca se ejecuta sola: queda
+// pendiente y el dueño aprueba o rechaza desde el panel.
+export const AI_TOOLS = [{
+  type: 'function',
+  function: {
+    name: 'deck_propose_action',
+    description: 'Propone una acción sensible para que el dueño la apruebe desde el panel. No se ejecuta hasta que apruebe.',
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['open_url', 'run_action', 'webhook'] },
+        label: { type: 'string', description: 'Qué querés hacer, en una frase.' },
+        url: { type: 'string', description: 'URL http(s) para open_url o webhook.' },
+        actionId: { type: 'string', description: 'Id de acción de la allowlist para run_action.' },
+        body: { type: 'object', description: 'Cuerpo JSON opcional para webhook.' },
+      },
+      required: ['kind', 'label'],
+    },
+  },
+}];
+
+export class AiStore {
+  constructor(dataDir, { providers = [], ratePerMin = 20, fetchImpl = null } = {}) {
+    this.path = join(dataDir, 'ai-state.json');
+    mkdirSync(dirname(this.path), { recursive: true });
+    this.state = existsSync(this.path)
+      ? JSON.parse(readFileSync(this.path, 'utf8'))
+      : { usage: [], sessions: [], approvals: [], health: {} };
+    this.state.usage ||= []; this.state.sessions ||= [];
+    this.state.approvals ||= []; this.state.health ||= {};
+    this.providers = providers;
+    this.ratePerMin = ratePerMin;
+    this.fetchImpl = fetchImpl || ((...a) => fetch(...a));
+    this.recent = []; // timestamps para rate limit
+  }
+  save() { writeFileSync(this.path, JSON.stringify(this.state, null, 2) + '\n'); }
+  provider(id) {
+    return this.providers.find((p) => p.id === id) || this.providers[0] || null;
+  }
+  providersView() { return this.providers.map(providerView); }
+
+  usageSummary({ providerId = null, model = null, monthlyTokenLimit = null,
+    monthlyRequestLimit = null, priceInputPer1M = null, priceOutputPer1M = null,
+    currency = null } = {}) {
+    const month = monthOf(today());
+    const rows = this.state.usage.filter((u) =>
+      (!providerId || u.providerId === providerId) && (!model || u.model === model));
+    const sum = (list) => list.reduce((a, u) => ({
+      requests: a.requests + u.requests, errors: a.errors + (u.errors || 0),
+      promptTokens: a.promptTokens + u.promptTokens,
+      completionTokens: a.completionTokens + u.completionTokens,
+      totalTokens: a.totalTokens + u.totalTokens,
+    }), { requests: 0, errors: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0 });
+    const monthRows = rows.filter((u) => monthOf(u.date) === month);
+    const m = sum(monthRows);
+    const provider = providerId ? this.provider(providerId) : null;
+    const tokenLimit = num(monthlyTokenLimit) || provider?.monthlyTokenLimit || null;
+    const requestLimit = num(monthlyRequestLimit) || provider?.monthlyRequestLimit || null;
+    const pIn = num(priceInputPer1M) || provider?.priceInputPer1M || null;
+    const pOut = num(priceOutputPer1M) || provider?.priceOutputPer1M || null;
+    const pct = (used, limit) => limit ? Math.round(used / limit * 100) : null;
+    const tokenPct = pct(m.totalTokens, tokenLimit);
+    const requestPct = pct(m.requests, requestLimit);
+    const worst = Math.max(tokenPct || 0, requestPct || 0);
+    return {
+      month, ...m,
+      tokenLimit, requestLimit, tokenPct, requestPct,
+      level: worst >= 100 ? 'limit' : worst >= 80 ? 'warn' : 'ok',
+      // Costo solo si el dueño cargó precios: sin inventar.
+      cost: (pIn || pOut)
+        ? { amount: Math.round(((m.promptTokens / 1e6) * (pIn || 0)
+            + (m.completionTokens / 1e6) * (pOut || 0)) * 10000) / 10000,
+            currency: currency || provider?.currency || 'USD' }
+        : null,
+      daily: rows.slice(-31),
+    };
+  }
+
+  recordUsage(providerId, model, usage, isError = false) {
+    const date = today();
+    let row = this.state.usage.find((u) =>
+      u.date === date && u.providerId === providerId && u.model === model);
+    if (!row) {
+      row = { date, providerId, model, requests: 0, errors: 0,
+        promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+      this.state.usage.push(row);
+    }
+    row.requests += 1;
+    if (isError) row.errors += 1;
+    row.promptTokens += usage?.prompt_tokens || 0;
+    row.completionTokens += usage?.completion_tokens || 0;
+    row.totalTokens += usage?.total_tokens
+      || ((usage?.prompt_tokens || 0) + (usage?.completion_tokens || 0));
+    this.state.usage = this.state.usage.slice(-400);
+    this.save();
+  }
+
+  rateLimited(now = Date.now()) {
+    this.recent = this.recent.filter((t) => now - t < 60000);
+    if (this.recent.length >= this.ratePerMin) return true;
+    this.recent.push(now);
+    return false;
+  }
+
+  sessionsView() {
+    return this.state.sessions.map((s) => ({
+      id: s.id, name: s.name, providerId: s.providerId, model: s.model,
+      messages: s.messages.length, createdAt: s.createdAt, updatedAt: s.updatedAt,
+      last: s.messages.filter((m) => m.role !== 'system').at(-1)?.content?.slice(0, 120) || '',
+    })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+  getSession(id) { return this.state.sessions.find((s) => s.id === id) || null; }
+  deleteSession(id) {
+    const before = this.state.sessions.length;
+    this.state.sessions = this.state.sessions.filter((s) => s.id !== id);
+    if (this.state.sessions.length !== before) { this.save(); return true; }
+    return false;
+  }
+  renameSession(id, name) {
+    const s = this.getSession(id);
+    if (!s) return false;
+    s.name = String(name || s.name).slice(0, 80);
+    s.updatedAt = new Date().toISOString();
+    this.save();
+    return true;
+  }
+
+  approvalsView() {
+    return [...this.state.approvals].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  proposeApproval(payload) {
+    const approval = {
+      id: randomBytes(6).toString('hex'),
+      kind: payload.kind, label: String(payload.label || 'Acción propuesta').slice(0, 200),
+      url: payload.url ? String(payload.url).slice(0, 500) : null,
+      actionId: payload.actionId ? String(payload.actionId).slice(0, 80) : null,
+      body: payload.body && typeof payload.body === 'object' ? payload.body : null,
+      status: 'pending', createdAt: new Date().toISOString(),
+      decidedAt: null, result: null,
+    };
+    this.state.approvals.push(approval);
+    this.state.approvals = this.state.approvals.slice(-100);
+    this.save();
+    return approval;
+  }
+
+  async health(providerId = null) {
+    const list = providerId ? [this.provider(providerId)].filter(Boolean) : this.providers;
+    const out = [];
+    for (const p of list) {
+      if (!p.apiKey) {
+        out.push({ providerId: p.id, name: p.name, configured: false,
+          ok: false, code: 'sin-clave', error: 'Sin clave configurada en el agente',
+          latencyMs: null, checkedAt: new Date().toISOString() });
+        continue;
+      }
+      const started = Date.now();
+      let entry;
+      try {
+        const res = await this.fetchImpl(`${p.baseUrl}/models`, {
+          headers: { Authorization: `Bearer ${p.apiKey}` },
+          signal: AbortSignal.timeout(10000),
+        });
+        entry = { providerId: p.id, name: p.name, configured: true,
+          ok: res.ok, code: res.ok ? 'ok' : `HTTP_${res.status}`,
+          error: res.ok ? null : `El proveedor respondió HTTP ${res.status}`,
+          latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
+      } catch (e) {
+        entry = { providerId: p.id, name: p.name, configured: true, ok: false,
+          code: e.name === 'TimeoutError' || e.name === 'AbortError' ? 'timeout' : 'red',
+          error: 'No se pudo conectar con el proveedor',
+          latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
+      }
+      this.state.health[p.id] = entry;
+      out.push(entry);
+    }
+    this.save();
+    return out;
+  }
+
+  async chat({ providerId = null, model = null, sessionId = null, sessionName = null,
+    message, system = null, monthlyTokenLimit = null, monthlyRequestLimit = null } = {}) {
+    const provider = this.provider(providerId);
+    if (!provider || !provider.apiKey) {
+      return { ok: false, code: 'sin-clave',
+        error: 'Sin clave configurada en el agente. Cargá DECK_AI_API_KEY (y DECK_AI_MODEL) en el entorno del agente o en Coolify.' };
+    }
+    const useModel = String(model || provider.model || '').slice(0, 120);
+    if (!useModel) {
+      return { ok: false, code: 'sin-modelo',
+        error: 'Sin modelo configurado. Cargá DECK_AI_MODEL o elegí un modelo en el widget.' };
+    }
+    const text = String(message || '').trim().slice(0, 4000);
+    if (!text) return { ok: false, code: 'vacio', error: 'Mensaje vacío.' };
+    const usageBefore = this.usageSummary({ providerId: provider.id, model: useModel,
+      monthlyTokenLimit, monthlyRequestLimit });
+    if (usageBefore.level === 'limit') {
+      return { ok: false, code: 'cuota',
+        error: 'Cuota mensual alcanzada según el límite configurado. Subí el límite en el widget o esperá al mes que viene.',
+        usage: usageBefore };
+    }
+    if (this.rateLimited()) {
+      return { ok: false, code: 'rate-limit',
+        error: 'Demasiados pedidos seguidos. Esperá un minuto.' };
+    }
+    let session = sessionId ? this.getSession(sessionId) : null;
+    if (!session) {
+      session = { id: randomBytes(6).toString('hex'),
+        name: String(sessionName || text.slice(0, 40) || 'Sesión').slice(0, 80),
+        providerId: provider.id, model: useModel, messages: [],
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      this.state.sessions.push(session);
+    }
+    session.providerId = provider.id; session.model = useModel;
+    session.messages.push({ role: 'user', content: text, at: new Date().toISOString() });
+    const history = session.messages.slice(-12)
+      .map(({ role, content }) => ({ role, content }));
+    const messages = [
+      ...(system ? [{ role: 'system', content: String(system).slice(0, 2000) }] : []),
+      ...history,
+    ];
+    const started = Date.now();
+    let data;
+    try {
+      const res = await this.fetchImpl(`${provider.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json',
+          Authorization: `Bearer ${provider.apiKey}` },
+        body: JSON.stringify({ model: useModel, messages, tools: AI_TOOLS }),
+        signal: AbortSignal.timeout(60000),
+      });
+      data = await res.json().catch(() => null);
+      if (!res.ok) {
+        this.recordUsage(provider.id, useModel, data?.usage, true);
+        this.state.health[provider.id] = { providerId: provider.id, name: provider.name,
+          configured: true, ok: false, code: `HTTP_${res.status}`,
+          error: `El proveedor respondió HTTP ${res.status}`,
+          latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
+        this.save();
+        return { ok: false, code: `HTTP_${res.status}`,
+          error: `El proveedor respondió HTTP ${res.status}. Revisá clave, modelo y saldo.`,
+          sessionId: session.id };
+      }
+    } catch (e) {
+      this.recordUsage(provider.id, useModel, null, true);
+      return { ok: false,
+        code: e.name === 'TimeoutError' || e.name === 'AbortError' ? 'timeout' : 'red',
+        error: 'No se pudo conectar con el proveedor de IA.',
+        sessionId: session.id };
+    }
+    const choice = data?.choices?.[0]?.message || {};
+    const reply = String(choice.content || '').slice(0, 8000);
+    const proposals = [];
+    for (const call of choice.tool_calls || []) {
+      if (call?.function?.name !== 'deck_propose_action') continue;
+      let args = {};
+      try { args = JSON.parse(call.function.arguments || '{}'); } catch { args = {}; }
+      if (['open_url', 'run_action', 'webhook'].includes(args.kind)) {
+        proposals.push(this.proposeApproval(args));
+      }
+    }
+    session.messages.push({ role: 'assistant',
+      content: reply || (proposals.length ? 'Propuse una acción para tu aprobación.' : ''),
+      at: new Date().toISOString() });
+    session.messages = session.messages.slice(-60);
+    session.updatedAt = new Date().toISOString();
+    this.state.health[provider.id] = { providerId: provider.id, name: provider.name,
+      configured: true, ok: true, code: 'ok', error: null,
+      latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
+    this.recordUsage(provider.id, useModel, data?.usage, false);
+    this.save();
+    return { ok: true, sessionId: session.id, sessionName: session.name,
+      providerId: provider.id, providerName: provider.name, model: useModel,
+      reply, proposals,
+      usage: this.usageSummary({ providerId: provider.id, model: useModel,
+        monthlyTokenLimit, monthlyRequestLimit }) };
+  }
+
+  // Aprobar/rechazar: la ejecución la hace el agente con callbacks del
+  // dueño (allowlist de acciones, webhook con host permitido, abrir URL
+  // en el teléfono). Nada se ejecuta sin esta decisión.
+  async decideApproval(id, decision, executors = {}) {
+    const approval = this.state.approvals.find((a) => a.id === id);
+    if (!approval) return { ok: false, error: 'Aprobación desconocida.' };
+    if (approval.status !== 'pending') {
+      return { ok: false, error: `Ya fue ${approval.status === 'approved' ? 'aprobada' : 'rechazada'}.` };
+    }
+    approval.decidedAt = new Date().toISOString();
+    if (decision !== 'approve') {
+      approval.status = 'rejected';
+      approval.result = 'Rechazada por el dueño. No se ejecutó nada.';
+      this.save();
+      return { ok: true, approval };
+    }
+    approval.status = 'approved';
+    try {
+      const run = executors[approval.kind];
+      const result = run ? await run(approval) : { ok: false, error: 'Sin ejecutor para esta acción.' };
+      approval.result = result.ok ? (result.label || 'Ejecutada.') : `No se pudo: ${result.error}`;
+      approval.openUrl = result.openUrl || null;
+    } catch (e) {
+      approval.result = `No se pudo: ${e.message}`;
+    }
+    this.save();
+    return { ok: true, approval };
+  }
+}
+
+export const AI_ENV_VARS = [
+  ['DECK_AI_API_KEY', 'Clave del proveedor principal (solo en el agente/Coolify).'],
+  ['DECK_AI_BASE_URL', 'URL base OpenAI-compatible. Default https://api.openai.com/v1'],
+  ['DECK_AI_MODEL', 'Modelo principal, ej. gpt-4o-mini o el de tu proveedor.'],
+  ['DECK_AI_NAME', 'Nombre visible del proveedor principal (opcional).'],
+  ['DECK_AI_MONTHLY_TOKEN_LIMIT', 'Límite mensual de tokens (opcional, avisa 80/100%).'],
+  ['DECK_AI_MONTHLY_REQUEST_LIMIT', 'Límite mensual de pedidos (opcional).'],
+  ['DECK_AI_PRICE_INPUT_PER_1M', 'Precio por 1M tokens de entrada (opcional, para costo estimado).'],
+  ['DECK_AI_PRICE_OUTPUT_PER_1M', 'Precio por 1M tokens de salida (opcional).'],
+  ['DECK_AI_PROVIDERS_JSON', 'Proveedores extra en JSON con apiKeyEnv (la clave va en otra variable).'],
+  ['DECK_AI_RATE_PER_MIN', 'Máximo de pedidos de chat por minuto (default 20).'],
+];

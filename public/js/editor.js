@@ -1,5 +1,5 @@
-import { RENDERERS } from './widgets.js?v=0.6.0';
-import { insertionIndex, moveItem } from './reorder.js?v=0.6.0';
+import { RENDERERS } from './widgets.js?v=0.7.0';
+import { insertionIndex, moveItem } from './reorder.js?v=0.7.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -8,7 +8,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let adminToken = localStorage.getItem('deck-admin-token');
-let registry = [], templates = [], config = null, stats = null, webhooks = {};
+let registry = [], templates = [], config = null, stats = null, webhooks = {}, aiProviders = [];
 let selPage = 0, selWidget = null, dirty = false;
 
 async function api(path, opts = {}) {
@@ -56,6 +56,9 @@ async function load() {
   }
   registry = w.widgets; templates = w.templates;
   config = cfg;
+  const ai = await api('/api/ai/providers').catch(() => null);
+  if (ai?.ok) aiProviders = ai.providers;
+  loadAiConfig();
   const s = await api('/api/stats');
   if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; }
   setDirty(false);
@@ -172,6 +175,7 @@ function drawPreview() {
       mode: config.mode,
       // Preview: lecturas reales (proxy/QR), acciones bloqueadas.
       api: async (path, opts) => (path.startsWith('/api/proxy') || path.startsWith('/api/qr')
+        || (path.startsWith('/api/ai/') && (!opts || !opts.method || opts.method === 'GET'))
         ? api(path, opts)
         : { ok: false, error: 'Vista previa: no ejecuta' }),
       toast: () => {},
@@ -210,6 +214,14 @@ function drawSettings() {
       return `<label class="field">${esc(p.label)}
         <select data-prop="${p.key}"><option value="">— elegir —</option>
         ${config.actions.map((a) => `<option value="${esc(a.id)}" ${w.props?.[p.key] === a.id ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}
+        </select></label>`;
+    }
+    if (p.type === 'ai-provider') {
+      const current = w.props?.[p.key] ?? p.default ?? 'principal';
+      const opts = aiProviders.length ? aiProviders : [{ id: 'principal', name: 'Principal', configured: false }];
+      return `<label class="field">${esc(p.label)}
+        <select data-prop="${p.key}">
+        ${opts.map((a) => `<option value="${esc(a.id)}" ${current === a.id ? 'selected' : ''}>${esc(a.name)}${a.configured ? '' : ' (sin clave)'}</option>`).join('')}
         </select></label>`;
     }
     if (p.type === 'textarea') {
@@ -435,3 +447,20 @@ if (new URLSearchParams(location.search).has('dragdemo')) {
 }
 
 load();
+
+// Configuración IA: solo admin ve qué variables cargar. Nunca claves.
+async function loadAiConfig() {
+  const box = $('#ai-config-info');
+  if (!box) return;
+  const r = await api('/api/ai/config-info').catch(() => null);
+  if (!r?.ok) {
+    box.innerHTML = 'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para ver la configuración de IA.';
+    return;
+  }
+  const prov = r.providers.length
+    ? r.providers.map((a) => `<li><b>${esc(a.name)}</b> · ${esc(a.host)} · modelo ${esc(a.model || 'sin cargar')} · ${a.configured ? '✓ clave cargada en el agente' : '✗ sin clave configurada'}</li>`).join('')
+    : '<li>Sin proveedores todavía: cargá las variables de abajo en Coolify o en el entorno del agente y redeployá/reiniciá.</li>';
+  box.innerHTML = `<ul class="plain-list">${prov}</ul>
+    <p class="muted small">La clave vive solo en el agente: nunca en el panel ni en GitHub.</p>
+    <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
+}

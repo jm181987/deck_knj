@@ -13,6 +13,7 @@ import { ensureIcons } from './icons.js';
 import { qrAscii, qrSvg } from './qr.js';
 import { adbReverse, adbStatus, connectionUrls, primaryPairingUrl } from './connection.js';
 import { startMdns } from './mdns.js';
+import { AiStore, loadProviders, AI_ENV_VARS } from './ai.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -22,7 +23,7 @@ import { startMdns } from './mdns.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.6.0';
+export const VERSION = '0.7.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -65,6 +66,11 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   if (publicMode !== null) runtime.publicMode = publicMode;
   if (adminToken !== undefined) runtime.adminToken = adminToken;
   const auth = new AuthStore(dir, { adminToken: runtime.adminToken });
+  // IA: proveedores del entorno/config local; la clave nunca sale del agente.
+  const ai = new AiStore(dir, {
+    providers: loadProviders(env, store.config.ai),
+    ratePerMin: Number(env.DECK_AI_RATE_PER_MIN) > 0 ? Number(env.DECK_AI_RATE_PER_MIN) : 20,
+  });
   // Paneles conectados por SSE: al guardar config se les avisa al instante.
   const eventClients = new Set();
   const broadcastConfig = () => {
@@ -232,7 +238,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const upstream = await fetch(parsed, {
           redirect: 'follow',
           signal: AbortSignal.timeout(8000),
-          headers: { 'User-Agent': 'DeckKNJ/0.6 (+https://deck.knjpro.site)' },
+          headers: { 'User-Agent': 'DeckKNJ/0.7 (+https://deck.knjpro.site)' },
         });
         const buf = Buffer.from(await upstream.arrayBuffer());
         const body = buf.subarray(0, 512 * 1024).toString('utf8');
@@ -257,6 +263,86 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     const mediaMatch = path.match(/^\/api\/media\/([a-z-]+)$/);
     if (mediaMatch && method === 'POST') {
       const result = await runMedia(mediaMatch[1]);
+      return json(res, result.ok ? 200 : 400, result);
+    }
+
+    // --- IA (v0.7.0): proxy del agente, clave nunca al panel ---
+    if (path === '/api/ai/providers' && method === 'GET') {
+      return json(res, 200, { ok: true, providers: ai.providersView(),
+        configured: ai.providersView().some((p) => p.configured) });
+    }
+    if (path === '/api/ai/config-info' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, providers: ai.providersView(),
+        envVars: AI_ENV_VARS.map(([name, description]) => ({ name, description })) });
+    }
+    if (path === '/api/ai/usage' && method === 'GET') {
+      const q = url.searchParams;
+      return json(res, 200, { ok: true, usage: ai.usageSummary({
+        providerId: q.get('provider') || null, model: q.get('model') || null,
+        monthlyTokenLimit: q.get('monthlyTokenLimit'),
+        monthlyRequestLimit: q.get('monthlyRequestLimit'),
+        priceInputPer1M: q.get('priceInputPer1M'),
+        priceOutputPer1M: q.get('priceOutputPer1M'),
+        currency: q.get('currency') || null,
+      }) });
+    }
+    if (path === '/api/ai/health' && (method === 'GET' || method === 'POST')) {
+      const body = method === 'POST' ? await readBody(req) : {};
+      return json(res, 200, { ok: true, health: await ai.health(body?.providerId || url.searchParams.get('provider') || null) });
+    }
+    if (path === '/api/ai/chat' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = await ai.chat(body);
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/ai/sessions' && method === 'GET') {
+      return json(res, 200, { ok: true, sessions: ai.sessionsView() });
+    }
+    const sessionMatch = path.match(/^\/api\/ai\/sessions\/([a-zA-Z0-9]+)$/);
+    if (sessionMatch && method === 'GET') {
+      const s = ai.getSession(sessionMatch[1]);
+      return s ? json(res, 200, { ok: true, session: s })
+        : json(res, 404, { ok: false, error: 'Sesión desconocida' });
+    }
+    if (sessionMatch && method === 'DELETE') {
+      return json(res, 200, { ok: ai.deleteSession(sessionMatch[1]) });
+    }
+    if (sessionMatch && method === 'PATCH') {
+      const body = await readBody(req);
+      return json(res, 200, { ok: ai.renameSession(sessionMatch[1], body?.name) });
+    }
+    if (path === '/api/ai/approvals' && method === 'GET') {
+      return json(res, 200, { ok: true, approvals: ai.approvalsView() });
+    }
+    const approvalMatch = path.match(/^\/api\/ai\/approvals\/([a-zA-Z0-9]+)\/decide$/);
+    if (approvalMatch && method === 'POST') {
+      const body = await readBody(req);
+      const result = await ai.decideApproval(approvalMatch[1], body?.decision, {
+        // Abrir URL: la abre el teléfono al aprobar, no el servidor.
+        open_url: async (a) => /^https?:\/\//.test(a.url || '')
+          ? { ok: true, label: 'URL lista para abrir en el teléfono.', openUrl: a.url }
+          : { ok: false, error: 'URL inválida.' },
+        run_action: async (a) => runAction(findAction(store.config, a.actionId)),
+        webhook: async (a) => {
+          let parsed;
+          try { parsed = new URL(a.url || ''); } catch { parsed = null; }
+          const allowedHosts = String(env.DECK_AI_WEBHOOK_HOSTS || '')
+            .split(',').map((h) => h.trim()).filter(Boolean);
+          if (!parsed || !['http:', 'https:'].includes(parsed.protocol)
+              || (isPrivateHost(parsed.hostname) && !allowedHosts.includes(parsed.host))) {
+            return { ok: false, error: 'Host de webhook no permitido.' };
+          }
+          const upstream = await fetch(parsed, { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(a.body || {}),
+            signal: AbortSignal.timeout(10000) });
+          return upstream.ok
+            ? { ok: true, label: `Webhook enviado (HTTP ${upstream.status}).` }
+            : { ok: false, error: `El webhook respondió HTTP ${upstream.status}.` };
+        },
+      });
       return json(res, result.ok ? 200 : 400, result);
     }
     return json(res, 404, { ok: false, error: 'Ruta desconocida' });
@@ -291,7 +377,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
-  return { server, store, auth, runtime, broadcastConfig, eventClients };
+  return { server, store, auth, runtime, broadcastConfig, eventClients, ai };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

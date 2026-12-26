@@ -51,13 +51,13 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop en preview y páginas + botones antes/después |
 | Redimensionar widgets | 🟡 | Tamaños 1x1–2x2; falta grilla fina tipo 12×6 |
-| Plantillas | 🟡 | 18 propias con aviso si pisan; la referencia trae ~36 |
+| Plantillas | 🟡 | 19 propias con aviso si pisan; la referencia trae ~36 |
 | Apariencia global/por página/por widget | ⬜ | Fuentes, tamaños, esquinas, superficies, presets |
 | Smart Stack (varios widgets en un slot) | ⬜ | |
 | Cambio automático de página por actividad | ⬜ | |
 | Notificaciones en el panel | 🟡 | Toast de acciones; falta centro de notificaciones |
 
-## Widgets (~170 en la referencia, 68 en Deck KNJ)
+## Widgets (~170 en la referencia, 74 en Deck KNJ)
 
 | Familia | Estado | Nota |
 |---|---|---|
@@ -67,11 +67,12 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Gráficos históricos y detalle CPU/GPU | ⬜ | |
 | Ping y detalle de red | 🟡 | Ping al agente y tráfico/IP de la PC; falta ping a hosts externos |
 | Control de procesos (matar, prioridad) | ⬜ | |
-| Cuotas de IA (Claude, Codex, Copilot y otros): uso, reset, pronóstico | ⬜ | Prioridad alta para KNJ |
-| Sesiones de IA locales (Claude Code, Codex, OpenCode, Cursor…) | ⬜ | Estado, modelo, tokens, tiempo |
-| Permisos de IA desde el teléfono (permitir/denegar/responder) | ⬜ | |
+| Cuotas de IA: uso, límites, aviso 80/100%, costo estimado | ✅ | Contador local por proveedor/modelo con tokens de la API, historial diario; falta pronóstico/reset de planes tipo Claude/Codex |
+| Sesiones de IA: chat, historial, continuar/borrar | ✅ | Sesiones propias guardadas en el agente; sesiones locales de Claude Code/Codex/OpenCode/Cursor faltan |
+| Permisos de IA desde el teléfono (permitir/denegar) | ✅ | Acciones sensibles propuestas por la IA quedan pendientes y se aprueban/rechazan en el panel |
+| Estado de proveedores IA: semáforo, latencia, último error | ✅ | Ping a /models por proveedor configurado |
 | GitHub: reviews y estado CI | ⬜ | |
-| Router LLM local | ⬜ | |
+| Router LLM local | 🟡 | Cualquier endpoint OpenAI-compatible local (Ollama/LM Studio) como proveedor; router entre modelos no |
 | Media: ahora suena, radio por internet | 🟡 | Controles media/volumen sí; «ahora suena» y radio no |
 | Audio por aplicación, micrófono | ⬜ | |
 | OBS y controles de sistema | ⬜ | |
@@ -84,7 +85,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | MQTT | ⬜ | |
 | Home Assistant: controles y dashboards | ⬜ | |
 | Reglas de automatización por actividad | ⬜ | |
-| Widgets propios KNJ: bots, CRM, prospección | 🟡 | Estado bots KNJ y accesos KNJ sí; CRM/prospección faltan |
+| Widgets propios KNJ: bots, CRM, prospección | 🟡 | Estado bots KNJ, salud IA KNJ (general) y accesos KNJ sí; CRM/prospección faltan |
 
 ## Idiomas y comunidad
 
@@ -107,8 +108,11 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 3. **Catálogo de widgets y plantillas (hecha en v0.6.0):** 68 widgets
    reales en 7 categorías y 18 plantillas, paleta con buscador, proxy
    anti-SSRF para datos web sin clave, temporizadores compartidos.
-4. **IA KNJ:** cuotas y sesiones de Claude/Codex, permisos desde el
-   teléfono, widgets de CRM/prospección KNJ.
+4. **IA (hecha en v0.7.0):** proveedores OpenAI-compatibles con clave
+   solo en el agente, chat y sesiones, cuotas con aviso 80/100% y costo
+   estimado, semáforo de proveedores y aprobaciones desde el teléfono.
+   Pendiente de esta fase: sesiones locales Claude Code/Codex y widgets
+   de CRM/prospección KNJ.
 5. **PC completa y automatización:** gráficos, control de procesos,
    «ahora suena», audio por app/micrófono, combinaciones de teclas,
    notificaciones, reglas, MQTT, Home Assistant, radio.

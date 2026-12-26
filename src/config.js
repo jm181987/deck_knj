@@ -11,7 +11,7 @@ let seq = 0;
 const wid = () => `w${Date.now().toString(36)}${(seq++).toString(36)}${randomUUID().slice(0, 4)}`;
 const W = (type, span = '1x1', props = {}) => ({ id: wid(), type, span, props });
 
-// 18 plantillas listas. Aplicar una plantilla agrega una página nueva;
+// 19 plantillas listas. Aplicar una plantilla agrega una página nueva;
 // si ya existe una con ese nombre, el editor avisa antes de reemplazar.
 export const TEMPLATES = {
   inicio: () => ({ name: 'Inicio', widgets: [
@@ -100,6 +100,12 @@ export const TEMPLATES = {
     W('fx', '1x1', { from: 'USD', to: 'BRL' }),
     W('converter', '2x1'), W('battery'), W('connection'),
   ] }),
+  ia: () => ({ name: 'IA', widgets: [
+    W('ai-chat', '2x2', { provider: 'principal' }),
+    W('ai-usage', '2x1', { provider: 'principal' }),
+    W('ai-status', '2x1'), W('ai-approvals', '2x2'),
+    W('ai-sessions', '2x2'),
+  ] }),
   noche: () => ({ name: 'Noche', widgets: [
     W('clock', '2x2'), W('torch'), W('vibrate'),
     W('timer', '1x1', { minutes: '30' }), W('battery', '2x1'),
@@ -124,6 +130,7 @@ export const TEMPLATE_META = [
   ['web-datos', 'Web y datos', 'Clima, cripto, cotización y titulares.'],
   ['foco', 'Foco', 'Pomodoro, hábitos y temporizador.'],
   ['viaje', 'Viaje', 'Ubicación, clima, cotización y conversor.'],
+  ['ia', 'IA', 'Chat, cuota, estado, sesiones y aprobaciones de IA.'],
   ['noche', 'Noche', 'Reloj, linterna y temporizador.'],
 ].map(([id, name, description]) => ({ id, name, description }));
 

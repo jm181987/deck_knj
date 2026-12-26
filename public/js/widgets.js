@@ -969,6 +969,182 @@ export const RENDERERS = {
       else { await navigator.clipboard.writeText(text); ctx.toast('✓ Copiado para compartir'); }
     } catch { /* el usuario canceló */ }
   }),
+  // ---- IA (v0.7.0): la clave vive en el agente, nunca en el panel ----
+  'ai-chat': {
+    mount(el, ctx) {
+      let sessionId = localStorage.getItem('deck-ai-session') || null;
+      let busy = false;
+      const draw = (note = '') => {
+        el.innerHTML = `${head('✦', 'Chat con IA')}
+          <div class="sub ai-model-line">${esc(ctx.props.provider || 'principal')}${ctx.props.model ? ` · ${esc(ctx.props.model)}` : ''}</div>
+          <div class="ai-msgs" aria-live="polite"></div>
+          <div class="ai-row"><input class="ai-input" placeholder="Escribí a la IA…" aria-label="Mensaje para la IA">
+          <button class="ai-send">Enviar</button></div>
+          <div class="ai-row small"><button class="ai-new">+ Nueva sesión</button>
+          <span class="sub">${esc(note)}</span></div>`;
+        const input = el.querySelector('.ai-input');
+        const msgs = el.querySelector('.ai-msgs');
+        const add = (role, text) => {
+          const d = document.createElement('div');
+          d.className = `ai-msg ${role}`; d.textContent = text;
+          msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+        };
+        const send = async () => {
+          const text = input.value.trim();
+          if (!text || busy) return;
+          busy = true; input.value = ''; add('user', text); add('assistant', '…');
+          const r = await ctx.api('/api/ai/chat', { method: 'POST', body: JSON.stringify({
+            providerId: ctx.props.provider || 'principal', model: ctx.props.model || null,
+            sessionId, message: text, system: ctx.props.system || null,
+            monthlyTokenLimit: ctx.props.monthlyTokenLimit || null,
+            monthlyRequestLimit: ctx.props.monthlyRequestLimit || null,
+          }) });
+          busy = false;
+          msgs.lastChild.remove();
+          if (!r.ok) {
+            add('error', r.code === 'sin-clave'
+              ? 'Sin clave configurada en el agente. Cargá DECK_AI_API_KEY y DECK_AI_MODEL en Coolify o en el entorno del agente.'
+              : (r.error || 'No se pudo hablar con la IA.'));
+            return;
+          }
+          sessionId = r.sessionId;
+          localStorage.setItem('deck-ai-session', sessionId);
+          el.querySelector('.ai-model-line').textContent = `${r.providerName} · ${r.model}`;
+          add('assistant', r.reply || 'Sin texto de respuesta.');
+          for (const p of r.proposals || []) {
+            add('error', `⚠ La IA propuso: ${p.label}. Aprobala o rechazala en el widget Aprobaciones de IA.`);
+          }
+        };
+        el.querySelector('.ai-send').onclick = send;
+        input.onkeydown = (e) => { if (e.key === 'Enter') send(); };
+        el.querySelector('.ai-new').onclick = () => {
+          sessionId = null; localStorage.removeItem('deck-ai-session'); draw('Sesión nueva');
+        };
+        // Historial corto de la sesión guardada en el agente.
+        if (sessionId) {
+          ctx.api(`/api/ai/sessions/${sessionId}`).then((r) => {
+            if (!r.ok) return;
+            for (const m of (r.session.messages || []).slice(-6)) add(m.role, m.content);
+            el.querySelector('.ai-model-line').textContent =
+              `${r.session.providerId} · ${r.session.model} · ${r.session.name}`;
+          }).catch(() => {});
+        }
+      };
+      draw();
+    },
+  },
+  'ai-usage': asyncWidget('▰', 'Cuota de IA', async (ctx) => {
+    const q = new URLSearchParams();
+    for (const k of ['provider', 'model', 'monthlyTokenLimit', 'monthlyRequestLimit',
+      'priceInputPer1M', 'priceOutputPer1M']) {
+      if (ctx.props[k]) q.set(k, ctx.props[k]);
+    }
+    const [prov, r] = await Promise.all([
+      ctx.api('/api/ai/providers'), ctx.api(`/api/ai/usage?${q}`)]);
+    const configured = (prov.providers || []).some((p) => p.configured);
+    const u = r.usage || {};
+    const pct = Math.max(u.tokenPct || 0, u.requestPct || 0);
+    const warn = u.level === 'limit' ? '⛔ Cuota mensual alcanzada'
+      : u.level === 'warn' ? '⚠ Cerca del límite mensual' : '';
+    const fmt = (n) => (n || 0).toLocaleString('es');
+    return `${head('▰', 'Cuota de IA')}
+      <div class="big mid">${fmt(u.totalTokens)}<small> tokens</small></div>
+      <div class="bar ${u.level !== 'ok' ? 'hot' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div>
+      <div class="sub">${u.month} · ${fmt(u.requests)} pedidos${u.tokenLimit ? ` · límite ${fmt(u.tokenLimit)} tokens (${u.tokenPct}%)` : ' · sin límite cargado'}${u.cost ? `<br>Costo estimado: ${u.cost.currency} ${u.cost.amount}` : ''}${warn ? `<br><b>${warn}</b>` : ''}${configured ? '' : '<br>Sin clave configurada en el agente'}</div>`;
+  }, 60),
+  'ai-status': {
+    mount(el, ctx) {
+      const draw = async () => {
+        el.innerHTML = `${head('●', 'Proveedores IA')}<div class="sub">Consultando…</div>`;
+        const r = await ctx.api('/api/ai/health');
+        const list = r.health || [];
+        if (!list.length) {
+          el.innerHTML = `${head('●', 'Proveedores IA')}
+            <div class="big mid">—</div>
+            <div class="sub">Sin clave configurada en el agente. Cargá DECK_AI_API_KEY y DECK_AI_MODEL en Coolify o en el entorno del agente.</div>`;
+          return;
+        }
+        el.innerHTML = `${head('●', 'Proveedores IA')}
+          <div class="ai-list">${list.map((h) => `<div class="ai-item">
+            <span class="${h.ok ? 'ok-text' : 'bad-text'}">●</span>
+            <span class="ai-item-main"><b>${esc(h.name)}</b><small>${h.configured
+              ? (h.ok ? `OK · ${h.latencyMs} ms` : `${esc(h.code)} · ${esc(h.error || '')}`)
+              : 'Sin clave configurada'}</small></span></div>`).join('')}</div>
+          <button class="ai-ping" title="Probar ahora">↻</button>`;
+        el.querySelector('.ai-ping').onclick = draw;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 120 === 0) draw(); });
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'ai-sessions': {
+    mount(el, ctx) {
+      const draw = async () => {
+        const r = await ctx.api('/api/ai/sessions');
+        const list = r.sessions || [];
+        el.innerHTML = `${head('☰', 'Sesiones de IA')}
+          <div class="ai-list">${list.length ? list.map((s) => `<div class="ai-item">
+            <span class="ai-item-main"><b>${esc(s.name)}</b>
+            <small>${esc(s.model || '')} · ${s.messages} mensajes</small></span>
+            <button data-continue="${s.id}" title="Continuar en el chat">▶</button>
+            <button data-rename="${s.id}" title="Renombrar">✎</button>
+            <button data-del="${s.id}" title="Borrar">✕</button></div>`).join('')
+            : '<div class="sub">Todavía no hay sesiones. Hablá desde el widget Chat con IA.</div>'}</div>`;
+        el.querySelectorAll('[data-continue]').forEach((b) => b.onclick = () => {
+          localStorage.setItem('deck-ai-session', b.dataset.continue);
+          ctx.toast('Sesión lista: abrí el widget Chat con IA');
+        });
+        el.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+          await ctx.api(`/api/ai/sessions/${b.dataset.del}`, { method: 'DELETE' });
+          draw();
+        });
+        el.querySelectorAll('[data-rename]').forEach((b) => b.onclick = async () => {
+          const name = prompt('Nombre de la sesión');
+          if (!name) return;
+          await ctx.api(`/api/ai/sessions/${b.dataset.rename}`,
+            { method: 'PATCH', body: JSON.stringify({ name }) });
+          draw();
+        });
+      };
+      draw();
+    },
+  },
+  'ai-approvals': {
+    mount(el, ctx) {
+      const draw = async () => {
+        const r = await ctx.api('/api/ai/approvals');
+        const list = (r.approvals || []).filter((a) => a.status === 'pending');
+        const kindLabel = { open_url: 'Abrir URL', run_action: 'Acción permitida', webhook: 'Webhook' };
+        el.innerHTML = `${head('✓', 'Aprobaciones de IA')}
+          <div class="ai-list">${list.length ? list.map((a) => `<div class="ai-item col">
+            <span class="ai-item-main"><b>${esc(a.label)}</b>
+            <small>${kindLabel[a.kind] || a.kind}${a.url ? ` · ${esc(a.url)}` : ''}${a.actionId ? ` · ${esc(a.actionId)}` : ''}</small></span>
+            <span class="ai-row"><button class="ai-approve" data-approve="${a.id}">✓ Aprobar</button>
+            <button data-reject="${a.id}">✕ Rechazar</button></span></div>`).join('')
+            : '<div class="sub">Nada pendiente. La IA nunca ejecuta acciones sensibles sin tu aprobación.</div>'}</div>`;
+        const decide = async (id, decision) => {
+          const out = await ctx.api(`/api/ai/approvals/${id}/decide`,
+            { method: 'POST', body: JSON.stringify({ decision }) });
+          if (out.ok && out.approval?.openUrl) window.open(out.approval.openUrl, '_blank');
+          ctx.toast(out.ok ? (out.approval.result || 'Listo') : (out.error || 'Error'));
+          draw();
+        };
+        el.querySelectorAll('[data-approve]').forEach((b) => b.onclick = () => decide(b.dataset.approve, 'approve'));
+        el.querySelectorAll('[data-reject]').forEach((b) => b.onclick = () => decide(b.dataset.reject, 'reject'));
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 15 === 0) draw(); });
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'knj-ai-status': asyncWidget('✦', 'IA KNJ', async (ctx) => {
+    const r = await ctx.api(`/api/proxy?url=${encodeURIComponent('https://bots.knjpro.site/health')}`);
+    const up = r && r.status != null && r.status < 500;
+    return `${head('✦', 'KNJ BOT CLOUD · IA')}
+      <div class="big mid ${up ? 'ok-text' : 'bad-text'}">${up ? '● En línea' : '● Sin respuesta'}</div>
+      <div class="sub">Salud general de bots.knjpro.site${r?.ms != null ? ` · ${r.ms} ms` : ''}<br>El semáforo interno de IA de KNJ no es público: se ve en el panel de KNJ BOT CLOUD.</div>`;
+  }, 120),
   // ---- KNJ ----
   'knj-bots': asyncWidget('⬢', 'Bots KNJ', async (ctx) => {
     const r = await ctx.api(`/api/proxy?url=${encodeURIComponent('https://bots.knjpro.site/health')}`);

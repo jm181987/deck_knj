@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (v0.6.0: 68 widgets).
+// Registro de widgets de Deck KNJ (v0.7.0: 74 widgets).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -12,7 +12,7 @@
 // públicas sin clave; lo que no se puede medir se declara en el widget.
 
 export const WIDGET_CATEGORIES = ['Este dispositivo', 'Esta PC / Servidor',
-  'Tiempo', 'Productividad', 'Web y datos', 'Control', 'KNJ'];
+  'Tiempo', 'Productividad', 'Web y datos', 'Control', 'IA', 'KNJ'];
 
 export const WIDGETS = [
   {"id": "clock", "name": "Reloj y fecha", "category": "Este dispositivo", "description": "Hora y fecha de este dispositivo.", "icon": "◷", "defaultSpan": "2x1", "props": []},
@@ -81,6 +81,12 @@ export const WIDGETS = [
   {"id": "webhook-post", "name": "Botón webhook", "category": "Control", "description": "Envía un POST a una URL al tocarlo.", "icon": "⇥", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "url", "label": "URL destino", "type": "url"}, {"key": "body", "label": "Cuerpo JSON (opcional)", "type": "textarea"}]},
   {"id": "clipboard", "name": "Portapapeles", "category": "Control", "description": "Pega el texto del portapapeles de este dispositivo.", "icon": "▤", "defaultSpan": "2x1", "props": []},
   {"id": "share", "name": "Compartir", "category": "Control", "description": "Comparte un texto/URL con las apps del teléfono.", "icon": "↗", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "text", "label": "Texto a compartir", "type": "text", "default": "https://tuweb.knjpro.site"}]},
+  {"id": "ai-chat", "name": "Chat con IA", "category": "IA", "description": "Chat rápido con tu proveedor de IA desde el teléfono. La clave vive en el agente.", "icon": "✦", "defaultSpan": "2x2", "props": [{"key": "provider", "label": "Proveedor", "type": "ai-provider", "default": "principal"}, {"key": "model", "label": "Modelo (vacío = el del proveedor)", "type": "text"}, {"key": "system", "label": "Instrucción de sistema (opcional)", "type": "textarea"}, {"key": "monthlyTokenLimit", "label": "Límite mensual de tokens (opcional)", "type": "number"}, {"key": "monthlyRequestLimit", "label": "Límite mensual de pedidos (opcional)", "type": "number"}]},
+  {"id": "ai-usage", "name": "Cuota y uso de IA", "category": "IA", "description": "Tokens, pedidos y costo estimado del mes, con aviso al 80/100%.", "icon": "▰", "defaultSpan": "2x1", "props": [{"key": "provider", "label": "Proveedor", "type": "ai-provider", "default": "principal"}, {"key": "model", "label": "Modelo (vacío = todos)", "type": "text"}, {"key": "monthlyTokenLimit", "label": "Límite mensual de tokens", "type": "number"}, {"key": "monthlyRequestLimit", "label": "Límite mensual de pedidos", "type": "number"}, {"key": "priceInputPer1M", "label": "Precio entrada / 1M tokens (opcional)", "type": "number"}, {"key": "priceOutputPer1M", "label": "Precio salida / 1M tokens (opcional)", "type": "number"}]},
+  {"id": "ai-status", "name": "Estado de proveedores IA", "category": "IA", "description": "Semáforo, latencia y último error de cada proveedor configurado.", "icon": "●", "defaultSpan": "2x1", "props": []},
+  {"id": "ai-sessions", "name": "Sesiones de IA", "category": "IA", "description": "Sesiones guardadas en el agente: continuar, renombrar o borrar.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "ai-approvals", "name": "Aprobaciones de IA", "category": "IA", "description": "Acciones sensibles propuestas por la IA: aprobás o rechazás, nunca se ejecutan solas.", "icon": "✓", "defaultSpan": "2x2", "props": []},
+  {"id": "knj-ai-status", "name": "IA de KNJ BOT CLOUD", "category": "KNJ", "description": "Salud general de bots.knjpro.site (el semáforo interno de IA no es público).", "icon": "✦", "defaultSpan": "2x1", "props": []},
   {"id": "knj-bots", "name": "Estado bots KNJ", "category": "KNJ", "description": "Salud de KNJ BOT CLOUD (bots.knjpro.site).", "icon": "⬢", "defaultSpan": "2x1", "props": []},
   {"id": "knj-links", "name": "Accesos KNJ", "category": "KNJ", "description": "Accesos rápidos a KNJ: web, bots y WhatsApp.", "icon": "↗", "defaultSpan": "2x1", "props": []},
 ];

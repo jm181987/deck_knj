@@ -25,10 +25,10 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   responsive vertical/horizontal, tema oscuro KNJ, datos en vivo cada 2 s.
 - **Editor visual**: páginas CRUD, agregar/quitar/reordenar widgets, tamaño
   (1x1, 2x1, 1x2, 2x2), paleta con buscador y categorías colapsables,
-  **18 plantillas** listas (Inicio, Este dispositivo, Esta PC, Servidor,
+  **19 plantillas** listas (Inicio, Este dispositivo, Esta PC, Servidor,
   Control, Productividad, Clima y tiempo, Oficina, Streaming, Programador,
   KNJ, Minimal, Reloj de escritorio, Media, Web y datos, Foco, Viaje,
-  Noche; aplicar una nunca pisa una página sin avisar), vista previa en
+  IA, Noche; aplicar una nunca pisa una página sin avisar), vista previa en
   vivo en un teléfono realista (vertical/horizontal, se escala al alto de
   la ventana), pairing y dispositivos.
 - **Datos de sistema = este dispositivo**: batería, conexión, memoria y
@@ -38,7 +38,7 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   del teléfono) no se inventa: el widget lo dice. Los widgets del agente
   quedan como opción separada y etiquetada «Servidor» (en Coolify) o
   «Esta PC» (agente local): CPU, RAM, disco, red, sistema y procesos.
-- **68 widgets reales** en 7 categorías, sin relleno falso (lo que no se
+- **74 widgets reales** en 8 categorías, sin relleno falso (lo que no se
   puede medir se declara en el widget):
   - *Este dispositivo* (15): reloj, batería, conexión, memoria/núcleos,
     almacenamiento, pantalla, sistema, ping al agente, orientación, GPS,
@@ -57,10 +57,12 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   - *Control* (9): atajo web, botón de acción, macro de acciones,
     media/volumen, play/pausa, volumen, botón webhook POST, portapapeles
     y compartir.
-  - *KNJ* (2): estado de KNJ BOT CLOUD y accesos KNJ.
+  - *IA* (5): chat con IA, cuota y uso, estado de proveedores, sesiones
+    y aprobaciones (ver «IA» abajo).
+  - *KNJ* (3): estado de KNJ BOT CLOUD, IA de KNJ BOT CLOUD y accesos KNJ.
   Los widgets web leen a través de `GET /api/proxy` del agente (evita CORS;
   bloquea localhost y rangos privados, anti-SSRF) y comparten temporizadores
-  y caché: 68 widgets no son 68 intervalos.
+  y caché: 74 widgets no son 74 intervalos.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
@@ -162,10 +164,10 @@ Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
   touch). Los botones Antes/Después siguen como alternativa.
 - **Autoguardado en vivo**: cada cambio se guarda solo y el panel del
   teléfono se actualiza al instante por SSE, sin refresh.
-- Aplicás cualquiera de las **18 plantillas**; si ya existe una página con
+- Aplicás cualquiera de las **19 plantillas**; si ya existe una página con
   ese nombre, el editor pregunta si reemplazarla o agregarla como copia.
 - La paleta tiene **buscador** y categorías colapsables para encontrar
-  rápido entre los 68 widgets.
+  rápido entre los 74 widgets.
 - La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
   se renderiza a tamaño lógico real (390×844) y se escala solo lo
   necesario para caber: texto legible como en el panel real.
@@ -254,7 +256,57 @@ HTTPS de verdad.
 | `DECK_PUBLIC` | `0` | `1` = modo público detrás de proxy (sin admin por loopback) |
 | `DECK_ADMIN_TOKEN` | — | Token admin fijado por entorno (mín. 16 caracteres) |
 | `DECK_PUBLIC_URL` | — | URL pública para logs/editor |
+| `DECK_AI_API_KEY` / `DECK_AI_MODEL` / `DECK_AI_BASE_URL` | — | Proveedor de IA principal (ver «IA») |
+| `DECK_AI_PROVIDERS_JSON` | — | Proveedores de IA extra (ver «IA») |
 
+
+## IA (v0.7.0)
+
+Chat, cuotas, sesiones y aprobaciones con cualquier proveedor
+**OpenAI-compatible** (OpenAI, OpenRouter, DeepSeek, un LLM local tipo
+Ollama/LM Studio, etc.). La **clave vive solo en el agente**: nunca viaja
+al panel, nunca va en GitHub y no se loguea. El agente hace de proxy solo
+hacia los hosts que vos configuraste.
+
+**Para activarla** cargá en Coolify (Environment Variables) o en el
+entorno del agente local, y redeployá/reiniciá:
+
+| Variable | Para qué |
+|---|---|
+| `DECK_AI_API_KEY` | Clave del proveedor principal |
+| `DECK_AI_MODEL` | Modelo, ej. `gpt-4o-mini` o el de tu proveedor |
+| `DECK_AI_BASE_URL` | URL base OpenAI-compatible (default `https://api.openai.com/v1`) |
+| `DECK_AI_NAME` | Nombre visible (opcional) |
+| `DECK_AI_MONTHLY_TOKEN_LIMIT` / `DECK_AI_MONTHLY_REQUEST_LIMIT` | Límites mensuales con aviso al 80/100% (opcional) |
+| `DECK_AI_PRICE_INPUT_PER_1M` / `DECK_AI_PRICE_OUTPUT_PER_1M` | Precios por 1M tokens para costo estimado (opcional; sin precios no se inventa costo) |
+| `DECK_AI_PROVIDERS_JSON` | Proveedores extra: `[{"id":"openrouter","name":"OpenRouter","baseUrl":"https://openrouter.ai/api/v1","model":"...","apiKeyEnv":"OPENROUTER_API_KEY"}]` (la clave va en la variable nombrada) |
+| `DECK_AI_RATE_PER_MIN` | Máximo de pedidos de chat por minuto (default 20) |
+
+También podés definir proveedores en `data/config.json` local del agente
+(`"ai": { "providers": [...] }`, con `apiKey` o `apiKeyEnv`): ese archivo
+está fuera de git. En el editor, la sección **«IA: proveedores y claves»**
+(solo admin) muestra qué está cargado y qué falta, sin mostrar claves.
+
+Sin clave, los widgets de IA muestran el estado honesto «Sin clave
+configurada en el agente» y el resto del panel funciona igual.
+
+- **Chat con IA**: mensaje → respuesta desde el teléfono, modelo visible,
+  historial corto por sesión. Sesiones guardadas en el agente
+  (`data/ai-state.json`): continuar, renombrar y borrar desde el widget
+  «Sesiones de IA».
+- **Cuota y uso**: contador local por proveedor/modelo con los tokens que
+  reporta la API, pedidos, historial diario persistido y aviso al 80/100%
+  del límite mensual que configures (en el widget o en el proveedor). Al
+  100% el chat se bloquea hasta subir el límite o el mes siguiente.
+- **Estado de proveedores**: ping a `/models` con latencia, semáforo y
+  último error con código (sin clave).
+- **Aprobaciones**: si la IA propone una acción sensible (abrir una URL,
+  ejecutar una acción de tu allowlist o enviar un webhook), queda
+  **pendiente** y solo se ejecuta si la aprobás desde el widget
+  «Aprobaciones de IA». Nunca se ejecuta sola.
+- **KNJ**: el widget «IA de KNJ BOT CLOUD» muestra la salud general de
+  `bots.knjpro.site/health`; el semáforo interno de IA de KNJ no es
+  público y se ve en el panel de KNJ BOT CLOUD.
 
 ## Acciones: la allowlist (importante)
 
@@ -322,6 +374,7 @@ deck_knj/
     mdns.js      Descubrimiento mDNS/Bonjour propio
     actions.js   Ejecución allowlist + media/volumen por SO
     widgets.js   Registro de widgets (fuente de verdad)
+    ai.js        IA: proveedores, cuotas, sesiones, aprobaciones
   public/
     index.html   Panel táctil (PWA)
     editor.html  Editor visual
@@ -364,8 +417,9 @@ estado (hecho/parcial/falta) y fases ordenadas vive en
 
 - Despertar el panel al enchufar USB y fallback automático USB/Wi-Fi.
 - APK firmada + releases (hoy: APK debug desde Actions).
-- Cuotas y sesiones de IA, permisos desde el teléfono, CRM/prospección KNJ,
-  gráficos históricos, «ahora suena», MQTT/Home Assistant e idiomas.
+- CRM/prospección KNJ, gráficos históricos, «ahora suena»,
+  MQTT/Home Assistant e idiomas. (Cuotas/sesiones/aprobaciones de IA:
+  hechas en v0.7.0.)
 - Varios agentes: un teléfono, varias PCs; layout por teléfono.
 
 ## Licencia
