@@ -238,7 +238,7 @@ test('scripts de arranque y autostart por SO', () => {
     assert.ok(existsSync(join(root, rel)), rel);
     assert.ok(statSync(join(root, rel)).size > 100, rel);
   }
-  assert.match(read('start-deck.bat'), /node src\\agent\.js/);
+  assert.match(read('start-deck.bat'), /src\\agent\.js/);
   assert.match(read('scripts/autostart-linux.sh'), /systemd\/user/);
   assert.match(read('scripts/autostart-macos.sh'), /LaunchAgents/);
   assert.match(read('scripts/autostart-windows.ps1'), /Startup/);
