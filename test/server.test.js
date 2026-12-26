@@ -66,3 +66,9 @@ test('editor no puede guardar páginas inválidas', async () => {
   });
   assert.equal(r.status, 400);
 });
+
+test('CSS: [hidden] gana sobre display:flex de pairing/panel', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
+  assert.match(css, /\[hidden\]\{display:none!important\}/);
+});
