@@ -20,7 +20,7 @@ import { ensureIcons } from './icons.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.2.1';
+export const VERSION = '0.3.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -171,7 +171,10 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     const body = await readFile(file);
     res.writeHead(200, {
       'Content-Type': MIME[extname(file)] || 'application/octet-stream',
-      'Cache-Control': extname(file) === '.html' ? 'no-store' : 'public, max-age=3600',
+      // HTML/CSS/JS siempre revalidan: un teléfono con CSS viejo en caché
+      // quedaba con la pantalla de pairing fija tras emparejar.
+      'Cache-Control': ['.html', '.css', '.js', '.webmanifest'].includes(extname(file))
+        ? 'no-cache' : 'public, max-age=86400',
     });
     res.end(body);
   }

@@ -12,20 +12,20 @@ export const WIDGETS = [
   { id: 'cpu',       name: 'CPU',                description: 'Uso de procesador en vivo.', props: [] },
   { id: 'ram',       name: 'Memoria RAM',        description: 'Memoria usada / total.', props: [] },
   { id: 'disk',      name: 'Disco',              description: 'Espacio usado del disco principal.', props: [] },
-  { id: 'network',   name: 'Red',                description: 'Dirección IP local y tráfico (Linux).', props: [] },
+  { id: 'network',   name: 'Red',                description: 'IP local y tráfico.', props: [] },
   { id: 'system',    name: 'Sistema',            description: 'Equipo, sistema operativo y tiempo encendido.', props: [] },
   { id: 'processes', name: 'Procesos',           description: 'Procesos que más consumen.', props: [] },
   { id: 'notes',     name: 'Notas',              description: 'Nota editable que queda en el teléfono.', props: [] },
   { id: 'checklist', name: 'Checklist',          description: 'Lista de tareas tildable en el teléfono.', props: [] },
   { id: 'pomodoro',  name: 'Pomodoro',           description: 'Temporizador de enfoque 25/5.', props: [] },
-  { id: 'shortcut',  name: 'Atajo web',          description: 'Botón grande que abre una URL en el teléfono.', props: [
+  { id: 'shortcut',  name: 'Atajo web',          description: 'Abre una URL en el teléfono.', props: [
       { key: 'label', label: 'Texto del botón', type: 'text' },
       { key: 'url', label: 'URL (https://…)', type: 'url' } ] },
-  { id: 'action',    name: 'Botón de acción',    description: 'Ejecuta una acción de la allowlist del agente (abrir app/URL en la PC).', props: [
+  { id: 'action',    name: 'Botón de acción',    description: 'Ejecuta una acción permitida en la PC.', props: [
       { key: 'label', label: 'Texto del botón', type: 'text' },
       { key: 'actionId', label: 'Acción (id de la allowlist)', type: 'action' } ] },
   { id: 'media',     name: 'Media y volumen',    description: 'Play/pausa, siguiente, anterior y volumen de la PC.', props: [] },
-  { id: 'webhook',   name: 'Valor webhook',      description: 'Muestra el último valor recibido por POST /api/webhook/<nombre>.', props: [
+  { id: 'webhook',   name: 'Valor webhook',      description: 'Último valor recibido por webhook.', props: [
       { key: 'label', label: 'Título', type: 'text' },
       { key: 'name', label: 'Nombre del webhook', type: 'text' } ] },
   { id: 'text',      name: 'Texto libre',        description: 'Un texto fijo a tu manera.', props: [

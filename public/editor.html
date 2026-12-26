@@ -6,51 +6,70 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/app.css?v=0.3.0">
 </head>
-<body>
-<div class="editor-wrap">
-  <h1>Deck <span>KNJ</span> · Editor</h1>
-  <p class="muted">Armá las páginas del panel táctil. Guardá y en el teléfono tocá ⟳ para ver los cambios.
-     El editor completo solo funciona desde esta PC (localhost) o con el token admin.</p>
-  <div class="row">
-    <input id="admin-token" placeholder="Token admin (solo si entrás desde otro equipo)" style="max-width:420px">
-    <button id="admin-token-btn">Usar token</button>
-  </div>
-  <div id="status" class="muted"></div>
+<body class="editor-body">
+<header class="editor-top">
+  <div class="brand">DECK <span>KNJ</span> <em>Editor</em></div>
+  <div id="status" class="save-state">Cargando…</div>
+  <div class="spacer"></div>
+  <button id="save" class="primary">Guardar</button>
+</header>
 
-  <section class="card">
-    <h2>Teléfono</h2>
-    <p id="pairing-info">Cargando…</p>
-    <div class="row"><button id="regen-code">Generar código nuevo</button></div>
-    <h3>Dispositivos emparejados</h3>
-    <ul id="devices"></ul>
-  </section>
+<main class="editor-layout">
+  <aside class="editor-col col-left">
+    <section class="panel-box">
+      <h2>Páginas</h2>
+      <div id="pages-list"></div>
+      <div class="stack">
+        <button id="add-page">+ Página vacía</button>
+      </div>
+      <h3>Plantillas</h3>
+      <div id="templates" class="stack"></div>
+    </section>
 
-  <section class="card">
-    <h2>Páginas y widgets</h2>
-    <div id="pages-edit"></div>
-    <div class="row">
-      <button id="add-page">+ Página vacía</button>
-      <span id="templates" class="row"></span>
+    <details class="panel-box access-box">
+      <summary>Acceso y teléfono</summary>
+      <label class="field">Token admin
+        <span class="inline"><input id="admin-token" placeholder="Solo si entrás desde otro equipo">
+        <button id="admin-token-btn">Usar</button></span>
+      </label>
+      <div id="pairing-info" class="muted small">Cargando…</div>
+      <button id="regen-code">Generar código nuevo</button>
+      <h3>Teléfonos emparejados</h3>
+      <ul id="devices" class="plain-list"></ul>
+      <h3>Acciones permitidas</h3>
+      <p class="muted small">Se definen en <code>data/config.json</code>, nunca desde el panel.</p>
+      <ul id="actions-list" class="plain-list"></ul>
+    </details>
+  </aside>
+
+  <section class="editor-col col-center">
+    <div class="preview-head">
+      <input id="page-name-input" aria-label="Nombre de la página" placeholder="Nombre de la página">
+      <button id="del-page" class="danger-ghost">Borrar página</button>
     </div>
-    <div class="row" style="margin-top:1rem">
-      <button id="save" class="primary">Guardar en el agente</button>
+    <div class="phone-frame">
+      <div class="phone-notch"></div>
+      <div class="phone-top"><span>DECK <b>KNJ</b></span><span id="preview-page-name"></span><span class="dot-ok"></span></div>
+      <div id="preview"></div>
+      <div class="phone-dots" id="preview-dots"></div>
     </div>
+    <p class="muted small center">Tocá un widget de la vista previa para editarlo. Guardá y en el teléfono tocá ⟳.</p>
   </section>
 
-  <section class="card">
-    <h2>Acciones permitidas (allowlist)</h2>
-    <p class="muted">Lo único que el panel puede ejecutar en la PC. Se definen editando
-       <code>data/config.json</code> en la PC — nunca desde el panel — para que nadie pueda inventar comandos.</p>
-    <ul id="actions-list"></ul>
-  </section>
+  <aside class="editor-col col-right">
+    <section class="panel-box">
+      <h2>Agregar widget</h2>
+      <div id="palette"></div>
+    </section>
+    <section class="panel-box" id="settings-box">
+      <h2>Widget seleccionado</h2>
+      <div id="widget-settings"><p class="muted small">Ninguno. Tocá uno en la vista previa.</p></div>
+    </section>
+  </aside>
+</main>
 
-  <section class="card" id="preview-card">
-    <h2>Vista previa en vivo</h2>
-    <div id="preview"></div>
-  </section>
-</div>
-<script type="module" src="/js/editor.js"></script>
+<script type="module" src="/js/editor.js?v=0.3.0"></script>
 </body>
 </html>

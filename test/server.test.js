@@ -72,3 +72,33 @@ test('CSS: [hidden] gana sobre display:flex de pairing/panel', async () => {
   const css = await readFile(new URL('../public/css/app.css', import.meta.url), 'utf8');
   assert.match(css, /\[hidden\]\{display:none!important\}/);
 });
+
+test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = (p) => readFile(new URL('../public/' + p, import.meta.url), 'utf8');
+  const [css, index, editor] = await Promise.all([read('css/app.css'), read('index.html'), read('editor.html')]);
+  assert.match(css, /\.grid\{[^}]*grid-template-columns:repeat\(2,1fr\)/);
+  assert.match(css, /grid-auto-rows:minmax\(94px,1fr\)/);
+  assert.match(index, /id="page-name"/);
+  assert.match(index, /id="toast"/);
+  assert.match(editor, /class="editor-layout"/);
+  assert.match(editor, /class="phone-frame"/);
+  assert.match(editor, /id="palette"/);
+  assert.match(editor, /id="widget-settings"/);
+});
+
+test('assets versionados y sin caché vieja (pairing fijo)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(index, /app\.css\?v=0\.3\.0/);
+  assert.match(index, /panel\.js\?v=0\.3\.0/);
+  for (const path of ['/', '/css/app.css?v=0.3.0', '/js/panel.js?v=0.3.0', '/sw.js']) {
+    const r = await fetch(base + path);
+    assert.equal(r.status, 200, path);
+    assert.equal(r.headers.get('cache-control'), 'no-cache', path);
+    await r.text();
+  }
+  const panel = await readFile(new URL('../public/js/panel.js', import.meta.url), 'utf8');
+  assert.match(panel, /pairing\.style\.display = 'none'/);
+  assert.match(panel, /deck-sw-reloaded/);
+});
