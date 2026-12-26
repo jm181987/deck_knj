@@ -13,12 +13,6 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 > «teléfono viejo como panel de escritorio». No usa código ni marca de
 > ningún otro proyecto. Licencia MIT.
 
-## Capturas
-
-| Panel (Inicio) | Panel (Sistema) | Editor |
-| --- | --- | --- |
-| ![Panel Inicio](docs/screenshots/panel-inicio.png) | ![Panel Sistema](docs/screenshots/panel-sistema.png) | ![Editor](docs/screenshots/editor.png) |
-
 ## Qué trae
 
 - **Agente** (Windows / Linux / macOS): sirve el panel, el editor y la API.
