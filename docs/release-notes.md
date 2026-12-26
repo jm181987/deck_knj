@@ -1,0 +1,16 @@
+# Deck KNJ v0.11.0
+
+Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
+
+## Descargas
+- **Windows**: `DeckKNJ-Setup.exe` — instalador con Node incluido, logo KNJ, acceso directo e inicio con Windows.
+- **Android**: `DeckKNJ.apk` — app firmada con lector QR. Escaneá el QR del editor para emparejar.
+- **Linux / macOS**: paquetes del agente con instalador de un clic.
+
+## Novedades
+- Agente local primero: instaladores Win/Linux/macOS y .exe de Windows.
+- 105 widgets, 36 plantillas, 13 idiomas, editor con drag and drop y actualización sin refresh.
+- Datos de sistema del dispositivo y de la PC, IA con cuotas y aprobaciones, automatización, MQTT, Home Assistant y OBS.
+- App Android multi-PC con QR ML Kit.
+
+Nota: el .exe aún no tiene firma de certificado pago; Windows puede avisar «editor desconocido» (Más información → Ejecutar de todas formas).
