@@ -32,12 +32,12 @@ set "NODE=%DEST%\node\node.exe"
 powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Deck KNJ.lnk'); $s.TargetPath='%DEST%\start-deck.bat'; $s.WorkingDirectory='%DEST%'; $s.Save(); $a=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Startup')+'\Deck KNJ.lnk'); $a.TargetPath='%DEST%\start-deck.bat'; $a.WorkingDirectory='%DEST%'; $a.Save()" >> "%LOG%" 2>&1
 echo Arrancando Deck KNJ...
 cd /d "%DEST%"
-start "Deck KNJ" /min "%NODE%" src\agent.js
+start "Deck KNJ" cmd /k ""%NODE%" src\agent.js"
 rem Esperar a que responda antes de abrir el editor (hasta 15 s)
 powershell -NoProfile -Command "for($i=0;$i -lt 30;$i++){ try { $r=Invoke-WebRequest -UseBasicParsing http://localhost:8766/api/health -TimeoutSec 1; if($r.StatusCode -eq 200){ exit 0 } } catch {}; Start-Sleep -Milliseconds 500 }; exit 1"
 if errorlevel 1 (
   echo ERROR: el agente no arranco. Revisa el log: %LOG%
-  echo y la ventana minimizada "Deck KNJ" en la barra de tareas.
+  echo y la ventana "Deck KNJ" que se abrio: ahi dice el error exacto.
   pause
   exit /b 1
 )
