@@ -50,11 +50,11 @@ const makeStore = (env = {}) => new AiStore(mkdtempSync(join(tmpdir(), 'deck-ai-
   }),
 });
 
-test('catálogo v0.7: categoría IA con 5 widgets + KNJ IA, plantilla IA', () => {
+test('catálogo v0.7: categoría IA con 6 widgets + KNJ IA, plantilla IA', () => {
   assert.ok(WIDGET_CATEGORIES.includes('IA'));
-  assert.equal(WIDGETS.filter((w) => w.category === 'IA').length, 5);
+  assert.equal(WIDGETS.filter((w) => w.category === 'IA').length, 6);
   assert.ok(WIDGETS.some((w) => w.id === 'knj-ai-status'));
-  assert.equal(WIDGETS.length, 98);
+  assert.equal(WIDGETS.length, 105);
   assert.ok(TEMPLATES.ia().widgets.every((w) => WIDGETS.some((r) => r.id === w.type)));
   assert.ok(TEMPLATE_META.some((t) => t.id === 'ia'));
 });
@@ -185,7 +185,7 @@ test('API IA: rutas con token, clave ausente de toda respuesta', async () => {
     assert.ok(info.envVars.some((v) => v.name === 'DECK_AI_API_KEY'));
     assert.ok(!JSON.stringify(info).includes(SECRET));
     const health = await (await fetch(`${base}/api/health`)).json();
-    assert.equal(health.version, '0.9.0');
+    assert.equal(health.version, '0.10.0');
   } finally {
     agent.server.close();
   }

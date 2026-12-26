@@ -16,11 +16,11 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Agente Windows | 🟡 | `start-deck.bat` + autostart; falta instalador .exe y bandeja |
-| Agente Linux | 🟡 | `start-deck.sh` + systemd de usuario; faltan .deb/.rpm/tar.gz |
-| Agente macOS | 🟡 | `start-deck.command` + LaunchAgent; falta app de barra de menú |
-| Icono bandeja/menú + ajustes en navegador | 🟡 | Editor en navegador sí; bandeja no |
-| Instalador sin terminal / script de instalación | 🟡 | Doble clic por SO + autostart; falta instalador empaquetado |
+| Agente Windows | 🟡 | Zip con `start-deck.bat` + autostart (package.sh/CI); falta .exe firmado y bandeja |
+| Agente Linux | 🟡 | tar.gz + `.desktop` + systemd de usuario; faltan .deb/.rpm y bandeja |
+| Agente macOS | 🟡 | Zip con `start-deck.command` + LaunchAgent; falta app de barra de menú |
+| Icono bandeja/menú + ajustes en navegador | 🟡 | Editor en navegador sí; bandeja no (vía: app nativa Tauri/nativa por SO, parcial honesto) |
+| Instalador sin terminal / script de instalación | 🟡 | Paquetes por SO desde `scripts/package.sh`/CI + guía `docs/INSTALACION.md`; requiere Node ≥18 y falta firma |
 | Actualizaciones del agente | 🟡 | Coolify auto-despliega; panel/editor avisan release nueva de GitHub con instrucciones, sin auto-instalar en local |
 | Sin cuenta, sin nube, sin root | ✅ | Pairing local + token por teléfono |
 | Deploy en servidor propio (Coolify) | ✅ | Extra de Deck KNJ, no está en la referencia |
@@ -34,7 +34,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Conexión Wi-Fi con pairing | ✅ | Código de 6 dígitos de un solo uso |
 | Pairing con QR + código de verificación | ✅ | QR propio en consola/editor, auto-pairing al escanear; falta verificar escaneo en teléfono real |
 | Conexión USB (adb, depuración) | 🟡 | `adb reverse` desde el editor con detección; falta despertar al enchufar e instalar por USB |
-| Fallback automático USB/Wi-Fi | ⬜ | |
+| Fallback automático USB/Wi-Fi | 🟡 | App prueba LAN y 127.0.0.1 (adb) con histéresis + tests unitarios; falta verificar en teléfono real |
 | Tailscale | ✅ | IP 100.x detectada y etiquetada en consola/editor + guía |
 | Panel en navegador (iPhone/iPad/tablet) | ✅ | La PWA abre en cualquier navegador moderno |
 | App iOS nativa | ⬜ | |
@@ -50,14 +50,14 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto |
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop, eliminar módulo en preview/ajustes/Supr con deshacer y confirmación si tiene datos |
-| Redimensionar widgets | 🟡 | Tamaños 1x1–2x2; falta grilla fina tipo 12×6 |
+| Redimensionar widgets | ✅ | Grilla fina por página/orientación (4×6, 6×8, 12×6 o a mano) y spans libres hasta 12×8, drag and drop y preview fiel |
 | Plantillas | ✅ | 36 propias con aviso si pisan |
 | Apariencia global/por página/por widget | ✅ | Acento, esquinas, densidad, fuente y superficie con preview en vivo |
 | Smart Stack (varios widgets en un slot) | ✅ | Rotación automática, tap/swipe, indicadores; se arma en ajustes |
 | Cambio automático de página por actividad | ⬜ | |
 | Notificaciones en el panel | ✅ | Toast + vibración por SSE y centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 98 en Deck KNJ)
+## Widgets (~170 en la referencia, 105 en Deck KNJ)
 
 | Familia | Estado | Nota |
 |---|---|---|
@@ -68,14 +68,14 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Ping y detalle de red | ✅ | Ping al agente, ping externo DNS+TCP y tráfico/IP de la PC |
 | Control de procesos (matar, prioridad) | 🟡 | Terminar/matar/suspender/reanudar solo local con allowlist y confirmación; prioridad no |
 | Cuotas de IA: uso, límites, aviso 80/100%, costo estimado | ✅ | Contador local por proveedor/modelo con tokens de la API, historial diario; falta pronóstico/reset de planes tipo Claude/Codex |
-| Sesiones de IA: chat, historial, continuar/borrar | ✅ | Sesiones propias guardadas en el agente; sesiones locales de Claude Code/Codex/OpenCode/Cursor faltan |
+| Sesiones de IA: chat, historial, continuar/borrar | ✅ | Sesiones propias + locales Claude Code/Codex detectadas por metadatos (sin leer contenido); OpenCode/Cursor faltan |
 | Permisos de IA desde el teléfono (permitir/denegar) | ✅ | Acciones sensibles propuestas por la IA quedan pendientes y se aprueban/rechazan en el panel |
 | Estado de proveedores IA: semáforo, latencia, último error | ✅ | Ping a /models por proveedor configurado |
 | GitHub: reviews y estado CI | ✅ | CI y reviews de repos públicos sin clave vía proxy |
 | Router LLM local | 🟡 | Cualquier endpoint OpenAI-compatible local (Ollama/LM Studio) como proveedor; router entre modelos no |
 | Media: ahora suena, radio por internet | ✅ | Radio con stream configurable; ahora suena vía Media Session donde se expone, honesto si no |
-| Audio por aplicación, micrófono | ⬜ | |
-| OBS y controles de sistema | ⬜ | |
+| Audio por aplicación, micrófono | 🟡 | Volumen de salida + mute de micrófono de la PC local por SO (Windows: sin nivel exacto ni mute mic); audio por aplicación falta |
+| OBS y controles de sistema | 🟡 | OBS vía obs-websocket v5 propio: escenas, grabar, stream, mute mic; falta verificar contra OBS real |
 | Atajos de app/URL, combinaciones de teclas, macros | ✅ | Combinaciones solo local con allowlist del dueño y comandos fijos por SO |
 | Clima, calendarios, menciones Slack, horarios de oración | 🟡 | Clima, calendario y oración (Aladhan sin clave) sí; Slack no |
 | Notas, checklist, pomodoro, temporizadores | ✅ | Notas, checklist, hábitos, pomodoro, cronómetro, temporizador, cuenta regresiva |
@@ -85,13 +85,13 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | MQTT | ✅ | Cliente 3.1.1 propio: suscribir/publicar QoS 0/1, retained, TLS, reconexión; falta verificar contra broker real del dueño |
 | Home Assistant: controles y dashboards | 🟡 | REST: descubrimiento, entidad, interruptor, luz con brillo, escena/script, clima; falta dashboard completo y verificar contra HA real |
 | Reglas de automatización por actividad | 🟡 | Horario cron, webhook, umbral PC/dispositivo, cuota IA, sitio caído → acción/webhook/notificar/página/MQTT/HA, con aprobación opcional; falta actividad de app/ventana |
-| Widgets propios KNJ: bots, CRM, prospección | 🟡 | Estado bots KNJ, salud IA KNJ (general) y accesos KNJ sí; CRM/prospección faltan |
+| Widgets propios KNJ: bots, CRM, prospección | 🟡 | Bots, salud IA, accesos y estado KNJ/CRM desde JSON propio del dueño (URL+token en agente); sin endpoint público seguro de CRM conocido |
 
 ## Idiomas y comunidad
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Interfaz en 25 idiomas | 🟡 | es/pt/en completos en panel/editor/widgets/plantillas; faltan 22 |
+| Interfaz en 25 idiomas | 🟡 | 13 idiomas de UI principal completos (243 claves; ar RTL); es/pt/en también widgets/plantillas; faltan 12 idiomas y textos de widget en los 10 nuevos |
 | Demo en vivo pública | ⬜ | |
 | Add-ons de comunidad / widgets de terceros | ⬜ | Registro de widgets ya es expandible |
 | Documentación de usuario completa | 🟡 | README sí; guías por tema no |
@@ -126,9 +126,16 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
    suena/ping externo/GitHub CI-reviews/oración/centro de notificaciones,
    control de procesos y teclas solo local, aviso de actualización y
    APK firmada documentada; 98 widgets y 36 plantillas.
-7. **Lo que queda para paridad total:** instaladores .exe/.deb/app
-   macOS con bandeja/menú, publicar APK firmada con el keystore del
-   dueño, iOS nativa, los otros 22 idiomas, grilla fina 12×6, audio por
-   aplicación/micrófono, OBS, fallback USB/Wi-Fi, sesiones locales
-   Claude Code/Codex, CRM/prospección KNJ y verificación en hardware
-   real (teléfono, Windows/macOS, MQTT/HA del dueño).
+7. **Cierre de huecos (hecha en v0.10.0):** grilla fina con spans
+   libres, OBS (obs-websocket v5 propio), audio de la PC local,
+   fallback USB/Wi-Fi en Android, sesiones locales Claude Code/Codex
+   por metadatos, estado KNJ/CRM configurable, 13 idiomas de UI
+   principal e instaladores por SO desde CI; 105 widgets y 36
+   plantillas.
+8. **Lo que queda, solo por hardware/cuentas del dueño:** publicar APK
+   firmada con su keystore, app iOS nativa, bandeja/menú nativa e
+   instaladores firmados (.exe/.deb/app macOS), los 12 idiomas
+   restantes hasta 25 (y textos de widget en los 10 nuevos), audio por
+   aplicación, y verificación en hardware real: APK/QR/fallback en
+   teléfono, agente/audio en Windows/macOS, OBS/MQTT/Home Assistant
+   contra los del dueño.

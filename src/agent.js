@@ -21,6 +21,10 @@ import { StatsHistory } from './history.js';
 import { UpdateChecker } from './update.js';
 import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
+import { ObsClient, loadObsConfig, OBS_ENV_VARS } from './obs.js';
+import { audioStatus, audioAction } from './audio.js';
+import { localAiSessions, LOCAL_AI_ENV_VARS } from './local-ai.js';
+import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -30,7 +34,7 @@ import { pingHost } from './ping.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -133,6 +137,9 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
   mqtt.start();
   automation.start();
+  // Fase 7: OBS, audio local, sesiones IA locales y estado KNJ.
+  const obs = new ObsClient(loadObsConfig(env, store.config.obs));
+  const knjStatus = new KnjStatus(loadKnjStatusConfig(env, store.config.knj));
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -367,7 +374,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const upstream = await fetch(parsed, {
           redirect: 'follow',
           signal: AbortSignal.timeout(8000),
-          headers: { 'User-Agent': 'DeckKNJ/0.9 (+https://deck.knjpro.site)' },
+          headers: { 'User-Agent': 'DeckKNJ/0.10 (+https://deck.knjpro.site)' },
         });
         const buf = Buffer.from(await upstream.arrayBuffer());
         const body = buf.subarray(0, 512 * 1024).toString('utf8');
@@ -652,6 +659,51 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       const result = await ha.callService(body?.entityId, body?.service, body || {});
       return json(res, result.ok ? 200 : 400, result);
     }
+    // --- Fase 7: OBS / audio / sesiones locales / estado KNJ ---
+    if (path === '/api/obs/status' && method === 'GET') {
+      return json(res, 200, { ok: true, obs: obs.status() });
+    }
+    if (path === '/api/obs/state' && method === 'GET') {
+      const state = await obs.state();
+      return json(res, 200, { ok: state.ok, obs: state });
+    }
+    if (path === '/api/obs/action' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = await obs.action(body);
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/audio/status' && method === 'GET') {
+      const audio = await audioStatus({ local: !runtime.publicMode,
+        platform: controlPlatform,
+        ...(controlExec ? { execImpl: controlExec } : {}) });
+      return json(res, 200, { ok: audio.ok, audio });
+    }
+    if (path === '/api/audio/action' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = await audioAction(body, { local: !runtime.publicMode,
+        platform: controlPlatform,
+        ...(controlExec ? { execImpl: controlExec } : {}) });
+      const { status, ...rest } = result;
+      return json(res, status || 200, rest);
+    }
+    if (path === '/api/ai/local-sessions' && method === 'GET') {
+      const result = localAiSessions({ env, local: !runtime.publicMode });
+      return json(res, 200, { ok: result.ok, localAi: result });
+    }
+    if (path === '/api/knj/status' && method === 'GET') {
+      const state = await knjStatus.state({
+        refresh: url.searchParams.get('refresh') === '1' });
+      return json(res, 200, { ok: state.ok, knj: state });
+    }
+    if (path === '/api/phase7/config-info' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, obs: obs.status(),
+        knj: knjStatus.status(),
+        envVars: [...OBS_ENV_VARS, ...KNJ_ENV_VARS, ...LOCAL_AI_ENV_VARS]
+          .map(([name, description]) => ({ name, description })) });
+    }
     return json(res, 404, { ok: false, error: 'Ruta desconocida' });
   }
 
@@ -685,7 +737,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
 
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
-    ai, automation, mqtt, ha, history, updateChecker };
+    ai, automation, mqtt, ha, history, updateChecker, obs, knjStatus };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -1,11 +1,26 @@
-// i18n de Deck KNJ (v0.9.0): español es la clave; pt/en salen del
+// i18n de Deck KNJ (v0.10.0, 13 idiomas): español es la clave; el resto sale del
 // diccionario. La función t interpola variables {nombre} en la frase.
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-export const LANGS = ['es', 'pt', 'en'];
+import deDict from './i18n-de.js?v=0.10.0';
+import frDict from './i18n-fr.js?v=0.10.0';
+import itDict from './i18n-it.js?v=0.10.0';
+import nlDict from './i18n-nl.js?v=0.10.0';
+import plDict from './i18n-pl.js?v=0.10.0';
+import ruDict from './i18n-ru.js?v=0.10.0';
+import jaDict from './i18n-ja.js?v=0.10.0';
+import zhDict from './i18n-zh.js?v=0.10.0';
+import arDict from './i18n-ar.js?v=0.10.0';
+import hiDict from './i18n-hi.js?v=0.10.0';
+// 13 idiomas de UI principal (v0.10.0). es/pt/en además cubren widgets
+// y plantillas; el resto cae a español en textos de widget (parcial
+// declarado en docs/PARIDAD.md). Arquitectura lista para 25: un archivo
+// i18n-<lang>.js por idioma con las mismas claves.
+export const LANGS = ['es', 'pt', 'en', 'de', 'fr', 'it', 'nl', 'pl', 'ru', 'ja', 'zh', 'ar', 'hi'];
+export const RTL_LANGS = ['ar'];
 const STORAGE_KEY = 'deck-lang';
-const LOCALES = { es: 'es-UY', pt: 'pt-BR', en: 'en-US' };
+const LOCALES = { es: 'es-UY', pt: 'pt-BR', en: 'en-US', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', nl: 'nl-NL', pl: 'pl-PL', ru: 'ru-RU', ja: 'ja-JP', zh: 'zh-CN', ar: 'ar-EG', hi: 'hi-IN' };
 
 export const TRANSLATIONS = {
   pt: {
@@ -282,6 +297,15 @@ export const TRANSLATIONS = {
       'Há uma atualização disponível: {latest} (você tem {current}).',
     'Ver actualización': 'Ver atualização',
     'Descartar': 'Dispensar',
+    'Grilla de la página': 'Grade da página',
+    'Preset': 'Predefinição',
+    'Personalizada': 'Personalizada',
+    'Columnas': 'Colunas',
+    'Filas (0 = libres)': 'Linhas (0 = livres)',
+    'La grilla se guarda por orientación: cambiá Vertical/Horizontal para ajustar la otra. Los tamaños de widget son libres (ej. 4x2).':
+      'A grade é salva por orientação: alterne Vertical/Horizontal para ajustar a outra. Os tamanhos de widget são livres (ex. 4x2).',
+    'Ancho': 'Largura',
+    'Alto': 'Altura',
   },
   en: {
     // ---- Panel / pairing ----
@@ -557,8 +581,19 @@ export const TRANSLATIONS = {
       'An update is available: {latest} (you have {current}).',
     'Ver actualización': 'View update',
     'Descartar': 'Dismiss',
+    'Grilla de la página': 'Page grid',
+    'Preset': 'Preset',
+    'Personalizada': 'Custom',
+    'Columnas': 'Columns',
+    'Filas (0 = libres)': 'Rows (0 = free)',
+    'La grilla se guarda por orientación: cambiá Vertical/Horizontal para ajustar la otra. Los tamaños de widget son libres (ej. 4x2).':
+      'The grid is saved per orientation: switch Portrait/Landscape to adjust the other. Widget sizes are free-form (e.g. 4x2).',
+    'Ancho': 'Width',
+    'Alto': 'Height',
   },
 };
+
+Object.assign(TRANSLATIONS, { de: deDict, fr: frDict, it: itDict, nl: nlDict, pl: plDict, ru: ruDict, ja: jaDict, zh: zhDict, ar: arDict, hi: hiDict });
 
 function storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
@@ -593,7 +628,7 @@ export function getLang() {
 export function setLang(lang) {
   currentLang = LANGS.includes(lang) ? lang : detectLang(lang);
   try { storage()?.setItem(STORAGE_KEY, currentLang); } catch { /* sin storage */ }
-  if (typeof document !== 'undefined') document.documentElement.lang = currentLang;
+  if (typeof document !== 'undefined') { document.documentElement.lang = currentLang; document.documentElement.dir = RTL_LANGS.includes(currentLang) ? 'rtl' : 'ltr'; }
   return currentLang;
 }
 
@@ -643,10 +678,11 @@ export function applyI18n(root) {
   }
   if (typeof document !== 'undefined' && scope === document) {
     document.documentElement.lang = getLang();
+    document.documentElement.dir = RTL_LANGS.includes(getLang()) ? 'rtl' : 'ltr';
   }
 }
 
-const LANG_NAMES = { es: 'Español', pt: 'Português', en: 'English' };
+const LANG_NAMES = { es: 'Español', pt: 'Português', en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano', nl: 'Nederlands', pl: 'Polski', ru: 'Русский', ja: '日本語', zh: '中文', ar: 'العربية', hi: 'हिन्दी' };
 // Selector compacto ES/PT/EN. onChange(lang) se llama tras persistir.
 export function mountLangSelector(el, onChange) {
   if (!el) return null;

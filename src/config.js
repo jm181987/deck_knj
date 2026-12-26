@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { isValidWidget } from './widgets.js';
+import { isValidWidget, sanitizeGrid } from './widgets.js';
 
 // Configuración del dueño: páginas/widgets del panel + allowlist de acciones.
 // Vive en data/config.json (fuera de git). Las acciones SOLO se definen acá,
@@ -62,6 +62,8 @@ export function sanitizePages(pages) {
     const appearance = sanitizeAppearance(page.appearance);
     if (Object.keys(appearance).length) out.appearance = appearance;
     else delete out.appearance;
+    const grid = sanitizeGrid(page.grid);
+    if (grid) out.grid = grid; else delete out.grid;
     if (Array.isArray(page.widgets)) out.widgets = page.widgets.map(cleanWidget);
     return out;
   });
@@ -111,11 +113,14 @@ export const TEMPLATES = {
     W('calculator', '2x1'), W('counter', '1x1', { label: 'Llamadas' }),
     W('shortcut', '1x1', { label: 'Gmail', url: 'https://mail.google.com' }),
   ] }),
-  streaming: () => ({ name: 'Streaming', widgets: [
-    W('media', '2x1'), W('media-play'), W('volume'),
-    W('shortcut', '1x1', { label: 'YouTube', url: 'https://youtube.com' }),
-    W('shortcut', '1x1', { label: 'Twitch', url: 'https://twitch.tv' }),
-    W('cpu', '2x1'), W('traffic'),
+  streaming: () => ({ name: 'Streaming',
+    grid: { portrait: { cols: 4, rows: 6 }, landscape: { cols: 8, rows: 4 } },
+    widgets: [
+    W('obs-scene', '4x2'), W('obs-record', '2x1'), W('obs-stream', '2x1'),
+    W('obs-mic', '2x1'), W('audio-control', '2x1'),
+    W('media', '4x1'),
+    W('shortcut', '2x1', { label: 'YouTube', url: 'https://youtube.com' }),
+    W('shortcut', '2x1', { label: 'Twitch', url: 'https://twitch.tv' }),
   ] }),
   programador: () => ({ name: 'Programador', widgets: [
     W('cpu', '2x1'), W('ram'), W('processes', '2x2'),
@@ -123,7 +128,7 @@ export const TEMPLATES = {
     W('uuid-gen', '2x1'), W('password-gen', '2x1'), W('ping'),
   ] }),
   knj: () => ({ name: 'KNJ', widgets: [
-    W('knj-bots', '2x1'), W('knj-links', '2x1'),
+    W('knj-status', '2x2'), W('knj-bots', '2x1'), W('knj-links', '2x1'),
     W('site-status', '1x1', { label: 'tuweb.knjpro.site', url: 'https://tuweb.knjpro.site' }),
     W('clock', '2x1'), W('notes', '2x1'), W('checklist', '2x2'),
   ] }),

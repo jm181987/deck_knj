@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (v0.9.0: 98 widgets).
+// Registro de widgets de Deck KNJ (v0.10.0: 105 widgets).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -13,7 +13,7 @@
 
 export const WIDGET_CATEGORIES = ['Este dispositivo', 'Esta PC / Servidor',
   'Tiempo', 'Productividad', 'Web y datos', 'Control', 'IA',
-  'Automatización / Casa', 'KNJ'];
+  'Automatización / Casa', 'Streaming / OBS', 'KNJ'];
 
 export const WIDGETS = [
   {"id": "clock", "name": "Reloj y fecha", "category": "Este dispositivo", "description": "Hora y fecha de este dispositivo.", "icon": "◷", "defaultSpan": "2x1", "props": []},
@@ -114,16 +114,51 @@ export const WIDGETS = [
   {"id": "key-combo", "name": "Atajos de teclado", "category": "Control", "description": "Combinaciones de teclas permitidas en la PC local.", "icon": "⌘", "defaultSpan": "2x1", "props": []},
   {"id": "history-chart", "name": "Gráfico histórico", "category": "Esta PC / Servidor", "description": "Última hora de CPU, RAM, red o batería en un gráfico.", "icon": "▰", "defaultSpan": "2x2", "props": [{"key": "metric", "label": "Métrica (cpu, ram, network, battery)", "type": "text", "default": "cpu"}]},
   {"id": "knj-links", "name": "Accesos KNJ", "category": "KNJ", "description": "Accesos rápidos a KNJ: web, bots y WhatsApp.", "icon": "↗", "defaultSpan": "2x1", "props": []},
+  {"id": "obs-scene", "name": "Escenas OBS", "category": "Streaming / OBS", "description": "Escena en programa y cambio de escena en OBS (obs-websocket v5).", "icon": "▣", "defaultSpan": "2x2", "props": []},
+  {"id": "obs-record", "name": "Grabar OBS", "category": "Streaming / OBS", "description": "Iniciar/detener la grabación de OBS con su tiempo.", "icon": "●", "defaultSpan": "1x1", "props": []},
+  {"id": "obs-stream", "name": "Stream OBS", "category": "Streaming / OBS", "description": "Iniciar/detener la transmisión de OBS con su tiempo.", "icon": "◎", "defaultSpan": "1x1", "props": []},
+  {"id": "obs-mic", "name": "Micrófono OBS", "category": "Streaming / OBS", "description": "Silenciar/activar el micrófono dentro de OBS.", "icon": "🎙", "defaultSpan": "1x1", "props": [{"key": "input", "label": "Nombre de la fuente (opcional)", "type": "text"}]},
+  {"id": "audio-control", "name": "Audio de la PC", "category": "Control", "description": "Volumen de salida y mute de micrófono de la PC local.", "icon": "♪", "defaultSpan": "2x1", "props": []},
+  {"id": "local-ai-sessions", "name": "Sesiones IA locales", "category": "IA", "description": "Sesiones de Claude Code y Codex en la PC local, solo metadatos.", "icon": "✦", "defaultSpan": "2x1", "props": []},
+  {"id": "knj-status", "name": "Estado KNJ (CRM)", "category": "KNJ", "description": "Resumen de tu JSON de estado KNJ: CRM, prospección y bots, token solo en el agente.", "icon": "⬢", "defaultSpan": "2x2", "props": [{"key": "label", "label": "Título", "type": "text", "default": "KNJ"}]},
 ];
 
 export const WIDGET_IDS = new Set(WIDGETS.map((w) => w.id));
 export const SPANS = ['1x1', '2x1', '1x2', '2x2'];
+// Grilla fina (v0.10.0): spans libres NxM y grilla por página.
+// Límites: hasta 12 columnas y 8 filas por widget/página.
+export const GRID_MAX = { cols: 12, rows: 8 };
+export function parseSpan(span) {
+  const m = String(span || '').match(/^(\d{1,2})x(\d{1,2})$/);
+  if (!m) return null;
+  const cols = Number(m[1]); const rows = Number(m[2]);
+  if (cols < 1 || cols > GRID_MAX.cols || rows < 1 || rows > GRID_MAX.rows) return null;
+  return { cols, rows };
+}
+export const isValidSpan = (span) => parseSpan(span) !== null;
+// Grilla de página: { portrait:{cols,rows}, landscape:{cols,rows} }.
+// Sin grilla = clásico (2 columnas vertical, 4 horizontal, filas libres).
+export function sanitizeGrid(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const clean = (v) => {
+    if (!v || typeof v !== 'object') return undefined;
+    const cols = Math.round(Number(v.cols));
+    const rows = Math.round(Number(v.rows));
+    if (!(cols >= 1 && cols <= GRID_MAX.cols)) return undefined;
+    if (!(rows >= 0 && rows <= GRID_MAX.rows)) return undefined;
+    return { cols, rows };
+  };
+  const portrait = clean(raw.portrait);
+  const landscape = clean(raw.landscape);
+  if (!portrait && !landscape) return undefined;
+  return { ...(portrait ? { portrait } : {}), ...(landscape ? { landscape } : {}) };
+}
 
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 export function isValidWidget(w) {
   if (!isPlainObject(w) || !WIDGET_IDS.has(w.type)) return false;
-  if (w.span !== undefined && !SPANS.includes(w.span)) return false;
+  if (w.span !== undefined && !isValidSpan(w.span)) return false;
   if (w.props !== undefined && !isPlainObject(w.props)) return false;
   // Apariencia (tema/colores por widget, fase 6): objeto si viene.
   if (w.appearance !== undefined && !isPlainObject(w.appearance)) return false;

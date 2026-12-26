@@ -1,4 +1,4 @@
-// i18n de widgets y plantillas de Deck KNJ (v0.9.0).
+// i18n de widgets y plantillas de Deck KNJ (v0.10.0).
 //
 // Español es el original (registro en src/widgets.js y plantillas en
 // src/config.js); acá viven pt/en por id, listos para sumar idiomas
@@ -16,6 +16,7 @@ export const WIDGET_CATEGORIES_I18N = {
   "Control": "Controle",
   "IA": "IA",
   "Automatización / Casa": "Automação / Casa",
+  "Streaming / OBS": "Streaming / OBS",
   "KNJ": "KNJ"
  },
  "en": {
@@ -27,6 +28,7 @@ export const WIDGET_CATEGORIES_I18N = {
   "Control": "Control",
   "IA": "AI",
   "Automatización / Casa": "Automation / Home",
+  "Streaming / OBS": "Streaming / OBS",
   "KNJ": "KNJ"
  }
 };
@@ -424,7 +426,14 @@ export const WIDGET_I18N = {
   "knj-links": {
    "name": "Acessos KNJ",
    "description": "Acessos rápidos ao KNJ: web, bots e WhatsApp."
-  }
+  },
+  "obs-scene": {"name": "Cenas OBS", "description": "Cena em programa e troca de cena no OBS (obs-websocket v5)."},
+  "obs-record": {"name": "Gravar OBS", "description": "Iniciar/parar a gravação do OBS com seu tempo."},
+  "obs-stream": {"name": "Stream OBS", "description": "Iniciar/parar a transmissão do OBS com seu tempo."},
+  "obs-mic": {"name": "Microfone OBS", "description": "Silenciar/ativar o microfone dentro do OBS."},
+  "audio-control": {"name": "Áudio do PC", "description": "Volume de saída e mudo do microfone do PC local."},
+  "local-ai-sessions": {"name": "Sessões IA locais", "description": "Sessões do Claude Code e Codex no PC local, só metadados."},
+  "knj-status": {"name": "Estado KNJ (CRM)", "description": "Resumo do seu JSON de estado KNJ: CRM, prospecção e bots, token só no agente."}
  },
  "en": {
   "clock": {
@@ -818,7 +827,14 @@ export const WIDGET_I18N = {
   "knj-links": {
    "name": "KNJ links",
    "description": "Quick KNJ links: web, bots and WhatsApp."
-  }
+  },
+  "obs-scene": {"name": "OBS scenes", "description": "Program scene and scene switching in OBS (obs-websocket v5)."},
+  "obs-record": {"name": "OBS record", "description": "Start/stop OBS recording with its timecode."},
+  "obs-stream": {"name": "OBS stream", "description": "Start/stop OBS streaming with its timecode."},
+  "obs-mic": {"name": "OBS microphone", "description": "Mute/unmute the microphone inside OBS."},
+  "audio-control": {"name": "PC audio", "description": "Output volume and microphone mute on the local PC."},
+  "local-ai-sessions": {"name": "Local AI sessions", "description": "Claude Code and Codex sessions on the local PC, metadata only."},
+  "knj-status": {"name": "KNJ status (CRM)", "description": "Summary of your KNJ status JSON: CRM, prospecting and bots, token only in the agent."}
  }
 };
 
@@ -832,6 +848,7 @@ export const PROP_LABEL_I18N = {
   "Hábitos separados por coma": "Hábitos separados por vírgula",
   "Qué contás": "O que você conta",
   "Título": "Título",
+  "Nombre de la fuente (opcional)": "Nome da fonte (opcional)",
   "Texto o URL": "Texto ou URL",
   "URL de la imagen": "URL da imagem",
   "Texto": "Texto",
@@ -887,6 +904,7 @@ export const PROP_LABEL_I18N = {
   "Hábitos separados por coma": "Comma-separated habits",
   "Qué contás": "What you count",
   "Título": "Title",
+  "Nombre de la fuente (opcional)": "Source name (optional)",
   "Texto o URL": "Text or URL",
   "URL de la imagen": "Image URL",
   "Texto": "Text",
@@ -1232,6 +1250,31 @@ export const TEMPLATE_I18N = {
 
 export const WIDGET_PHRASES = {
  "pt": {
+  "Sin OBS configurado": "Sem OBS configurado",
+  "Activo": "Ativo",
+  "Detenido": "Parado",
+  "En programa": "Em programa",
+  "OBS no expone una fuente de micrófono.": "O OBS não expõe uma fonte de microfone.",
+  "silenciado": "silenciado",
+  "activo": "ativo",
+  "Solo agente local": "Só agente local",
+  "Volumen sin lectura en este SO": "Volume sem leitura neste SO",
+  "micrófono": "microfone",
+  "Silenciar salida": "Silenciar saída",
+  "Silenciar micrófono": "Silenciar microfone",
+  "No encontré sesiones de Claude Code ni Codex en esta PC.": "Não encontrei sessões do Claude Code nem Codex neste PC.",
+  "{n} activa(s) ahora": "{n} ativa(s) agora",
+  "última": "última",
+  "Solo metadatos: no se lee el contenido.": "Só metadados: o conteúdo não é lido.",
+  "Sin estado KNJ configurado": "Sem estado KNJ configurado",
+  "Tu JSON respondió, pero sin valores para resumir.": "Seu JSON respondeu, mas sem valores para resumir.",
+  "OBS · Escenas": "OBS · Cenas",
+  "Micrófono OBS": "Microfone OBS",
+  "Audio de la PC": "Áudio do PC",
+  "Sesiones IA locales": "Sessões IA locais",
+  "Estado KNJ": "Estado KNJ",
+  "Grabar OBS": "Gravar OBS",
+  "Stream OBS": "Stream OBS",
   "(vacío)": "(vazio)",
   "Abrir": "Abrir",
   "Abrir URL": "Abrir URL",
@@ -1605,6 +1648,31 @@ export const WIDGET_PHRASES = {
   "⛶ Alternar": "⛶ Alternar"
  },
  "en": {
+  "Sin OBS configurado": "OBS not configured",
+  "Activo": "Active",
+  "Detenido": "Stopped",
+  "En programa": "On program",
+  "OBS no expone una fuente de micrófono.": "OBS exposes no microphone source.",
+  "silenciado": "muted",
+  "activo": "active",
+  "Solo agente local": "Local agent only",
+  "Volumen sin lectura en este SO": "Volume not readable on this OS",
+  "micrófono": "microphone",
+  "Silenciar salida": "Mute output",
+  "Silenciar micrófono": "Mute microphone",
+  "No encontré sesiones de Claude Code ni Codex en esta PC.": "No Claude Code or Codex sessions found on this PC.",
+  "{n} activa(s) ahora": "{n} active now",
+  "última": "last",
+  "Solo metadatos: no se lee el contenido.": "Metadata only: content is never read.",
+  "Sin estado KNJ configurado": "KNJ status not configured",
+  "Tu JSON respondió, pero sin valores para resumir.": "Your JSON replied, but with no values to summarize.",
+  "OBS · Escenas": "OBS · Scenes",
+  "Micrófono OBS": "OBS microphone",
+  "Audio de la PC": "PC audio",
+  "Sesiones IA locales": "Local AI sessions",
+  "Estado KNJ": "KNJ status",
+  "Grabar OBS": "OBS record",
+  "Stream OBS": "OBS stream",
   "(vacío)": "(empty)",
   "Abrir": "Open",
   "Abrir URL": "Open URL",

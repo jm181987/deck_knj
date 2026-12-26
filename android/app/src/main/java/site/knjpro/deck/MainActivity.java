@@ -28,8 +28,15 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
@@ -46,7 +53,8 @@ import com.google.zxing.integration.android.IntentResult;
  * Teclas de volumen: página siguiente/anterior del panel.
  * Botón ⚙ (arriba a la derecha, semitransparente): cambiar de agente.
  * Multi-PC (v0.9.0): varios agentes (nombre + URL) guardados; en la
- * pantalla de conexión se elige el activo (●), se agrega otro con el
+ * Fallback USB/Wi-Fi (v0.10.0): prueba LAN y 127.0.0.1 (adb) y usa la
+ * que responda. En la pantalla de conexión se elige el activo (●), se agrega otro con el
  * formulario/QR y se quita con ✕. Migra solo desde la URL única vieja.
  */
 public class MainActivity extends Activity {
@@ -54,6 +62,7 @@ public class MainActivity extends Activity {
     private static final String KEY_URL = "agentUrl"; // legado, se sincroniza con el activo
     private static final String KEY_AGENTS = "agents"; // JSON [{name,url}]
     private static final String KEY_ACTIVE = "activeAgentUrl";
+    private static final String KEY_LAST_GOOD = "lastGoodEndpoint"; // fallback USB/Wi-Fi
 
     private static class Agent {
         final String name;
@@ -308,16 +317,57 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Fallback USB/Wi-Fi (v0.10.0): prueba /api/health en la URL LAN y en
+    // la USB (127.0.0.1 vía adb reverse) y carga la que responda, con
+    // histéresis hacia la última que funcionó (AgentEndpointPicker).
     private void loadAgent(String pairCode) {
-        String base = activeAgentUrl();
-        if (base == null) {
+        String lan = activeAgentUrl();
+        if (lan == null) {
             showSetup();
             return;
         }
         pageLoaded = false;
-        String url = pairCode == null ? base + "/" : base + "/?pair=" + pairCode;
-        web.loadUrl(url);
+        String usb = AgentEndpointPicker.deriveUsbUrl(lan);
+        String lastGood = prefs.getString(KEY_LAST_GOOD, null);
         showPanel();
+        new Thread(() -> {
+            Map<String, Boolean> health = new HashMap<>();
+            for (String candidate : AgentEndpointPicker.candidates(lan, usb, lastGood)) {
+                health.put(candidate, probeHealth(candidate));
+                if (Boolean.TRUE.equals(health.get(candidate))
+                        && candidate.equals(lastGood)) break; // histéresis
+            }
+            String chosen = AgentEndpointPicker.choose(lan, usb, lastGood, health);
+            String base = chosen != null ? chosen : lan;
+            if (chosen != null) {
+                prefs.edit().putString(KEY_LAST_GOOD, chosen).apply();
+            }
+            handler.post(() -> {
+                String url = pairCode == null ? base + "/" : base + "/?pair=" + pairCode;
+                web.loadUrl(url);
+            });
+        }).start();
+    }
+
+    private boolean probeHealth(String base) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(base + "/api/health").openConnection();
+            conn.setConnectTimeout(2500);
+            conn.setReadTimeout(2500);
+            if (conn.getResponseCode() != 200) return false;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    conn.getInputStream(), StandardCharsets.UTF_8))) {
+                StringBuilder body = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) body.append(line);
+                return body.toString().contains("\"Deck KNJ\"");
+            }
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private void onConnectionLost() {

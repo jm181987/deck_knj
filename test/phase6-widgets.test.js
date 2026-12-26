@@ -1,6 +1,6 @@
 // Fase 6 (v0.9.0) frente widgets/Android: registro+render pareados,
 // validación smart-stack/appearance, i18n-widgets pt/en completo
-// (98 widgets, 36 plantillas, categorías, props, frases internas),
+// (105 widgets, 36 plantillas, categorías, props, frases internas),
 // sparklines, parsers puros y multi-PC/firma Android.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,8 +22,8 @@ const NEW_WIDGETS = ['smart-stack', 'radio', 'now-playing', 'external-ping',
   'github-ci', 'github-reviews', 'prayer-times', 'notification-center',
   'process-control', 'key-combo', 'history-chart'];
 
-test('registro y render pareados: 98 widgets, 11 nuevos de fase 6', () => {
-  assert.equal(WIDGETS.length, 98);
+test('registro y render pareados: 105 widgets, 11 nuevos de fase 6', () => {
+  assert.equal(WIDGETS.length, 105);
   assert.equal(Object.keys(RENDERERS).length, WIDGETS.length);
   for (const w of WIDGETS) {
     assert.equal(typeof RENDERERS[w.id]?.mount, 'function', `falta render de ${w.id}`);
@@ -58,7 +58,7 @@ test('isValidWidget: smart-stack recursivo sin anidados + appearance objeto', ()
   ] } }), false);
   assert.equal(isValidWidget({ type: 'smart-stack', props: { items: [{ type: 'inventado' }] } }), false);
   assert.equal(isValidWidget({ type: 'smart-stack', props: { items: 'clock' } }), false);
-  assert.equal(isValidWidget({ type: 'smart-stack', props: { items: [{ type: 'clock', span: '9x9' }] } }), false);
+  assert.equal(isValidWidget({ type: 'smart-stack', props: { items: [{ type: 'clock', span: '13x9' }] } }), false);
   // appearance: objeto si viene.
   assert.equal(isValidWidget({ type: 'cpu', appearance: { accent: '#fff' } }), true);
   assert.equal(isValidWidget({ type: 'cpu', appearance: [] }), false);
@@ -135,7 +135,7 @@ test('frases internas de widgets.js: toda clave t()/título tiene pt y en', () =
     assert.ok(WIDGET_PHRASES.en[key], `en sin frase «${key}»`);
   }
   // Importa t/locale del contrato y fechas con locale(), no 'es' fijo.
-  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.9\.0'/);
+  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.10\.0'/);
   assert.ok(!/toLocale\w+\('es'/.test(src), 'queda una fecha con locale fijo es');
 });
 
@@ -213,7 +213,7 @@ test('parsers puros: CI, PRs, oración, pila y no leídas', () => {
   assert.equal(unreadCount([]), 0);
 });
 
-test('Android multi-PC: lista, activo, migración y versión 0.9.0', () => {
+test('Android multi-PC: lista, activo, migración y versión 0.10.0', () => {
   const java = readFileSync(new URL(
     '../android/app/src/main/java/site/knjpro/deck/MainActivity.java', import.meta.url), 'utf8');
   assert.match(java, /KEY_AGENTS = "agents"/);
@@ -223,8 +223,8 @@ test('Android multi-PC: lista, activo, migración y versión 0.9.0', () => {
   assert.match(java, /removeAgent\(/);
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode 9/);
-  assert.match(gradle, /versionName "0\.9\.0"/);
+  assert.match(gradle, /versionCode 10/);
+  assert.match(gradle, /versionName "0\.10\.0"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });

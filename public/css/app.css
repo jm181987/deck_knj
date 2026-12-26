@@ -518,3 +518,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   color:var(--muted);font-size:.72rem}
 .sparkline{display:block;width:100%;height:30px;margin-top:auto;flex:1 1 auto;min-height:22px}
 .widget .sparkline{overflow:visible}
+
+/* Grilla fina (v0.10.0) + campos en línea del editor */
+.grid[data-fine="1"]{grid-auto-rows:minmax(44px,1fr)}
+.grid[data-fine="1"] .widget{overflow:auto}
+.inline-fields{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.obs-scenes{display:flex;flex-wrap:wrap;gap:.35rem}
+.obs-scenes button{min-height:40px;padding:.35rem .6rem}
+.obs-scenes button.on{background:var(--accent);color:#04121f;font-weight:800}
+.knj-items{display:grid;gap:.3rem}
+.knj-items div{display:flex;justify-content:space-between;gap:.6rem}

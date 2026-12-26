@@ -1,6 +1,7 @@
-import { RENDERERS } from './widgets.js?v=0.9.0';
+import { RENDERERS } from './widgets.js?v=0.10.0';
+import { applyGrid, applySpan } from './grid.js?v=0.10.0';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner,
-  mountLangSelector, t } from './i18n.js?v=0.9.0';
+  mountLangSelector, t } from './i18n.js?v=0.10.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
@@ -77,6 +78,8 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
     applyAppearance(section, page.appearance);
     const grid = document.createElement('div');
     grid.className = 'grid';
+    const cols = applyGrid(grid, page,
+      window.matchMedia('(orientation: landscape)').matches ? 'landscape' : 'portrait');
     section.appendChild(grid);
     for (const w of page.widgets) {
       seen.add(w.id);
@@ -103,6 +106,7 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
       // Reusar el elemento montado preserva estado local: notas, tareas,
       // pomodoro en marcha. Solo cambia clase de tamaño y posición.
       entry.el.className = `widget span-${w.span || '1x1'}`;
+      applySpan(entry.el, w.span || '1x1', cols);
       applyAppearance(entry.el, w.appearance);
       grid.appendChild(entry.el);
     }
@@ -338,3 +342,8 @@ async function reportDevice() {
 }
 setInterval(reportDevice, 30000);
 setTimeout(reportDevice, 3000);
+
+// Grilla fina: al girar el teléfono se reaplica cols/rows por página.
+window.matchMedia('(orientation: landscape)').addEventListener?.('change', () => {
+  if (lastCfg) loadPanel(false, lastCfg);
+});

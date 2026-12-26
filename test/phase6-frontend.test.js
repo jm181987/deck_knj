@@ -51,11 +51,11 @@ test('i18n: diccionario pt/en sin claves faltantes para panel/editor/html', () =
 });
 
 test('i18n: detectLang, setLang, t con vars y locale', () => {
-  assert.deepEqual(LANGS, ['es', 'pt', 'en']);
+  assert.deepEqual(LANGS.slice(0, 3), ['es', 'pt', 'en']); assert.equal(LANGS.length, 13);
   assert.equal(detectLang('pt-BR'), 'pt');
   assert.equal(detectLang('en-US'), 'en');
   assert.equal(detectLang('es-UY'), 'es');
-  assert.equal(detectLang('fr-FR'), 'es');
+  assert.equal(detectLang('fr-FR'), 'fr');
   assert.equal(detectLang({ language: 'pt-PT' }), 'pt');
   setLang('pt');
   assert.equal(getLang(), 'pt');
@@ -185,18 +185,18 @@ test('frontend: layout por teléfono, apariencia, stack y update presentes', () 
   assert.match(i18n, /deck-lang/);
 });
 
-test('frontend: assets v0.9.0 y service worker con i18n en el shell', () => {
+test('frontend: assets v0.10.0 y service worker con i18n en el shell', () => {
   const owned = ['public/index.html', 'public/editor.html', 'public/js/panel.js',
     'public/js/editor.js', 'public/js/i18n.js', 'public/css/app.css', 'public/sw.js'];
   for (const file of owned) {
     assert.ok(!read(file).includes('0.8.0'), `${file} sin assets 0.8.0`);
   }
   const sw = read('public/sw.js');
-  assert.match(sw, /deck-knj-v9/);
-  assert.match(sw, /\/js\/i18n\.js\?v=0\.9\.0/);
-  assert.match(sw, /\/js\/i18n-widgets\.js\?v=0\.9\.0/);
-  assert.match(read('public/index.html'), /panel\.js\?v=0\.9\.0/);
-  assert.match(read('public/editor.html'), /editor\.js\?v=0\.9\.0/);
+  assert.match(sw, /deck-knj-v10/);
+  assert.match(sw, /\/js\/i18n\.js\?v=0\.10\.0/);
+  assert.match(sw, /\/js\/i18n-widgets\.js\?v=0\.10\.0/);
+  assert.match(read('public/index.html'), /panel\.js\?v=0\.10\.0/);
+  assert.match(read('public/editor.html'), /editor\.js\?v=0\.10\.0/);
   const css = read('public/css/app.css');
   for (const needle of ['--grid-gap', '--row-h', '--widget-pad', '--widget-font',
     '--widget-bg', '.surf-glass', '.surf-outline', '.update-banner', '.lang-select']) {

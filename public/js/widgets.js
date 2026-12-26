@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.9.0';
-import { t as tBase, locale } from './i18n.js?v=0.9.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.9.0';
+import { iconSvg } from './icons.js?v=0.10.0';
+import { t as tBase, locale } from './i18n.js?v=0.10.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.10.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -301,6 +301,34 @@ function asyncWidget(icon, title, load, ttlSec = 300) {
   } };
 }
 
+
+function obsToggleWidget(icon, title, action, isOn, timecodeOf) {
+  return { mount(el, ctx) {
+    let alive = true;
+    const draw = async () => {
+      const r = await ctx.api('/api/obs/state');
+      if (!alive) return;
+      const obs = r.obs || r;
+      if (!obs.ok) {
+        el.innerHTML = `${head(icon, title)}<div class="big mid">—</div><div class="sub">${esc(obs.error || t('Sin OBS configurado'))}</div>`;
+        return;
+      }
+      const on = isOn(obs);
+      el.innerHTML = `${head(icon, title)}
+        <button class="big-btn ${on ? 'bad-text' : ''}">${on ? '■' : '●'}</button>
+        <div class="sub">${on ? `${t('Activo')}${timecodeOf(obs) ? ` · ${esc(timecodeOf(obs))}` : ''}` : t('Detenido')}</div>`;
+      el.querySelector('button').onclick = async () => {
+        const res = await ctx.api('/api/obs/action', { method: 'POST',
+          body: JSON.stringify({ action }) });
+        ctx.toast(res.ok ? res.label : (res.error || t('No se pudo')));
+        draw();
+      };
+    };
+    draw();
+    const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+    return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+  } };
+}
 export const RENDERERS = {
   clock: {
     mount(el) {
@@ -1865,4 +1893,135 @@ export const RENDERERS = {
       el.querySelectorAll('[data-url]').forEach((b) => b.onclick = () => window.open(b.dataset.url, '_blank'));
     },
   },
+  // ---- Fase 7 (v0.10.0): OBS, audio, sesiones locales, estado KNJ ----
+  'obs-scene': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const r = await ctx.api('/api/obs/state');
+        if (!alive) return;
+        const obs = r.obs || r;
+        if (!obs.ok) {
+          el.innerHTML = `${head('▣', 'OBS · Escenas')}<div class="big mid">—</div><div class="sub">${esc(obs.error || t('Sin OBS configurado'))}</div>`;
+          return;
+        }
+        el.innerHTML = `${head('▣', 'OBS · Escenas')}
+          <div class="sub">${t('En programa')}: <b>${esc(obs.currentScene || '—')}</b></div>
+          <div class="obs-scenes">${(obs.scenes || []).map((name) =>
+            `<button data-scene="${esc(name)}" class="${name === obs.currentScene ? 'on' : ''}">${esc(name)}</button>`).join('')}</div>`;
+        el.querySelectorAll('[data-scene]').forEach((b) => b.onclick = async () => {
+          const res = await ctx.api('/api/obs/action', { method: 'POST',
+            body: JSON.stringify({ action: 'scene', scene: b.dataset.scene }) });
+          ctx.toast(res.ok ? res.label : (res.error || t('No se pudo')));
+          draw();
+        });
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'obs-record': obsToggleWidget('●', 'Grabar OBS', 'record-toggle',
+    (o) => o.recording, (o) => o.recordTimecode),
+  'obs-stream': obsToggleWidget('◎', 'Stream OBS', 'stream-toggle',
+    (o) => o.streaming, (o) => o.streamTimecode),
+  'obs-mic': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const r = await ctx.api('/api/obs/state');
+        if (!alive) return;
+        const obs = r.obs || r;
+        if (!obs.ok) {
+          el.innerHTML = `${head('🎙', 'Micrófono OBS')}<div class="big mid">—</div><div class="sub">${esc(obs.error || t('Sin OBS configurado'))}</div>`;
+          return;
+        }
+        const mic = (obs.mics || []).find((m) => !ctx.props.input || m.name === ctx.props.input)
+          || (obs.mics || [])[0];
+        if (!mic) {
+          el.innerHTML = `${head('🎙', 'Micrófono OBS')}<div class="big mid">—</div><div class="sub">${t('OBS no expone una fuente de micrófono.')}</div>`;
+          return;
+        }
+        el.innerHTML = `${head('🎙', 'Micrófono OBS')}
+          <button class="big-btn">${mic.muted ? '🔇' : '🎙'}</button>
+          <div class="sub">${esc(mic.name)} · ${mic.muted ? t('silenciado') : t('activo')}</div>`;
+        el.querySelector('button').onclick = async () => {
+          const res = await ctx.api('/api/obs/action', { method: 'POST',
+            body: JSON.stringify({ action: 'mute-toggle', input: mic.name }) });
+          ctx.toast(res.ok ? res.label : (res.error || t('No se pudo')));
+          draw();
+        };
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'audio-control': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const r = await ctx.api('/api/audio/status');
+        if (!alive) return;
+        const a = r.audio || r;
+        if (!a.ok) {
+          el.innerHTML = `${head('♪', 'Audio de la PC')}<div class="big mid">—</div><div class="sub">${esc(a.error || t('Solo agente local'))}</div>`;
+          return;
+        }
+        el.innerHTML = `${head('♪', 'Audio de la PC')}
+          <div class="sub">${a.volume != null ? `${t('Volumen')} <b>${a.volume}%</b>` : t('Volumen sin lectura en este SO')}${a.muted ? ` · ${t('silenciado')}` : ''}${a.micMuted != null ? ` · ${t('micrófono')} ${a.micMuted ? t('silenciado') : t('activo')}` : ''}</div>
+          ${a.canSetVolume ? `<input type="range" min="0" max="100" value="${a.volume ?? 50}" aria-label="${t('Volumen')}">` : ''}
+          <div class="media-row">
+            <button data-a="vol-down" aria-label="${t('Bajar volumen')}">−</button>
+            <button data-a="mute-toggle" aria-label="${t('Silenciar salida')}">${a.muted ? '🔇' : '🔊'}</button>
+            <button data-a="vol-up" aria-label="${t('Subir volumen')}">+</button>
+            ${a.canMicMute ? `<button data-a="mic-mute-toggle" aria-label="${t('Silenciar micrófono')}">${a.micMuted ? '🎙✕' : '🎙'}</button>` : ''}
+          </div>${a.note ? `<div class="sub">${esc(a.note)}</div>` : ''}`;
+        const send = async (action, value) => {
+          const res = await ctx.api('/api/audio/action', { method: 'POST',
+            body: JSON.stringify({ action, value }) });
+          if (!res.ok) ctx.toast(res.error || t('No se pudo'));
+          draw();
+        };
+        el.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => send(b.dataset.a));
+        const range = el.querySelector('input[type=range]');
+        if (range) range.onchange = () => send('vol-set', Number(range.value));
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 10 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'local-ai-sessions': asyncWidget('✦', 'Sesiones IA locales', async (ctx) => {
+    const r = await ctx.api('/api/ai/local-sessions');
+    const data = r.localAi || r;
+    if (!data.ok) {
+      return `${head('✦', 'Sesiones IA locales')}<div class="big mid">—</div><div class="sub">${esc(data.error || t('Solo agente local'))}</div>`;
+    }
+    if (!data.anyFound) {
+      return `${head('✦', 'Sesiones IA locales')}<div class="big mid">0</div><div class="sub">${t('No encontré sesiones de Claude Code ni Codex en esta PC.')}</div>`;
+    }
+    const rows = data.tools.map((tool) => {
+      const when = tool.lastAtIso
+        ? new Date(tool.lastAtIso).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        : '—';
+      return `<div><span>${esc(tool.name)}</span><b>${tool.count}</b></div>
+        <div class="sub">${tool.active ? `● ${t('{n} activa(s) ahora', { n: tool.active })} · ` : ''}${t('última')} ${when}</div>`;
+    }).join('');
+    return `${head('✦', 'Sesiones IA locales')}<div class="knj-items">${rows}</div>
+      <div class="sub">${t('Solo metadatos: no se lee el contenido.')}</div>`;
+  }, 60),
+  'knj-status': asyncWidget('⬢', 'Estado KNJ', async (ctx) => {
+    const r = await ctx.api('/api/knj/status');
+    const knj = r.knj || r;
+    if (!knj.ok) {
+      return `${head('⬢', ctx.props.label || 'KNJ')}<div class="big mid">—</div><div class="sub">${esc(knj.error || t('Sin estado KNJ configurado'))}</div>`;
+    }
+    const items = (knj.items || []).slice(0, 10);
+    return `${head('⬢', ctx.props.label || 'KNJ')}
+      ${items.length ? `<div class="knj-items">${items.map((i) =>
+        `<div><span>${esc(i.label)}</span><b>${esc(i.value)}</b></div>`).join('')}</div>`
+        : `<div class="sub">${t('Tu JSON respondió, pero sin valores para resumir.')}</div>`}
+      <div class="sub">${esc(knj.host || '')}</div>`;
+  }, 60),
 };

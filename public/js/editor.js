@@ -1,9 +1,10 @@
-import { RENDERERS } from './widgets.js?v=0.9.0';
+import { RENDERERS } from './widgets.js?v=0.10.0';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.10.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.9.0';
-import { iconSvg } from './icons.js?v=0.9.0';
+  widgetHasUserData } from './reorder.js?v=0.10.0';
+import { iconSvg } from './icons.js?v=0.10.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, locale, mountLangSelector, t } from './i18n.js?v=0.9.0';
+  getLang, initUpdateBanner, locale, mountLangSelector, t } from './i18n.js?v=0.10.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -25,7 +26,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.9.0').then((m) => {
+import('./i18n-widgets.js?v=0.10.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -319,10 +320,13 @@ function drawPreview() {
   applyAppearance($('#phone-screen'), config.appearance);
   const grid = document.createElement('div');
   grid.className = 'grid';
+  const cols = applyGrid(grid, p,
+    $('#phone-frame').dataset.orientation === 'landscape' ? 'landscape' : 'portrait');
   applyAppearance(grid, p.appearance);
   for (const w of p.widgets) {
     const el = document.createElement('div');
     el.className = `widget span-${w.span || '1x1'}${w.id === selWidget ? ' selected' : ''}`;
+    applySpan(el, w.span || '1x1', cols);
     el.title = t('Tocá para editar');
     applyAppearance(el, w.appearance);
     grid.appendChild(el);
@@ -332,7 +336,9 @@ function drawPreview() {
       // Preview: lecturas reales (proxy/QR), acciones bloqueadas.
       api: async (path, opts) => (path.startsWith('/api/proxy') || path.startsWith('/api/qr')
         || ((path.startsWith('/api/ai/') || path.startsWith('/api/automation/')
-          || path.startsWith('/api/ha/') || path.startsWith('/api/mqtt/'))
+          || path.startsWith('/api/ha/') || path.startsWith('/api/mqtt/')
+          || path.startsWith('/api/obs/') || path.startsWith('/api/audio/')
+          || path.startsWith('/api/knj/') || path === '/api/ai/local-sessions')
           && (!opts || !opts.method || opts.method === 'GET'))
         ? api(path, opts)
         : { ok: false, error: t('Vista previa: no ejecuta') }),
@@ -437,14 +443,61 @@ function bindAppearanceFields(root) {
     };
   });
 }
+function gridSettingsHtml() {
+  const p = page();
+  const current = !p?.grid ? 'clasica'
+    : (GRID_PRESETS.find((g) => g.grid
+      && JSON.stringify(g.grid) === JSON.stringify(p.grid))?.id || 'custom');
+  const orient = $('#phone-frame').dataset.orientation === 'landscape'
+    ? 'landscape' : 'portrait';
+  const g = p?.grid?.[orient] || { cols: orient === 'landscape' ? 4 : 2, rows: 0 };
+  return `<h3>${esc(t('Grilla de la página'))}</h3>
+    <label class="field">${esc(t('Preset'))}
+      <select id="grid-preset">
+        ${GRID_PRESETS.map((preset) => `<option value="${preset.id}" ${current === preset.id ? 'selected' : ''}>${esc(preset.label)}</option>`).join('')}
+        ${current === 'custom' ? `<option value="custom" selected>${esc(t('Personalizada'))}</option>` : ''}
+      </select></label>
+    <div class="inline-fields">
+      <label class="field">${esc(t('Columnas'))} (${orient === 'landscape' ? '↔' : '↕'})
+        <input id="grid-cols" type="number" min="1" max="12" value="${g.cols}"></label>
+      <label class="field">${esc(t('Filas (0 = libres)'))}
+        <input id="grid-rows" type="number" min="0" max="8" value="${g.rows}"></label>
+    </div>
+    <p class="muted small">${esc(t('La grilla se guarda por orientación: cambiá Vertical/Horizontal para ajustar la otra. Los tamaños de widget son libres (ej. 4x2).'))}</p>`;
+}
+function bindGridSettings(box) {
+  const preset = box.querySelector('#grid-preset');
+  if (!preset) return;
+  preset.onchange = () => {
+    const found = GRID_PRESETS.find((g) => g.id === preset.value);
+    if (!found) return;
+    if (found.grid) page().grid = JSON.parse(JSON.stringify(found.grid));
+    else delete page().grid;
+    setDirty(true); drawPreview(); drawAppearance();
+  };
+  const applyCustom = () => {
+    const orient = $('#phone-frame').dataset.orientation === 'landscape'
+      ? 'landscape' : 'portrait';
+    const cols = Math.max(1, Math.min(12,
+      Math.round(Number(box.querySelector('#grid-cols').value) || 2)));
+    const rows = Math.max(0, Math.min(8,
+      Math.round(Number(box.querySelector('#grid-rows').value) || 0)));
+    page().grid = { ...(page().grid || {}), [orient]: { cols, rows } };
+    setDirty(true); drawPreview();
+  };
+  box.querySelector('#grid-cols').onchange = applyCustom;
+  box.querySelector('#grid-rows').onchange = applyCustom;
+}
 function drawAppearance() {
   const box = $('#appearance-settings');
   if (!box || !config) return;
   box.innerHTML = `<h3>${esc(currentLayout === 'shared' ? t('Global') : t('De este teléfono'))}</h3>`
     + appearanceFieldsHtml('global', config.appearance)
     + `<h3>${esc(t('Página actual'))}</h3>`
-    + appearanceFieldsHtml('page', page()?.appearance, { inherit: true });
+    + appearanceFieldsHtml('page', page()?.appearance, { inherit: true })
+    + gridSettingsHtml();
   bindAppearanceFields(box);
+  bindGridSettings(box);
 }
 
 // ---- Smart Stack: hijos en props.items, sin stacks anidados ----
@@ -583,6 +636,12 @@ function drawSettings() {
     <div class="field">${esc(t('Tamaño'))}
       <div class="span-picker">${['1x1', '2x1', '1x2', '2x2'].map((s) =>
         `<button data-span="${s}" class="${(w.span || '1x1') === s ? 'on' : ''}">${s}</button>`).join('')}
+      </div>
+      <div class="inline-fields">
+        <label class="field">${esc(t('Ancho'))}
+          <input id="span-cols" type="number" min="1" max="12" value="${parseSpan(w.span).cols}"></label>
+        <label class="field">${esc(t('Alto'))}
+          <input id="span-rows" type="number" min="1" max="8" value="${parseSpan(w.span).rows}"></label>
       </div></div>
     ${propFields}
     ${isStack ? stackSettingsHtml(w) : ''}
@@ -596,6 +655,16 @@ function drawSettings() {
   box.querySelectorAll('[data-span]').forEach((b) => b.onclick = () => {
     w.span = b.dataset.span; setDirty(true); drawPreview(); drawSettings();
   });
+  const applySpanInputs = () => {
+    const cols = Math.max(1, Math.min(12,
+      Math.round(Number(box.querySelector('#span-cols').value) || 1)));
+    const rows = Math.max(1, Math.min(8,
+      Math.round(Number(box.querySelector('#span-rows').value) || 1)));
+    w.span = `${cols}x${rows}`;
+    setDirty(true); drawPreview(); drawSettings();
+  };
+  box.querySelector('#span-cols').onchange = applySpanInputs;
+  box.querySelector('#span-rows').onchange = applySpanInputs;
   box.querySelectorAll('[data-prop]').forEach((input) => input.oninput = () => {
     w.props = w.props || {};
     w.props[input.dataset.prop] = input.value;
@@ -791,6 +860,7 @@ function applyOrientation(o) {
   $('#orient-landscape').setAttribute('aria-pressed', String(orient === 'landscape'));
   localStorage.setItem('deck-preview-orientation', orient);
   fitPhone();
+  if (config) drawPreview();
 }
 window.addEventListener('resize', fitPhone);
 $('#orient-portrait').onclick = () => applyOrientation('portrait');
