@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildFunctionMap, qrAscii, qrMatrix, qrSvg } from '../src/qr.js';
 import {
   adbReverse, adbStatus, classifyAddress, connectionUrls, parseAdbDevices,
@@ -13,7 +14,7 @@ import { parseThermalLinux, parseWindowsTemperature } from '../src/stats.js';
 import { insertionIndex, moveItem } from '../public/js/reorder.js';
 import { createAgent } from '../src/agent.js';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
 // Decodifica la matriz QR (versiones de un solo bloque) para verificar que
