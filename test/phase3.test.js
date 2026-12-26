@@ -21,7 +21,7 @@ test('catálogo v0.6: 60+ widgets, cada uno completo', () => {
     assert.equal(typeof RENDERERS[w.id]?.mount, 'function', `falta render de ${w.id}`);
     for (const p of w.props) {
       assert.ok(p.key && p.label && p.type, `${w.id} prop incompleta`);
-      assert.ok(['text', 'url', 'action', 'number', 'textarea', 'ai-provider', 'ha-entity', 'automation-rule'].includes(p.type),
+      assert.ok(['text', 'url', 'action', 'number', 'textarea', 'ai-provider', 'ha-entity', 'automation-rule', 'widgets'].includes(p.type),
         `${w.id}.${p.key} tipo desconocido ${p.type}`);
     }
   }
@@ -86,7 +86,7 @@ test('API v0.6: widgets con categorías, plantillas con meta, QR y proxy', async
   assert.equal(blocked.ok, false);
   assert.match(blocked.error, /no permitida/);
   const health = await (await fetch(`${base}/api/health`)).json();
-  assert.equal(health.version, '0.8.0');
+  assert.equal(health.version, '0.9.0');
 });
 
 test('editor: paleta con buscador y categorías colapsables', () => {

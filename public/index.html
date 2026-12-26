@@ -8,18 +8,19 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.8.0">
+<link rel="stylesheet" href="/css/app.css?v=0.9.0">
 </head>
 <body class="panel-body">
 <div id="pairing" hidden>
   <div class="card">
+    <div class="pair-lang" id="pair-lang"></div>
     <div class="pair-brand">DECK <span>KNJ</span></div>
-    <p>Ingresá el código de 6 dígitos.</p>
-    <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Código de pairing">
-    <input id="pair-name" placeholder="Nombre del teléfono" aria-label="Nombre del teléfono">
+    <p data-i18n="Ingresá el código de 6 dígitos.">Ingresá el código de 6 dígitos.</p>
+    <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Código de pairing" data-i18n-aria="Código de pairing">
+    <input id="pair-name" placeholder="Nombre del teléfono" data-i18n-placeholder="Nombre del teléfono" aria-label="Nombre del teléfono" data-i18n-aria="Nombre del teléfono">
     <div id="pair-error" role="alert"></div>
-    <button id="pair-btn" class="primary">Emparejar</button>
-    <small>El código está en el editor o en los logs de Coolify. Después instalá la app desde el menú del navegador.</small>
+    <button id="pair-btn" class="primary" data-i18n="Emparejar">Emparejar</button>
+    <small data-i18n="El código está en el editor o en los logs de Coolify. Después instalá la app desde el menú del navegador.">El código está en el editor o en los logs de Coolify. Después instalá la app desde el menú del navegador.</small>
   </div>
 </div>
 
@@ -28,15 +29,17 @@
     <div class="brand">DECK <span>KNJ</span></div>
     <div id="page-name"></div>
     <div class="spacer"></div>
-    <div id="conn" class="bad"><i></i><span>sin conexión</span></div>
-    <button id="reload-btn" class="icon-btn" aria-label="Recargar panel" title="Recargar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/></svg></button>
-    <button id="fullscreen-btn" class="icon-btn" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <div id="conn" class="bad"><i></i><span data-i18n="Sin conexión">Sin conexión</span></div>
+    <div id="panel-lang"></div>
+    <button id="reload-btn" class="icon-btn" aria-label="Recargar panel" data-i18n-aria="Recargar panel" title="Recargar" data-i18n-title="Recargar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/></svg></button>
+    <button id="fullscreen-btn" class="icon-btn" aria-label="Pantalla completa" data-i18n-aria="Pantalla completa" title="Pantalla completa" data-i18n-title="Pantalla completa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </header>
+  <div id="update-slot"></div>
   <main id="pages"></main>
-  <footer id="dots" aria-label="Páginas"></footer>
+  <footer id="dots" aria-label="Páginas" data-i18n-aria="Páginas"></footer>
   <div id="toast" hidden></div>
 </div>
 
-<script type="module" src="/js/panel.js?v=0.8.0"></script>
+<script type="module" src="/js/panel.js?v=0.9.0"></script>
 </body>
 </html>

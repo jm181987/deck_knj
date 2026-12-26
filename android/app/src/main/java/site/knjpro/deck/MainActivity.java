@@ -22,7 +22,14 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import com.google.zxing.integration.android.IntentIntegrator;
 import com.google.zxing.integration.android.IntentResult;
@@ -38,17 +45,30 @@ import com.google.zxing.integration.android.IntentResult;
  * Si se corta la conexión, reintenta sola con espera creciente.
  * Teclas de volumen: página siguiente/anterior del panel.
  * Botón ⚙ (arriba a la derecha, semitransparente): cambiar de agente.
+ * Multi-PC (v0.9.0): varios agentes (nombre + URL) guardados; en la
+ * pantalla de conexión se elige el activo (●), se agrega otro con el
+ * formulario/QR y se quita con ✕. Migra solo desde la URL única vieja.
  */
 public class MainActivity extends Activity {
     private static final String PREFS = "deck-knj";
-    private static final String KEY_URL = "agentUrl";
+    private static final String KEY_URL = "agentUrl"; // legado, se sincroniza con el activo
+    private static final String KEY_AGENTS = "agents"; // JSON [{name,url}]
+    private static final String KEY_ACTIVE = "activeAgentUrl";
+
+    private static class Agent {
+        final String name;
+        final String url;
+        Agent(String name, String url) { this.name = name; this.url = url; }
+    }
 
     private WebView web;
     private View setupBox;
     private View errorBox;
     private Button settingsBtn;
+    private EditText nameInput;
     private EditText urlInput;
     private EditText codeInput;
+    private LinearLayout agentsList;
     private TextView setupError;
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -69,6 +89,8 @@ public class MainActivity extends Activity {
         setupBox = findViewById(R.id.setup);
         errorBox = findViewById(R.id.error_box);
         settingsBtn = findViewById(R.id.settings);
+        nameInput = findViewById(R.id.agent_name);
+        agentsList = findViewById(R.id.agents_list);
         urlInput = findViewById(R.id.agent_url);
         codeInput = findViewById(R.id.pair_code);
         setupError = findViewById(R.id.setup_error);
@@ -114,7 +136,8 @@ public class MainActivity extends Activity {
         watchNetwork();
         fullscreen();
 
-        String saved = prefs.getString(KEY_URL, null);
+        migrateAgents();
+        String saved = activeAgentUrl();
         if (saved == null) {
             showSetup();
         } else {
@@ -130,7 +153,7 @@ public class MainActivity extends Activity {
             return;
         }
         String code = codeInput.getText().toString().trim();
-        saveAgent(url);
+        upsertAgent(nameInput.getText().toString().trim(), url);
         loadAgent(code.matches("\\d{6}") ? code : null);
     }
 
@@ -165,7 +188,7 @@ public class MainActivity extends Activity {
         String code = uri.getQueryParameter("pair");
         urlInput.setText(base);
         if (code != null) codeInput.setText(code);
-        saveAgent(base);
+        upsertAgent(nameInput.getText().toString().trim(), base);
         loadAgent(code != null && code.matches("\\d{6}") ? code : null);
     }
 
@@ -179,12 +202,114 @@ public class MainActivity extends Activity {
         return uri.getScheme() + "://" + uri.getAuthority();
     }
 
-    private void saveAgent(String url) {
-        prefs.edit().putString(KEY_URL, url).apply();
+    // ---- Multi-PC: lista de agentes en SharedPreferences ----
+    private List<Agent> loadAgents() {
+        List<Agent> agents = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_AGENTS, "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null && o.optString("url").length() > 0) {
+                    agents.add(new Agent(o.optString("name"), o.optString("url")));
+                }
+            }
+        } catch (Exception ignored) {
+            // Lista corrupta: se empieza de cero (queda la URL legada).
+        }
+        return agents;
+    }
+
+    private void saveAgents(List<Agent> agents, String activeUrl) {
+        JSONArray arr = new JSONArray();
+        for (Agent a : agents) {
+            try { arr.put(new JSONObject().put("name", a.name).put("url", a.url)); }
+            catch (Exception ignored) { }
+        }
+        SharedPreferences.Editor e = prefs.edit()
+            .putString(KEY_AGENTS, arr.toString());
+        if (activeUrl == null) {
+            e.remove(KEY_ACTIVE).remove(KEY_URL);
+        } else {
+            e.putString(KEY_ACTIVE, activeUrl).putString(KEY_URL, activeUrl);
+        }
+        e.apply();
+    }
+
+    private void migrateAgents() {
+        if (!loadAgents().isEmpty()) return;
+        String legacy = prefs.getString(KEY_URL, null);
+        if (legacy == null) return;
+        List<Agent> agents = new ArrayList<>();
+        agents.add(new Agent(defaultName(legacy), legacy));
+        saveAgents(agents, legacy);
+    }
+
+    private String activeAgentUrl() {
+        List<Agent> agents = loadAgents();
+        String active = prefs.getString(KEY_ACTIVE, null);
+        for (Agent a : agents) if (a.url.equals(active)) return active;
+        if (!agents.isEmpty()) return agents.get(0).url;
+        return prefs.getString(KEY_URL, null);
+    }
+
+    private String defaultName(String url) {
+        String host = Uri.parse(url).getHost();
+        return host != null ? host : url;
+    }
+
+    private void upsertAgent(String name, String url) {
+        List<Agent> agents = loadAgents();
+        boolean found = false;
+        for (int i = 0; i < agents.size(); i++) {
+            if (agents.get(i).url.equals(url)) {
+                String kept = name.isEmpty() ? agents.get(i).name : name;
+                agents.set(i, new Agent(kept.isEmpty() ? defaultName(url) : kept, url));
+                found = true;
+            }
+        }
+        if (!found) agents.add(new Agent(name.isEmpty() ? defaultName(url) : name, url));
+        saveAgents(agents, url);
+    }
+
+    private void removeAgent(String url) {
+        List<Agent> agents = loadAgents();
+        agents.removeIf(a -> a.url.equals(url));
+        String active = activeAgentUrl();
+        if (url.equals(active)) active = agents.isEmpty() ? null : agents.get(0).url;
+        saveAgents(agents, active);
+        renderAgents();
+    }
+
+    private void renderAgents() {
+        if (agentsList == null) return;
+        agentsList.removeAllViews();
+        String active = activeAgentUrl();
+        for (Agent a : loadAgents()) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            Button pick = new Button(this);
+            pick.setText((a.url.equals(active) ? "● " : "○ ") + a.name + " — " + a.url);
+            pick.setAllCaps(false);
+            pick.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            pick.setOnClickListener(v -> {
+                saveAgents(loadAgents(), a.url);
+                nameInput.setText(a.name);
+                urlInput.setText(a.url);
+                loadAgent(null);
+            });
+            Button remove = new Button(this);
+            remove.setText("✕");
+            remove.setContentDescription(getString(R.string.remove_agent));
+            remove.setOnClickListener(v -> removeAgent(a.url));
+            row.addView(pick);
+            row.addView(remove);
+            agentsList.addView(row);
+        }
     }
 
     private void loadAgent(String pairCode) {
-        String base = prefs.getString(KEY_URL, null);
+        String base = activeAgentUrl();
         if (base == null) {
             showSetup();
             return;
@@ -196,7 +321,7 @@ public class MainActivity extends Activity {
     }
 
     private void onConnectionLost() {
-        if (prefs.getString(KEY_URL, null) == null) return;
+        if (activeAgentUrl() == null) return;
         pageLoaded = false;
         errorBox.setVisibility(View.VISIBLE);
         web.setVisibility(View.GONE);
@@ -215,7 +340,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void onAvailable(Network network) {
                     handler.post(() -> {
-                        if (!pageLoaded && prefs.getString(KEY_URL, null) != null
+                        if (!pageLoaded && activeAgentUrl() != null
                                 && errorBox.getVisibility() == View.VISIBLE) {
                             retryDelaySec = 3;
                             loadAgent(null);
@@ -236,8 +361,12 @@ public class MainActivity extends Activity {
     private void showSetup() {
         handler.removeCallbacksAndMessages(null);
         setupError.setVisibility(View.GONE);
-        String saved = prefs.getString(KEY_URL, null);
-        if (saved != null) urlInput.setText(saved);
+        String saved = activeAgentUrl();
+        if (saved != null) {
+            urlInput.setText(saved);
+            for (Agent a : loadAgents()) if (a.url.equals(saved)) nameInput.setText(a.name);
+        }
+        renderAgents();
         setupBox.setVisibility(View.VISIBLE);
         errorBox.setVisibility(View.GONE);
         web.setVisibility(View.GONE);
@@ -293,7 +422,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (setupBox.getVisibility() == View.VISIBLE
-                && prefs.getString(KEY_URL, null) != null) {
+                && activeAgentUrl() != null) {
             loadAgent(null);
         } else if (web.canGoBack()) {
             web.goBack();

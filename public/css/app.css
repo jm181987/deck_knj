@@ -42,12 +42,13 @@ a{color:var(--accent2)}
 #pages::-webkit-scrollbar{display:none}
 .page{min-width:100%;scroll-snap-align:start;padding:10px;overflow-y:auto;scrollbar-width:none;display:flex}
 .page::-webkit-scrollbar{display:none}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:minmax(94px,1fr);gap:8px;flex:1;align-content:start}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:minmax(var(--row-h,94px),1fr);gap:var(--grid-gap,8px);flex:1;align-content:start}
 @media (orientation:landscape) and (min-width:640px){
-  .grid{grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(88px,1fr)}
+  .grid{grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(var(--row-h,88px),1fr)}
 }
 .widget{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);
-  border-radius:var(--radius);padding:10px 11px;display:flex;flex-direction:column;gap:4px;
+  border-radius:var(--radius);padding:var(--widget-pad,10px 11px);display:flex;flex-direction:column;gap:4px;
+  font-size:calc(14px * var(--widget-font,1));
   overflow:hidden;min-width:0}
 .widget.span-2x1{grid-column:span 2}
 .widget.span-1x2{grid-row:span 2}
@@ -55,29 +56,29 @@ a{color:var(--accent2)}
 .w-head{display:flex;align-items:center;gap:.4rem;min-width:0}
 .w-icon{width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:7px;
   background:var(--accent-soft);color:var(--accent2);font-size:.8rem;line-height:1}
-.widget h3{margin:0;font-size:.68rem;font-weight:700;text-transform:uppercase;
+.widget h3{margin:0;font-size:.7em;font-weight:700;text-transform:uppercase;
   letter-spacing:.07em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.widget .big{font-size:1.65rem;font-weight:800;line-height:1.05;letter-spacing:-.01em;
+.widget .big{font-size:1.85em;font-weight:800;line-height:1.05;letter-spacing:-.01em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.widget .big.mid{font-size:1.15rem}
-.widget .sub{color:var(--muted);font-size:.76rem;line-height:1.3;
+.widget .big.mid{font-size:1.3em}
+.widget .sub{color:var(--muted);font-size:.86em;line-height:1.3;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bar{height:6px;background:#0a1220;border-radius:99px;overflow:hidden;margin-top:auto}
 .bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));
   border-radius:99px;transition:width .6s}
 .bar.hot>i{background:linear-gradient(90deg,var(--warn),var(--bad))}
-.widget button.big-btn{flex:1;min-height:44px;font-size:.98rem;font-weight:700;border-radius:11px;
+.widget button.big-btn{flex:1;min-height:44px;font-size:1.1em;font-weight:700;border-radius:11px;
   background:var(--accent-soft);border-color:var(--line);color:var(--text);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .widget button.big-btn:active{background:var(--accent);color:#04121f}
-.widget table{width:100%;border-collapse:collapse;font-size:.78rem}
+.widget table{width:100%;border-collapse:collapse;font-size:.88em}
 .widget td{padding:.16rem 0;color:var(--muted);max-width:0;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
 .widget td:first-child{color:var(--text);width:65%}
 .widget td:last-child{text-align:right}
-.widget textarea{flex:1;resize:none;min-height:0;font-size:.85rem;padding:.4rem .5rem}
+.widget textarea{flex:1;resize:none;min-height:0;font-size:.96em;padding:.4rem .5rem}
 .check-list{flex:1;overflow-y:auto;min-height:0}
-.check-item{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:.85rem}
+.check-item{display:flex;align-items:center;gap:.45rem;padding:.22rem 0;font-size:.96em}
 .check-item input[type=checkbox]{width:19px;height:19px;flex:none;accent-color:var(--accent)}
 .check-item.done span{text-decoration:line-through;color:var(--muted)}
 .check-add{display:flex;gap:.4rem}
@@ -87,7 +88,7 @@ a{color:var(--accent2)}
 .btn-row button{flex:1;min-height:40px;padding:.3rem .4rem;font-size:.85rem}
 .media-row{display:grid;grid-template-columns:repeat(6,1fr);gap:.35rem;flex:1;align-content:center}
 .media-row button{min-height:44px;font-size:1.05rem;padding:0;border-radius:11px}
-.widget .text-body{font-size:.88rem;line-height:1.4;overflow:hidden;
+.widget .text-body{font-size:1em;line-height:1.4;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 #dots{display:flex;justify-content:center;align-items:center;gap:.4rem;height:24px;flex:none}
 #dots i{width:7px;height:7px;border-radius:99px;background:var(--line);transition:.2s;cursor:pointer}
@@ -194,9 +195,9 @@ a{color:var(--accent2)}
   border:1px solid var(--line);border-radius:9px;background:var(--panel2);font-size:.9rem}
 #preview{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;padding:10px;display:flex}
 #preview::-webkit-scrollbar{display:none}
-#preview .grid{grid-template-columns:repeat(2,1fr);grid-auto-rows:minmax(96px,1fr);
+#preview .grid{grid-template-columns:repeat(2,1fr);grid-auto-rows:minmax(var(--row-h,96px),1fr);gap:var(--grid-gap,8px);
   height:100%;flex:1;align-content:stretch}
-.phone-frame[data-orientation="landscape"] #preview .grid{grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(88px,1fr)}
+.phone-frame[data-orientation="landscape"] #preview .grid{grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(var(--row-h,88px),1fr)}
 #preview .widget{cursor:pointer;position:relative}
 #preview .widget:hover{border-color:var(--accent2)}
 #preview .widget.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
@@ -394,10 +395,12 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   border-bottom:1px solid var(--line)}
 .icon-btn{display:grid;place-items:center}
 .icon-btn svg,.preview-top-btn svg{width:19px;height:19px}
-.widget{background:
+.widget{background:var(--widget-bg,
   linear-gradient(165deg,rgba(255,255,255,.045),transparent 42%),
-  linear-gradient(165deg,var(--panel2),var(--panel));
-  border:1px solid var(--line);box-shadow:var(--shadow-card);
+  linear-gradient(165deg,var(--panel2),var(--panel)));
+  border:1px solid var(--widget-border,var(--line));
+  box-shadow:var(--widget-shadow,var(--shadow-card));
+  backdrop-filter:var(--widget-blur,none);-webkit-backdrop-filter:var(--widget-blur,none);
   transition:border-color .18s,box-shadow .18s,transform .18s}
 @media (hover:hover){
   .widget:hover{border-color:var(--line-strong);box-shadow:var(--shadow-lift)}
@@ -407,7 +410,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   background:linear-gradient(150deg,rgba(46,168,255,.24),rgba(34,211,238,.10));
   border:1px solid rgba(103,232,249,.22)}
 .w-icon svg{width:15px;height:15px;display:block}
-.widget h3{font-size:.66rem;letter-spacing:.09em}
+.widget h3{font-size:.68em;letter-spacing:.09em}
 .widget .big{letter-spacing:-.02em}
 .bar{background:rgba(255,255,255,.06);box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
 .widget button.big-btn{background:linear-gradient(160deg,rgba(46,168,255,.16),rgba(34,211,238,.06));
@@ -472,3 +475,46 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 }
 
 .widget-controls{display:contents}
+
+/* ============ v0.9.0: i18n, layout, apariencia, update ============ */
+.lang-select{width:auto;min-height:34px;padding:.2rem .35rem;font-size:.78rem;
+  font-weight:800;letter-spacing:.04em;border-radius:9px;flex:none;cursor:pointer}
+#topbar .lang-select{min-height:40px}
+.pair-lang{display:flex;justify-content:flex-end}
+.update-banner{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;
+  margin:8px 10px 0;padding:.55rem .8rem;border-radius:13px;font-size:.85rem;
+  background:linear-gradient(120deg,rgba(46,168,255,.20),rgba(34,211,238,.08));
+  border:1px solid var(--line-strong);box-shadow:var(--shadow-card)}
+.editor-body>.update-banner{max-width:1560px;margin:10px auto 0}
+.update-banner .update-how{color:var(--muted);font-size:.8rem}
+.update-banner a{font-weight:700;white-space:nowrap}
+.update-banner .update-dismiss{margin-left:auto;min-height:32px;width:32px;
+  padding:0;border-radius:9px;flex:none}
+.layout-box .field{margin-bottom:.4rem}
+.layout-note{margin:.2rem 0 .5rem;line-height:1.4}
+#layout-use-shared{width:100%;border:1px solid rgba(248,113,113,.4)}
+.appearance-box h3,#widget-settings h3,.stack-settings h3{
+  margin:.9rem 0 .55rem;font-size:.74rem;text-transform:uppercase;
+  letter-spacing:.09em;color:var(--muted)}
+.appearance-box h3:first-of-type{margin-top:0}
+.stack-item{display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}
+.stack-item-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;font-size:.86rem;font-weight:600}
+.stack-item select{width:76px;flex:none;padding:.35rem .4rem}
+.stack-item button{min-height:36px;width:36px;padding:0;flex:none}
+.stack-add{display:flex;gap:.45rem;margin-top:.55rem}
+.stack-add select{flex:1;min-width:0}
+.stack-add button{flex:none;font-weight:700}
+.stack-settings .muted{margin:.2rem 0 .6rem}
+/* Superficies: las variables hacen el trabajo; estos ajustes son el toque
+   final por superficie (heredada de página/global o propia del widget). */
+.widget.surf-glass{border-color:rgba(255,255,255,.20)}
+.widget.surf-outline{background:transparent;box-shadow:none}
+/* Smart Stack + sparklines: indicadores chicos, gráfico que no tapa el valor */
+.stack-slides{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}
+.stack-slide{min-width:0}
+.stack-dots{justify-content:center;align-items:center;gap:.15rem;margin-top:2px}
+.stack-dots button{flex:none;width:34px;min-height:30px;padding:0;border:0;background:transparent;
+  color:var(--muted);font-size:.72rem}
+.sparkline{display:block;width:100%;height:30px;margin-top:auto;flex:1 1 auto;min-height:22px}
+.widget .sparkline{overflow:visible}

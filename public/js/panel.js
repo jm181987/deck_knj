@@ -1,11 +1,16 @@
-import { RENDERERS } from './widgets.js?v=0.8.0';
+import { RENDERERS } from './widgets.js?v=0.9.0';
+import { applyAppearance, applyI18n, getLang, initUpdateBanner,
+  mountLangSelector, t } from './i18n.js?v=0.9.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
 let updaters = [];
-let stats = null, webhooks = {}, mode = 'local';
+let stats = null, webhooks = {}, statsHistory = null, mode = 'local';
 let pageNames = [];
 let configVersion = null;
+let lastCfg = null;
+// Layout de ESTE teléfono según /api/config: 'shared' o 'device:<id>'.
+let myLayout = null, myDeviceId = null;
 const widgetCache = new Map(); // id -> { el, update, signature }
 
 async function api(path, opts = {}) {
@@ -16,7 +21,7 @@ async function api(path, opts = {}) {
     });
     return await res.json();
   } catch {
-    return { ok: false, error: 'Sin conexión' };
+    return { ok: false, error: t('Sin conexión') };
   }
 }
 
@@ -31,7 +36,7 @@ function toast(msg) {
 function setConn() {
   const el = $('#conn');
   el.className = stats ? 'ok' : 'bad';
-  el.querySelector('span').textContent = stats ? 'conectado' : 'sin conexión';
+  el.querySelector('span').textContent = stats ? t('conectado') : t('Sin conexión');
 }
 
 function showPanel() {
@@ -47,10 +52,16 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
   mode = cfg.mode || mode;
   if (!cfg.ok) {
     showPairing(fromPairing
-      ? `Emparejado, pero no pude cargar el panel: ${cfg.error || 'error desconocido'}. Tocá Emparejar de nuevo o recargá.`
+      ? t('Emparejado, pero no pude cargar el panel: {error}. Tocá Emparejar de nuevo o recargá.',
+        { error: cfg.error || t('error desconocido') })
       : '');
     return;
   }
+  lastCfg = cfg;
+  myLayout = cfg.layout || myLayout;
+  myDeviceId = cfg.deviceId || myDeviceId;
+  // Apariencia global en :root; página y widget pisan con la suya.
+  applyAppearance(document.documentElement, cfg.appearance);
   const pagesEl = $('#pages');
   const keepPage = pagesEl.clientWidth
     ? Math.round(pagesEl.scrollLeft / pagesEl.clientWidth) : 0;
@@ -63,12 +74,13 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
     const section = document.createElement('section');
     section.className = 'page';
     section.setAttribute('aria-label', page.name);
+    applyAppearance(section, page.appearance);
     const grid = document.createElement('div');
     grid.className = 'grid';
     section.appendChild(grid);
     for (const w of page.widgets) {
       seen.add(w.id);
-      const signature = `${w.type}|${JSON.stringify(w.props || {})}`;
+      const signature = `${w.type}|${getLang()}|${JSON.stringify(w.props || {})}`;
       let entry = widgetCache.get(w.id);
       if (entry && entry.signature !== signature) {
         entry.update?.stop?.();
@@ -80,9 +92,9 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
         const renderer = RENDERERS[w.type];
         let update = null;
         if (!renderer) {
-          el.innerHTML = `<div class="w-head"><h3>${w.type}</h3></div><div class="sub">Widget desconocido</div>`;
+          el.innerHTML = `<div class="w-head"><h3>${w.type}</h3></div><div class="sub">${t('Widget desconocido')}</div>`;
         } else {
-          const mounted = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, api, toast, mode });
+          const mounted = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, history: statsHistory, api, toast, mode });
           if (typeof mounted === 'function') update = mounted;
         }
         entry = { el, update, signature };
@@ -91,6 +103,7 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
       // Reusar el elemento montado preserva estado local: notas, tareas,
       // pomodoro en marcha. Solo cambia clase de tamaño y posición.
       entry.el.className = `widget span-${w.span || '1x1'}`;
+      applyAppearance(entry.el, w.appearance);
       grid.appendChild(entry.el);
     }
     sections.push(section);
@@ -104,6 +117,16 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
   const target = Math.max(0, Math.min(cfg.pages.length - 1, keepPage));
   if (target > 0) pagesEl.scrollTo({ left: target * pagesEl.clientWidth });
   refreshStats();
+}
+
+// ¿Un evento config nos afecta? Sí si es de nuestro layout, del compartido
+// (puede ser nuestro fallback) o si no trae layout (backend viejo).
+function configEventApplies(data) {
+  if (!data?.layout) return true;
+  if (data.layout === 'shared') return true;
+  if (myLayout && data.layout === myLayout) return true;
+  if (data.deviceId && myDeviceId && data.deviceId === myDeviceId) return true;
+  return false;
 }
 
 // Cambios sin refresh: SSE con token (fetch streaming, EventSource no
@@ -139,7 +162,7 @@ async function startLiveUpdates() {
           try {
             const data = JSON.parse(dataLine.slice(5).trim());
             if (eventType === 'notification') {
-              toast(data.message || data.title || 'Aviso de una regla');
+              toast(data.message || data.title || t('Aviso de una regla'));
               navigator.vibrate?.(120);
               continue;
             }
@@ -153,12 +176,16 @@ async function startLiveUpdates() {
               continue;
             }
             if (eventType !== 'config') continue;
+            if (!configEventApplies(data)) continue;
             if (data.version != null && configVersion != null
                 && data.version !== configVersion) {
               await loadPanel();
-              toast('✓ Panel actualizado');
+              toast(t('✓ Panel actualizado'));
             } else if (data.version != null && configVersion == null) {
               configVersion = data.version;
+            } else if (data.version == null) {
+              await loadPanel();
+              toast(t('✓ Panel actualizado'));
             }
           } catch { /* evento roto: ignorar */ }
         }
@@ -169,7 +196,7 @@ async function startLiveUpdates() {
     if (cfg.ok && cfg.version != null && configVersion != null
         && cfg.version !== configVersion) {
       await loadPanel(false, cfg);
-      toast('✓ Panel actualizado');
+      toast(t('✓ Panel actualizado'));
     }
     await new Promise((r) => setTimeout(r, Math.min(15000, 2000 * (failures + 1))));
   }
@@ -196,11 +223,12 @@ async function refreshStats() {
   if (r.ok) {
     stats = r.stats;
     webhooks = r.webhooks || {};
-    for (const u of updaters) { try { u({ stats, webhooks, mode }); } catch { /* widget aislado */ } }
+    statsHistory = r.history || null;
+    for (const u of updaters) { try { u({ stats, webhooks, history: statsHistory, mode }); } catch { /* widget aislado */ } }
   } else if (r.error?.includes('pairing')) {
     localStorage.removeItem('deck-token');
     token = null;
-    showPairing('El token ya no es válido. Emparejá de nuevo.');
+    showPairing(t('El token ya no es válido. Emparejá de nuevo.'));
     return;
   } else {
     stats = null;
@@ -217,13 +245,13 @@ function showPairing(msg = '') {
 
 $('#pair-btn').onclick = async () => {
   const code = $('#pair-code').value.trim();
-  const name = $('#pair-name').value.trim() || 'Teléfono';
-  if (!code) { $('#pair-error').textContent = 'Ingresá el código.'; return; }
+  const name = $('#pair-name').value.trim() || t('Teléfono');
+  if (!code) { $('#pair-error').textContent = t('Ingresá el código.'); return; }
   const btn = $('#pair-btn');
-  btn.disabled = true; btn.textContent = 'Emparejando…';
+  btn.disabled = true; btn.textContent = t('Emparejando…');
   const r = await api('/api/pair', { method: 'POST', body: JSON.stringify({ code, name }) });
-  btn.disabled = false; btn.textContent = 'Emparejar';
-  if (!r.ok) { $('#pair-error').textContent = r.error || 'No se pudo emparejar'; return; }
+  btn.disabled = false; btn.textContent = t('Emparejar');
+  if (!r.ok) { $('#pair-error').textContent = r.error || t('No se pudo emparejar'); return; }
   token = r.token;
   localStorage.setItem('deck-token', token);
   showPanel();
@@ -236,6 +264,28 @@ $('#fullscreen-btn').onclick = () => {
   else document.documentElement.requestFullscreen?.().catch(() => {});
 };
 $('#reload-btn').onclick = () => loadPanel();
+
+// Idioma: selector compacto en topbar (y en pairing). Al cambiar se
+// invalida la caché de widgets para que se re-monten traducidos, sin
+// perder config ni página actual.
+const langSelects = [];
+function onLangChange() {
+  applyI18n(document);
+  for (const select of langSelects) {
+    select.value = getLang();
+    select.setAttribute('aria-label', t('Idioma'));
+    select.title = t('Idioma');
+  }
+  setConn();
+  for (const entry of widgetCache.values()) entry.update?.stop?.();
+  widgetCache.clear();
+  if (lastCfg) loadPanel(false, lastCfg);
+  initUpdateBanner({ api, mount: $('#update-slot') });
+}
+langSelects.push(mountLangSelector($('#panel-lang'), onLangChange));
+langSelects.push(mountLangSelector($('#pair-lang'), onLangChange));
+applyI18n(document);
+initUpdateBanner({ api, mount: $('#update-slot') });
 
 // Mantener la pantalla encendida mientras el panel está abierto.
 async function wakeLock() {
@@ -266,7 +316,7 @@ const pairFromQr = new URLSearchParams(location.search).get('pair');
 if (pairFromQr && /^\d{6}$/.test(pairFromQr) && !token) {
   // Llegó escaneando el QR del agente/editor: emparejar directo.
   $('#pair-code').value = pairFromQr;
-  showPairing('Código del QR cargado. Emparejando…');
+  showPairing(t('Código del QR cargado. Emparejando…'));
   history.replaceState(null, '', location.pathname);
   $('#pair-btn').click();
 } else if (token) loadPanel().then(startLiveUpdates); else showPairing();

@@ -72,12 +72,24 @@ export class AuthStore {
 
   // Devuelve 'admin' | 'device' | null
   roleFor(token) {
+    return this.identityFor(token)?.role ?? null;
+  }
+  // Identidad completa del token: { role, deviceId } o null.
+  // deviceId solo para dispositivos emparejados (layout por teléfono);
+  // el admin no es un dispositivo. Tocar lastSeenAt igual que roleFor.
+  identityFor(token) {
     if (!token) return null;
     const h = hash(token);
-    if (eq(h, this.state.adminHash)) return 'admin';
+    if (eq(h, this.state.adminHash)) return { role: 'admin', deviceId: null };
     const device = this.state.devices.find((d) => eq(h, d.tokenHash));
-    if (device) { device.lastSeenAt = new Date().toISOString(); return 'device'; }
+    if (device) {
+      device.lastSeenAt = new Date().toISOString();
+      return { role: 'device', deviceId: device.id };
+    }
     return null;
+  }
+  hasDevice(id) {
+    return this.state.devices.some((d) => d.id === id);
   }
   listDevices() {
     return this.state.devices.map(({ id, name, createdAt, lastSeenAt }) => ({ id, name, createdAt, lastSeenAt }));

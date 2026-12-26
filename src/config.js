@@ -9,9 +9,65 @@ import { isValidWidget } from './widgets.js';
 
 let seq = 0;
 const wid = () => `w${Date.now().toString(36)}${(seq++).toString(36)}${randomUUID().slice(0, 4)}`;
-const W = (type, span = '1x1', props = {}) => ({ id: wid(), type, span, props });
+const W = (type, span = '1x1', props = {}, appearance = undefined) => ({
+  id: wid(), type, span, props, ...(appearance ? { appearance } : {}),
+});
 
-// 21 plantillas listas. Aplicar una plantilla agrega una página nueva;
+// Apariencia (v0.9.0): global, por layout de dispositivo, por página y
+// por widget. Valores cerrados; lo inválido se descarta en silencio para
+// no romper una config vieja ni un editor a mitad de camino.
+export const APPEARANCE_OPTIONS = {
+  accent: ['blue', 'violet', 'green', 'amber', 'rose', 'cyan'],
+  radius: ['sharp', 'soft', 'round'],
+  density: ['compact', 'normal', 'roomy'],
+  fontScale: ['small', 'normal', 'large'],
+  surface: ['solid', 'glass', 'outline', 'gradient'],
+};
+export const DEFAULT_APPEARANCE = {
+  accent: 'blue', radius: 'soft', density: 'normal',
+  fontScale: 'normal', surface: 'solid',
+};
+const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+export function sanitizeAppearance(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, allowed] of Object.entries(APPEARANCE_OPTIONS)) {
+    const value = raw[key];
+    if (typeof value !== 'string') continue;
+    if (allowed.includes(value)) out[key] = value;
+    else if (key === 'accent' && HEX_COLOR.test(value)) out[key] = value.toLowerCase();
+  }
+  return out;
+}
+
+// Copia de páginas con la apariencia (página, widget e items de
+// smart-stack) ya sanitizada. No muta la entrada.
+export function sanitizePages(pages) {
+  if (!Array.isArray(pages)) return pages;
+  const cleanWidget = (w) => {
+    if (!w || typeof w !== 'object') return w;
+    const out = { ...w };
+    const appearance = sanitizeAppearance(w.appearance);
+    if (Object.keys(appearance).length) out.appearance = appearance;
+    else delete out.appearance;
+    if (w.type === 'smart-stack' && Array.isArray(w.props?.items)) {
+      out.props = { ...w.props, items: w.props.items.map(cleanWidget) };
+    }
+    return out;
+  };
+  return pages.map((page) => {
+    if (!page || typeof page !== 'object') return page;
+    const out = { ...page };
+    const appearance = sanitizeAppearance(page.appearance);
+    if (Object.keys(appearance).length) out.appearance = appearance;
+    else delete out.appearance;
+    if (Array.isArray(page.widgets)) out.widgets = page.widgets.map(cleanWidget);
+    return out;
+  });
+}
+
+// 36 plantillas listas. Aplicar una plantilla agrega una página nueva;
 // si ya existe una con ese nombre, el editor avisa antes de reemplazar.
 export const TEMPLATES = {
   inicio: () => ({ name: 'Inicio', widgets: [
@@ -120,6 +176,115 @@ export const TEMPLATES = {
     W('clock', '2x2'), W('torch'), W('vibrate'),
     W('timer', '1x1', { minutes: '30' }), W('battery', '2x1'),
   ] }),
+  // --- v0.9.0: 15 plantillas con los widgets nuevos de la fase 6 ---
+  'radio-musica': () => ({ name: 'Radio y música', widgets: [
+    W('radio', '2x1', { label: 'SomaFM Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' }), W('now-playing', '2x1'),
+    W('media', '2x1'), W('volume'),
+    W('shortcut', '1x1', { label: 'Spotify', url: 'https://open.spotify.com' }),
+  ] }),
+  noticias: () => ({ name: 'Noticias', widgets: [
+    W('rss', '2x2', { label: 'Titulares', url: 'https://feeds.bbci.co.uk/mundo/rss.xml' }),
+    W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+    W('clock', '2x1'),
+    W('external-ping', '1x1', { label: 'KNJ', host: 'tuweb.knjpro.site', port: '443' }),
+    W('date'),
+  ] }),
+  'casa-avanzada': () => ({ name: 'Casa avanzada', widgets: [
+    W('ha-status', '2x1'), W('ha-light', '2x1'), W('ha-climate', '2x1'),
+    W('ha-switch'), W('ha-scene'),
+    W('notification-center', '2x2'), W('mqtt-value'),
+    W('smart-stack', '2x1', { items: [
+      W('clock', '2x1'),
+      W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+    ] }),
+  ] }),
+  'oficina-pro': () => ({ name: 'Oficina pro', widgets: [
+    W('smart-stack', '2x1', { items: [W('clock', '2x1'), W('date')] }),
+    W('notification-center', '2x2'), W('calendar', '2x2'),
+    W('notes', '2x1'), W('counter', '1x1', { label: 'Llamadas' }),
+    W('shortcut', '1x1', { label: 'Gmail', url: 'https://mail.google.com' }),
+  ] }),
+  gaming: () => ({ name: 'Gaming', appearance: { accent: 'violet', surface: 'gradient' }, widgets: [
+    W('cpu', '2x1'), W('gpu', '2x1'), W('ram'), W('temperature'),
+    W('process-control', '2x2'), W('key-combo', '2x1', { label: 'Atajo de teclado' }),
+    W('traffic'), W('now-playing', '2x1'),
+  ] }),
+  estudio: () => ({ name: 'Estudio', widgets: [
+    W('pomodoro', '2x1'), W('checklist', '2x2'), W('notes', '2x1'),
+    W('timer', '1x1', { minutes: '15' }),
+    W('smart-stack', '2x1', { items: [W('clock', '2x1'), W('year-progress', '2x1')] }),
+    W('wake-lock'),
+  ] }),
+  'salud-habitos': () => ({ name: 'Salud y hábitos', appearance: { accent: 'green' }, widgets: [
+    W('habits', '2x2', { items: 'Entrenar,Leer,Sin azúcar' }),
+    W('counter', '1x1', { label: 'Vasos de agua' }),
+    W('timer', '1x1', { minutes: '20' }),
+    W('checklist', '2x1'), W('clock', '2x1'),
+    W('prayer-times', '2x2', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508', method: '3' }),
+  ] }),
+  finanzas: () => ({ name: 'Finanzas', widgets: [
+    W('fx', '1x1', { from: 'USD', to: 'UYU' }),
+    W('fx', '1x1', { from: 'USD', to: 'BRL' }),
+    W('crypto', '1x1', { coin: 'bitcoin' }),
+    W('crypto', '1x1', { coin: 'ethereum' }),
+    W('calculator', '2x1'),
+    W('rss', '2x2', { label: 'Economía', url: 'https://feeds.bbci.co.uk/mundo/rss.xml' }),
+  ] }),
+  'desarrollador-pro': () => ({ name: 'Desarrollador pro', widgets: [
+    W('github-ci', '2x2', { repo: 'jm181987/deck_knj' }),
+    W('github-reviews', '2x2', { repo: 'jm181987/deck_knj' }),
+    W('github-repo', '2x1', { repo: 'jm181987/deck_knj' }),
+    W('processes', '2x2'), W('process-control', '2x2'),
+    W('external-ping', '1x1', { label: 'GitHub', host: 'github.com', port: '443' }),
+    W('uuid-gen', '2x1'),
+  ] }),
+  'knj-ventas': () => ({ name: 'KNJ ventas', widgets: [
+    W('knj-bots', '2x1'), W('knj-links', '2x1'),
+    W('notification-center', '2x2'),
+    W('counter', '1x1', { label: 'Consultas' }),
+    W('site-status', '1x1', { label: 'tuweb.knjpro.site', url: 'https://tuweb.knjpro.site' }),
+    W('checklist', '2x2'), W('notes', '2x1'),
+  ] }),
+  'knj-soporte': () => ({ name: 'KNJ soporte', widgets: [
+    W('knj-ai-status', '2x1'), W('notification-center', '2x2'),
+    W('automation-history', '2x2'),
+    W('external-ping', '1x1', { label: 'Bots KNJ', host: 'bots.knjpro.site', port: '443' }),
+    W('automation-status', '2x1'), W('notes', '2x1'),
+  ] }),
+  'servidor-pro': () => ({ name: 'Servidor pro', widgets: [
+    W('history-chart', '2x2', { metric: 'cpu' }),
+    W('cpu', '2x1'), W('ram'), W('disk'),
+    W('processes', '2x2'), W('process-control', '2x2'),
+    W('network', '2x1'),
+    W('external-ping', '1x1', { label: 'KNJ', host: 'tuweb.knjpro.site', port: '443' }),
+    W('uptime'),
+  ] }),
+  'viaje-pro': () => ({ name: 'Viaje pro', widgets: [
+    W('geolocation', '2x1'),
+    W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+    W('prayer-times', '2x2', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508', method: '3' }),
+    W('fx', '1x1', { from: 'USD', to: 'BRL' }),
+    W('converter', '2x1'), W('battery'), W('connection'),
+    W('external-ping', '1x1', { label: 'KNJ', host: 'tuweb.knjpro.site', port: '443' }),
+  ] }),
+  familia: () => ({ name: 'Familia', appearance: { accent: 'amber', radius: 'round' }, widgets: [
+    W('smart-stack', '2x2', { items: [
+      W('clock', '2x1'),
+      W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+      W('calendar', '2x2'),
+    ] }),
+    W('checklist', '2x2'), W('notes', '2x1'),
+    W('notification-center', '2x2'), W('ha-light', '2x1'),
+    W('shortcut', '1x1', { label: 'WhatsApp Web', url: 'https://web.whatsapp.com' }),
+  ] }),
+  'minimal-pro': () => ({ name: 'Minimal pro', appearance: { density: 'roomy', surface: 'outline' }, widgets: [
+    W('smart-stack', '2x2', { items: [
+      W('clock', '2x1', {}, { fontScale: 'large' }),
+      W('battery', '2x1'),
+      W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+    ] }),
+    W('battery', '2x1'),
+  ] }),
 };
 
 export const TEMPLATE_META = [
@@ -144,6 +309,21 @@ export const TEMPLATE_META = [
   ['casa', 'Casa', 'Home Assistant y MQTT: luces, interruptores y clima.'],
   ['automatizacion', 'Automatización', 'Reglas, notificaciones, historial y aprobaciones.'],
   ['noche', 'Noche', 'Reloj, linterna y temporizador.'],
+  ['radio-musica', 'Radio y música', 'Radio, ahora suena, media y volumen.'],
+  ['noticias', 'Noticias', 'Titulares, clima y estado de sitios.'],
+  ['casa-avanzada', 'Casa avanzada', 'Home Assistant, avisos y pila inteligente.'],
+  ['oficina-pro', 'Oficina pro', 'Avisos, calendario, tareas y notas.'],
+  ['gaming', 'Gaming', 'CPU, GPU, procesos y atajos de teclado de la PC.'],
+  ['estudio', 'Estudio', 'Pomodoro, tareas, notas y progreso del año.'],
+  ['salud-habitos', 'Salud y hábitos', 'Hábitos, agua, temporizador y horarios del sol.'],
+  ['finanzas', 'Finanzas', 'Cotizaciones, cripto, calculadora y economía.'],
+  ['desarrollador-pro', 'Desarrollador pro', 'CI y revisiones de GitHub, procesos y ping.'],
+  ['knj-ventas', 'KNJ ventas', 'Bots, avisos, consultas y tareas de venta.'],
+  ['knj-soporte', 'KNJ soporte', 'IA de KNJ, avisos, historial y estado de bots.'],
+  ['servidor-pro', 'Servidor pro', 'Histórico, CPU, procesos y red del servidor.'],
+  ['viaje-pro', 'Viaje pro', 'Ubicación, clima, horarios del sol y cotización.'],
+  ['familia', 'Familia', 'Pila con reloj y clima, tareas, notas y avisos.'],
+  ['minimal-pro', 'Minimal pro', 'Una pila inteligente y batería, nada más.'],
 ].map(([id, name, description]) => ({ id, name, description }));
 
 export function defaultConfig() {
@@ -151,6 +331,17 @@ export function defaultConfig() {
     port: 8766,
     host: '0.0.0.0',
     pages: [TEMPLATES.inicio(), TEMPLATES.sistema(), TEMPLATES.control()],
+    // Apariencia global del panel (v0.9.0). Cada teléfono puede tener su
+    // propio layout en deviceLayouts: { [deviceId]: { pages, appearance? } }.
+    // Sin layout propio, el teléfono usa pages + esta apariencia.
+    appearance: { ...DEFAULT_APPEARANCE },
+    deviceLayouts: {},
+    // Control de procesos (solo agente local): nombres exactos que el
+    // panel puede terminar/suspender. Vacío = ninguno. Ej. ["chrome"].
+    processControl: { allowNames: [] },
+    // Combinaciones de teclas (solo agente local), definidas por el dueño.
+    // Ej. { id: "captura", label: "Captura", keys: ["ctrl", "shift", "s"] }.
+    keyCombos: [],
     // Allowlist de acciones: lo único que el panel puede ejecutar en la PC.
     // type "url": abre la URL en el navegador de la PC.
     // type "app": lanza command + args SIN shell (execFile).
@@ -164,15 +355,54 @@ export function defaultConfig() {
   };
 }
 
+// Un smart-stack válido: props.items es un array de widgets válidos
+// {id,type,span,props,appearance}, sin stacks anidados. Se chequea acá
+// además de isValidWidget (registro) para que el contrato se cumpla
+// aunque el registro afloje su validación.
+function isValidStackItems(w) {
+  const items = w?.props?.items;
+  return Array.isArray(items)
+    && items.every((item) => item?.type !== 'smart-stack' && isValidWidget(item));
+}
+
+function validatePages(pages, prefix, errors) {
+  if (!Array.isArray(pages) || pages.length === 0) {
+    errors.push(`${prefix}: falta al menos una página`);
+    return;
+  }
+  for (const [i, page] of pages.entries()) {
+    if (!page || typeof page.name !== 'string' || !page.name.trim()) {
+      errors.push(`${prefix}[${i}]: falta name`);
+    }
+    if (!Array.isArray(page?.widgets)) {
+      errors.push(`${prefix}[${i}]: falta widgets[]`);
+      continue;
+    }
+    for (const [j, w] of page.widgets.entries()) {
+      if (!isValidWidget(w) || (w?.type === 'smart-stack' && !isValidStackItems(w))) {
+        errors.push(`${prefix}[${i}].widgets[${j}]: widget inválido (${w?.type || 'sin tipo'})`);
+      }
+    }
+  }
+}
+
 export function validateConfig(cfg) {
   const errors = [];
   if (!cfg || typeof cfg !== 'object') return ['config no es un objeto'];
-  if (!Array.isArray(cfg.pages) || cfg.pages.length === 0) errors.push('pages: falta al menos una página');
-  for (const [i, page] of (cfg.pages || []).entries()) {
-    if (!page || typeof page.name !== 'string' || !page.name.trim()) errors.push(`pages[${i}]: falta name`);
-    if (!Array.isArray(page?.widgets)) { errors.push(`pages[${i}]: falta widgets[]`); continue; }
-    for (const [j, w] of page.widgets.entries()) {
-      if (!isValidWidget(w)) errors.push(`pages[${i}].widgets[${j}]: widget inválido (${w?.type || 'sin tipo'})`);
+  validatePages(cfg.pages, 'pages', errors);
+  // Layouts por teléfono: mismas reglas que el compartido. La apariencia
+  // inválida no es error: se descarta al sanitizar (config vieja intacta).
+  if (cfg.deviceLayouts !== undefined
+      && (!cfg.deviceLayouts || typeof cfg.deviceLayouts !== 'object'
+        || Array.isArray(cfg.deviceLayouts))) {
+    errors.push('deviceLayouts: debe ser un objeto { [deviceId]: { pages } }');
+  } else {
+    for (const [deviceId, layout] of Object.entries(cfg.deviceLayouts || {})) {
+      if (!layout || typeof layout !== 'object') {
+        errors.push(`deviceLayouts.${deviceId}: debe ser un objeto { pages }`);
+        continue;
+      }
+      validatePages(layout.pages, `deviceLayouts.${deviceId}.pages`, errors);
     }
   }
   for (const [i, a] of (cfg.actions || []).entries()) {
@@ -199,10 +429,17 @@ export class ConfigStore {
       this.config = defaultConfig();
       this.save();
     }
+    this.normalize();
     if (publicMode && !this.config.deviceWidgetsV4) {
-      for (const pg of this.config.pages) {
-        if (pg.name === 'Sistema') pg.name = 'Este dispositivo';
-        for (const w of pg.widgets) if (DEVICE_MIGRATION[w.type]) w.type = DEVICE_MIGRATION[w.type];
+      const pageSets = [this.config.pages,
+        ...Object.values(this.config.deviceLayouts).map((l) => l.pages)];
+      for (const pages of pageSets) {
+        for (const pg of pages || []) {
+          if (pg.name === 'Sistema') pg.name = 'Este dispositivo';
+          for (const w of pg.widgets || []) {
+            if (DEVICE_MIGRATION[w.type]) w.type = DEVICE_MIGRATION[w.type];
+          }
+        }
       }
       this.config.deviceWidgetsV4 = true;
       this.save();
@@ -211,22 +448,110 @@ export class ConfigStore {
     const errors = validateConfig(this.config);
     if (errors.length) throw new Error(`config.json inválida:\n- ${errors.join('\n- ')}`);
   }
+  // Apariencia siempre sanitizada en memoria/disco; layouts con forma
+  // sana. Lo inválido se descarta, nunca rompe el arranque por apariencia.
+  normalize() {
+    const cfg = this.config;
+    cfg.appearance = { ...DEFAULT_APPEARANCE, ...sanitizeAppearance(cfg.appearance) };
+    if (!cfg.deviceLayouts || typeof cfg.deviceLayouts !== 'object'
+        || Array.isArray(cfg.deviceLayouts)) cfg.deviceLayouts = {};
+    for (const [deviceId, layout] of Object.entries(cfg.deviceLayouts)) {
+      if (!layout || typeof layout !== 'object' || !Array.isArray(layout.pages)) {
+        delete cfg.deviceLayouts[deviceId];
+        continue;
+      }
+      layout.pages = sanitizePages(layout.pages);
+      const appearance = sanitizeAppearance(layout.appearance);
+      if (Object.keys(appearance).length) layout.appearance = appearance;
+      else delete layout.appearance;
+    }
+    if (Array.isArray(cfg.pages)) cfg.pages = sanitizePages(cfg.pages);
+  }
   save() { writeFileSync(this.path, JSON.stringify(this.config, null, 2) + '\n'); }
-  // El editor solo puede tocar páginas. Acciones/puerto/secretos quedan
-  // como están en el archivo del dueño.
-  updatePages(pages) {
-    const next = { ...this.config, pages };
+
+  layoutIds() { return Object.keys(this.config.deviceLayouts || {}); }
+  hasOwnLayout(deviceId) {
+    return Boolean(deviceId && this.config.deviceLayouts?.[deviceId]);
+  }
+  // Layout efectivo para un destino: 'shared' o 'device:<id>'. Un
+  // dispositivo sin layout propio recibe el compartido (hasOwnLayout
+  // false) pero identificado como suyo, para que el editor sepa dónde
+  // guardaría. La apariencia devuelta es la efectiva (propia sobre global).
+  getLayout(layout = 'shared') {
+    const globalAppearance = { ...DEFAULT_APPEARANCE,
+      ...sanitizeAppearance(this.config.appearance) };
+    if (layout === 'shared' || !layout) {
+      return {
+        layout: 'shared', deviceId: null, hasOwnLayout: false,
+        pages: sanitizePages(this.config.pages), appearance: globalAppearance,
+      };
+    }
+    const deviceId = String(layout).startsWith('device:')
+      ? String(layout).slice('device:'.length) : null;
+    const own = deviceId ? this.config.deviceLayouts?.[deviceId] : null;
+    return {
+      layout: `device:${deviceId}`, deviceId, hasOwnLayout: Boolean(own),
+      pages: sanitizePages(own?.pages || this.config.pages),
+      appearance: { ...globalAppearance, ...sanitizeAppearance(own?.appearance) },
+    };
+  }
+  // El editor solo puede tocar páginas y apariencia del layout elegido.
+  // Acciones/puerto/secretos quedan como están en el archivo del dueño.
+  // appearance omitida = se conserva la del layout; appearance presente
+  // (aunque sea {}) reemplaza, ya sanitizada.
+  updateLayout(layout, { pages, appearance } = {}) {
+    const cleanPages = sanitizePages(pages);
+    let next;
+    if (!layout || layout === 'shared') {
+      next = { ...this.config, pages: cleanPages };
+      if (appearance !== undefined) {
+        next.appearance = { ...DEFAULT_APPEARANCE, ...sanitizeAppearance(appearance) };
+      }
+    } else if (String(layout).startsWith('device:')) {
+      const deviceId = String(layout).slice('device:'.length);
+      if (!deviceId) return { ok: false, errors: ['layout: falta el id del dispositivo'] };
+      const own = { ...(this.config.deviceLayouts?.[deviceId] || {}), pages: cleanPages };
+      if (appearance !== undefined) {
+        const clean = sanitizeAppearance(appearance);
+        if (Object.keys(clean).length) own.appearance = clean;
+        else delete own.appearance;
+      }
+      next = { ...this.config,
+        deviceLayouts: { ...this.config.deviceLayouts, [deviceId]: own } };
+    } else {
+      return { ok: false, errors: [`layout desconocido: ${layout}`] };
+    }
     const errors = validateConfig(next);
     if (errors.length) return { ok: false, errors };
     this.config = next;
     this.version += 1;
     this.save();
-    return { ok: true, version: this.version };
+    const view = this.getLayout(layout || 'shared');
+    return { ok: true, version: this.version, layout: view.layout,
+      deviceId: view.deviceId, hasOwnLayout: view.hasOwnLayout };
   }
-  publicView() {
+  updatePages(pages, appearance = undefined) {
+    return this.updateLayout('shared', { pages, appearance });
+  }
+  // Borra el layout propio: el teléfono vuelve al compartido.
+  deleteLayout(deviceId) {
+    if (!this.hasOwnLayout(deviceId)) return false;
+    const deviceLayouts = { ...this.config.deviceLayouts };
+    delete deviceLayouts[deviceId];
+    this.config = { ...this.config, deviceLayouts };
+    this.version += 1;
+    this.save();
+    return true;
+  }
+  publicView(layout = 'shared') {
+    const view = this.getLayout(layout);
     return {
       version: this.version,
-      pages: this.config.pages,
+      layout: view.layout,
+      deviceId: view.deviceId,
+      hasOwnLayout: view.hasOwnLayout,
+      pages: view.pages,
+      appearance: view.appearance,
       actions: (this.config.actions || []).map(({ id, label }) => ({ id, label })),
     };
   }

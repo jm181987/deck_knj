@@ -6,68 +6,79 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.8.0">
+<link rel="stylesheet" href="/css/app.css?v=0.9.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
-  <div class="brand">DECK <span>KNJ</span> <em>Editor</em></div>
+  <div class="brand">DECK <span>KNJ</span> <em data-i18n="Editor">Editor</em></div>
   <div id="status" class="save-state">Cargando…</div>
   <div class="spacer"></div>
-  <button id="save" class="primary">Guardar</button>
+  <div id="editor-lang"></div>
+  <button id="save" class="primary" data-i18n="Guardar">Guardar</button>
 </header>
+<div id="update-slot"></div>
 
 <main class="editor-layout">
   <aside class="editor-col col-left">
+    <section class="panel-box layout-box">
+      <h2 data-i18n="Layout por teléfono">Layout por teléfono</h2>
+      <label class="field">
+        <select id="layout-select" aria-label="Layout por teléfono" data-i18n-aria="Layout por teléfono"></select>
+      </label>
+      <p id="layout-note" class="muted small layout-note"></p>
+      <button id="layout-use-shared" class="danger-ghost" hidden data-i18n="Usar compartido / borrar layout propio">Usar compartido / borrar layout propio</button>
+    </section>
+
     <section class="panel-box">
-      <h2>Páginas</h2>
+      <h2 data-i18n="Páginas">Páginas</h2>
       <div id="pages-list"></div>
       <div class="stack">
-        <button id="add-page">+ Página vacía</button>
+        <button id="add-page" data-i18n="+ Página vacía">+ Página vacía</button>
       </div>
-      <h3>Plantillas</h3>
+      <h3 data-i18n="Plantillas">Plantillas</h3>
       <div id="templates" class="stack"></div>
     </section>
 
     <details class="panel-box access-box">
-      <summary>Acceso y teléfono</summary>
-      <label class="field">Token admin
-        <span class="inline"><input id="admin-token" placeholder="Solo si entrás desde otro equipo">
-        <button id="admin-token-btn">Usar</button></span>
+      <summary data-i18n="Acceso y teléfono">Acceso y teléfono</summary>
+      <label class="field"><span data-i18n="Token admin">Token admin</span>
+        <span class="inline"><input id="admin-token" placeholder="Solo si entrás desde otro equipo" data-i18n-placeholder="Solo si entrás desde otro equipo">
+        <button id="admin-token-btn" data-i18n="Usar">Usar</button></span>
       </label>
       <div id="pairing-info" class="muted small">Cargando…</div>
-      <button id="regen-code">Generar código nuevo</button>
-      <h3>Teléfonos emparejados</h3>
+      <button id="regen-code" data-i18n="Generar código nuevo">Generar código nuevo</button>
+      <h3 data-i18n="Teléfonos emparejados">Teléfonos emparejados</h3>
       <ul id="devices" class="plain-list"></ul>
-      <h3>Acciones permitidas</h3>
-      <p class="muted small">Se definen en <code>data/config.json</code>, nunca desde el panel.</p>
+      <h3 data-i18n="Acciones permitidas">Acciones permitidas</h3>
+      <p class="muted small"><span data-i18n="Se definen en">Se definen en</span> <code>data/config.json</code><span data-i18n=", nunca desde el panel.">, nunca desde el panel.</span></p>
       <ul id="actions-list" class="plain-list"></ul>
     </details>
 
     <details class="panel-box ai-box">
-      <summary>IA: proveedores y claves</summary>
+      <summary data-i18n="IA: proveedores y claves">IA: proveedores y claves</summary>
       <div id="ai-config-info" class="muted small">Cargando…</div>
     </details>
 
     <details class="panel-box automation-box" open>
-      <summary>Automatización y casa</summary>
+      <summary data-i18n="Automatización y casa">Automatización y casa</summary>
       <div id="automation-info" class="muted small">Cargando…</div>
-      <h3>Reglas</h3>
+      <h3 data-i18n="Reglas">Reglas</h3>
       <div id="rules-list"></div>
-      <h3>Nueva regla</h3>
+      <h3 data-i18n="Nueva regla">Nueva regla</h3>
       <div id="rule-form"></div>
-      <h3>Historial</h3>
+      <h3 data-i18n="Historial">Historial</h3>
       <div id="rules-history" class="muted small">—</div>
     </details>
   </aside>
 
   <section class="editor-col col-center">
     <div class="preview-head">
-      <input id="page-name-input" aria-label="Nombre de la página" placeholder="Nombre de la página">
-      <button id="del-page" class="danger-ghost">Borrar página</button>
+      <input id="page-name-input" aria-label="Nombre de la página" data-i18n-aria="Nombre de la página" placeholder="Nombre de la página" data-i18n-placeholder="Nombre de la página">
+      <button id="del-page" class="danger-ghost" data-i18n="Borrar página">Borrar página</button>
     </div>
-    <div class="preview-toolbar" role="group" aria-label="Orientación de la vista previa">
-      <button id="orient-portrait" class="orient-btn" aria-pressed="true"><span class="orient-ico portrait"></span>Vertical</button>
-      <button id="orient-landscape" class="orient-btn" aria-pressed="false"><span class="orient-ico landscape"></span>Horizontal</button>
+    <div class="preview-toolbar" role="group" aria-label="Orientación de la vista previa" data-i18n-aria="Orientación de la vista previa">
+      <button id="orient-portrait" class="orient-btn" aria-pressed="true"><span class="orient-ico portrait"></span><span data-i18n="Vertical">Vertical</span></button>
+      <button id="orient-landscape" class="orient-btn" aria-pressed="false"><span class="orient-ico landscape"></span><span data-i18n="Horizontal">Horizontal</span></button>
     </div>
     <div class="phone-stage" id="phone-stage">
       <div class="phone-scaler" id="phone-scaler">
@@ -75,7 +86,7 @@
         <span class="phone-side-btn btn-vol-up" aria-hidden="true"></span>
         <span class="phone-side-btn btn-vol-down" aria-hidden="true"></span>
         <span class="phone-side-btn btn-power" aria-hidden="true"></span>
-        <div class="phone-screen">
+        <div class="phone-screen" id="phone-screen">
           <div class="phone-statusbar">
             <span id="status-time">--:--</span>
             <span class="phone-camera" aria-hidden="true"></span>
@@ -86,7 +97,7 @@
             </span>
           </div>
           <div class="phone-top"><span>DECK <b>KNJ</b></span><span id="preview-page-name"></span>
-            <span class="preview-conn"><i></i>conectado</span>
+            <span class="preview-conn"><i></i><span data-i18n="conectado">conectado</span></span>
             <span class="preview-top-btn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/></svg></span><span class="preview-top-btn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></span></div>
           <div id="preview"></div>
           <div class="phone-dots" id="preview-dots"></div>
@@ -95,21 +106,25 @@
       </div>
       </div>
     </div>
-    <p class="muted small center preview-hint">Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.</p>
+    <p class="muted small center preview-hint" data-i18n="Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.">Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.</p>
   </section>
 
   <aside class="editor-col col-right">
     <section class="panel-box">
-      <h2>Agregar widget</h2>
+      <h2 data-i18n="Agregar widget">Agregar widget</h2>
       <div id="palette"></div>
     </section>
     <section class="panel-box" id="settings-box">
-      <h2>Widget seleccionado</h2>
-      <div id="widget-settings"><p class="muted small">Ninguno. Tocá uno en la vista previa.</p></div>
+      <h2 data-i18n="Widget seleccionado">Widget seleccionado</h2>
+      <div id="widget-settings"><p class="muted small" data-i18n="Ninguno. Tocá uno en la vista previa.">Ninguno. Tocá uno en la vista previa.</p></div>
+    </section>
+    <section class="panel-box appearance-box">
+      <h2 data-i18n="Apariencia">Apariencia</h2>
+      <div id="appearance-settings"></div>
     </section>
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.8.0"></script>
+<script type="module" src="/js/editor.js?v=0.9.0"></script>
 </body>
 </html>

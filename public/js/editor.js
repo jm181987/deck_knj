@@ -1,17 +1,41 @@
-import { RENDERERS } from './widgets.js?v=0.8.0';
+import { RENDERERS } from './widgets.js?v=0.9.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.8.0';
-import { iconSvg } from './icons.js?v=0.8.0';
+  widgetHasUserData } from './reorder.js?v=0.9.0';
+import { iconSvg } from './icons.js?v=0.9.0';
+import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
+  getLang, initUpdateBanner, locale, mountLangSelector, t } from './i18n.js?v=0.9.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
 // Funciona desde localhost sin token, o con token admin (Coolify).
+// v0.9.0: i18n es/pt/en, layout por teléfono y apariencia en capas.
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let adminToken = localStorage.getItem('deck-admin-token');
-let registry = [], templates = [], config = null, stats = null, webhooks = {}, aiProviders = [];
+let registry = [], templates = [], config = null, stats = null, webhooks = {}, statsHistory = null, aiProviders = [];
 let selPage = 0, selWidget = null, dirty = false;
+// Layout en edición: 'shared' o 'device:<id>'. Todo el autoguardado va ahí.
+let currentLayout = 'shared';
+let layoutDevices = [];
+
+// Traducciones de widgets (frente widgets): si el módulo todavía no está,
+// se usa el texto original del registro sin romper el editor.
+let localizeWidgetDef = (def) => def;
+let localizeCategory = (cat) => cat;
+let localizePropLabel = (prop) => prop?.label || '';
+let localizeTemplate = (meta) => meta;
+import('./i18n-widgets.js?v=0.9.0').then((m) => {
+  if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
+  if (m.localizeCategory) localizeCategory = m.localizeCategory;
+  if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
+  if (m.localizeTemplate) localizeTemplate = m.localizeTemplate;
+  if (config) drawAll();
+}).catch(() => { /* sin módulo de widgets: textos originales */ });
+const localDef = (def) => (def ? localizeWidgetDef(def, getLang()) || def : def);
+const localCat = (cat) => localizeCategory(cat, getLang()) || cat;
+const localPropLabel = (prop) => localizePropLabel(prop, getLang()) || prop.label;
+const localTemplate = (meta) => localizeTemplate(meta, getLang()) || meta;
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -29,7 +53,7 @@ function setDirty(v, msg) {
   dirty = v;
   const el = $('#status');
   el.className = 'save-state' + (v ? ' dirty' : ' saved');
-  el.textContent = msg || (v ? '● Guardando…' : '✓ Guardado · el panel se actualiza solo');
+  el.textContent = msg || (v ? `● ${t('Guardando…')}` : t('✓ Guardado · el panel se actualiza solo'));
   if (v && config) {
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(saveConfig, 700);
@@ -37,45 +61,160 @@ function setDirty(v, msg) {
 }
 async function saveConfig() {
   if (!config) return;
-  const r = await api('/api/config', { method: 'PUT', body: JSON.stringify({ pages: config.pages }) });
-  if (r.ok) setDirty(false, '✓ Guardado · el panel se actualiza solo');
-  else {
+  const r = await api('/api/config', {
+    method: 'PUT',
+    body: JSON.stringify({
+      layout: currentLayout, pages: config.pages, appearance: config.appearance,
+    }),
+  });
+  if (r.ok) {
+    if (currentLayout.startsWith('device:')) {
+      config.hasOwnLayout = true;
+      drawLayoutSelector();
+    }
+    setDirty(false);
+  } else {
     dirty = true;
     const el = $('#status');
     el.className = 'save-state dirty';
-    el.textContent = '✗ ' + (r.errors?.join(' · ') || r.error || 'No se pudo guardar');
+    el.textContent = '✗ ' + (r.errors?.join(' · ') || r.error || t('No se pudo guardar'));
   }
 }
 
 async function load() {
   const w = await api('/api/widgets');
-  const cfg = await api('/api/config');
+  const cfg = await api(`/api/config?layout=${encodeURIComponent(currentLayout)}`);
   if (!w.ok || !cfg.ok) {
     $('#status').className = 'save-state dirty';
-    $('#status').textContent = 'Sin acceso: abrí «Acceso y teléfono» y pegá el token admin.';
+    $('#status').textContent = t('Sin acceso: abrí «Acceso y teléfono» y pegá el token admin.');
     document.querySelector('.access-box').open = true;
     return;
   }
   registry = w.widgets; templates = w.templates;
   config = cfg;
+  currentLayout = cfg.layout || currentLayout;
+  if (Array.isArray(cfg.devices)) layoutDevices = cfg.devices;
   const ai = await api('/api/ai/providers').catch(() => null);
   if (ai?.ok) aiProviders = ai.providers;
   loadAiConfig();
   loadAutomation();
   const s = await api('/api/stats');
-  if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; }
+  if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; statsHistory = s.history || null; }
   setDirty(false);
   drawAll();
   loadPairing();
 }
 
-function drawAll() { drawPages(); drawPalette(); drawPreview(); drawSettings(); }
+function drawAll() {
+  drawLayoutSelector(); drawPages(); drawPalette();
+  drawPreview(); drawSettings(); drawAppearance();
+}
+
+// ---- Layout por teléfono ----
+function ownLayoutDeviceIds() {
+  const own = new Set();
+  const layouts = config?.layouts;
+  const entries = Array.isArray(layouts) ? layouts
+    : layouts && typeof layouts === 'object'
+      ? Object.entries(layouts).map(([layout, v]) =>
+        (v && typeof v === 'object' ? { layout, ...v } : { layout, hasOwnLayout: Boolean(v) }))
+      : [];
+  for (const entry of entries) {
+    if (typeof entry === 'string') {
+      // Backend: layouts = [deviceId, ...] con layout propio.
+      own.add(entry.startsWith('device:') ? entry.slice(7) : entry);
+      continue;
+    }
+    const id = entry.deviceId || entry.id
+      || (String(entry.layout || '').startsWith('device:')
+        ? String(entry.layout).slice(7) : null);
+    if (id && entry.hasOwnLayout !== false && entry.own !== false) own.add(id);
+  }
+  for (const dev of layoutDevices) if (dev.hasOwnLayout) own.add(dev.id);
+  if (currentLayout.startsWith('device:') && config?.hasOwnLayout) {
+    own.add(currentLayout.slice(7));
+  }
+  return own;
+}
+const layoutDeviceName = (id) =>
+  layoutDevices.find((d) => d.id === id)?.name || id;
+
+function drawLayoutSelector() {
+  const select = $('#layout-select');
+  if (!select || !config) return;
+  const own = ownLayoutDeviceIds();
+  select.innerHTML = `<option value="shared">${esc(t('Compartido (todos los teléfonos)'))}</option>`
+    + layoutDevices.map((dev) => `<option value="device:${esc(dev.id)}">${
+      esc(own.has(dev.id)
+        ? t('{name} (layout propio)', { name: dev.name })
+        : t('{name} (usa el compartido)', { name: dev.name }))}</option>`).join('');
+  select.value = currentLayout;
+  if (select.value !== currentLayout) select.value = 'shared';
+  const note = $('#layout-note');
+  const useShared = $('#layout-use-shared');
+  if (currentLayout === 'shared') {
+    note.textContent = t('Editando el layout compartido: se aplica a los teléfonos sin layout propio.');
+    useShared.hidden = true;
+  } else {
+    const id = currentLayout.slice(7);
+    const hasOwn = own.has(id);
+    note.textContent = t('Editando el layout de {name}: solo afecta a ese teléfono.',
+      { name: layoutDeviceName(id) })
+      + (hasOwn ? '' : ` ${t('Este teléfono todavía usa el layout compartido; al guardar, se crea su layout propio.')}`);
+    useShared.hidden = !hasOwn;
+  }
+}
+
+async function switchLayout(next) {
+  if (!config || next === currentLayout) { drawLayoutSelector(); return; }
+  if (dirty) {
+    clearTimeout(autosaveTimer);
+    await saveConfig();
+    if (dirty) { drawLayoutSelector(); return; } // no perder cambios
+  }
+  const cfg = await api(`/api/config?layout=${encodeURIComponent(next)}`);
+  if (!cfg.ok) {
+    $('#status').className = 'save-state dirty';
+    $('#status').textContent = `✗ ${cfg.error || t('No se pudo cargar el layout.')}`;
+    drawLayoutSelector();
+    return;
+  }
+  config = cfg;
+  currentLayout = cfg.layout || next;
+  if (Array.isArray(cfg.devices)) layoutDevices = cfg.devices;
+  selPage = 0; selWidget = null;
+  setDirty(false);
+  drawAll();
+}
+$('#layout-select').onchange = (e) => switchLayout(e.target.value);
+$('#layout-use-shared').onclick = async () => {
+  if (!currentLayout.startsWith('device:')) return;
+  const id = currentLayout.slice(7);
+  if (!confirm(t('¿Borrar el layout propio de {name} y volver al compartido?',
+    { name: layoutDeviceName(id) }))) return;
+  const r = await api(`/api/config/layout?layout=${encodeURIComponent(currentLayout)}`,
+    { method: 'DELETE' });
+  if (!r.ok) {
+    $('#status').className = 'save-state dirty';
+    $('#status').textContent = `✗ ${r.error || t('No se pudo borrar el layout propio.')}`;
+    return;
+  }
+  currentLayout = 'shared';
+  const cfg = await api('/api/config?layout=shared');
+  if (cfg.ok) {
+    config = cfg;
+    if (Array.isArray(cfg.devices)) layoutDevices = cfg.devices;
+  }
+  selPage = 0; selWidget = null;
+  drawAll();
+  setDirty(false, `✓ ${t('Layout propio borrado. Ahora editás el compartido.')}`);
+};
 
 function drawPages() {
   $('#pages-list').innerHTML = config.pages.map((p, i) =>
     `<div class="page-item ${i === selPage ? 'on' : ''}" data-page="${i}" role="button" tabindex="0">
-       <span class="drag-handle" data-drag-page="${i}" title="Arrastrar para ordenar" aria-label="Arrastrar página">⠿</span>
-       <span class="page-item-name">${esc(p.name)}</span><span class="count">${p.widgets.length} widgets</span></div>`).join('');
+       <span class="drag-handle" data-drag-page="${i}" title="${esc(t('Arrastrar para ordenar'))}" aria-label="${esc(t('Arrastrar página'))}">⠿</span>
+       <span class="page-item-name">${esc(p.name)}</span><span class="count">${esc(t('{n} widgets', { n: p.widgets.length }))}</span></div>`).join('');
   $('#pages-list').querySelectorAll('[data-page]').forEach((b) => {
     b.onclick = (e) => {
       if (e.target.closest('[data-drag-page]')) return;
@@ -91,19 +230,22 @@ function drawPages() {
       selPage = to; selWidget = null;
       setDirty(true); drawAll();
     }));
-  $('#templates').innerHTML = templates.map((t) =>
-    `<button class="template-btn" data-template="${t.id}"><b>+ ${esc(t.name)}</b><span>${esc(t.description || '')}</span></button>`).join('');
+  $('#templates').innerHTML = templates.map((tpl) => {
+    const local = localTemplate(tpl);
+    return `<button class="template-btn" data-template="${tpl.id}"><b>+ ${esc(local.name)}</b><span>${esc(local.description || '')}</span></button>`;
+  }).join('');
   $('#templates').querySelectorAll('[data-template]').forEach((b) => b.onclick = async () => {
     const r = await api(`/api/templates/${b.dataset.template}`);
     if (!r.ok) return;
     const existing = config.pages.findIndex((pg) => pg.name === r.page.name);
     if (existing >= 0) {
       // Nunca pisar sin aviso: reemplazar o agregar como copia.
-      if (confirm(`Ya existe una página «${r.page.name}».\nAceptar: reemplazarla por la plantilla.\nCancelar: agregarla como copia.`)) {
+      if (confirm(t('Ya existe una página «{name}».\nAceptar: reemplazarla por la plantilla.\nCancelar: agregarla como copia.',
+        { name: r.page.name }))) {
         config.pages[existing] = r.page;
         selPage = existing;
       } else {
-        r.page.name = `${r.page.name} (copia)`;
+        r.page.name = t('{name} (copia)', { name: r.page.name });
         config.pages.push(r.page);
         selPage = config.pages.length - 1;
       }
@@ -115,7 +257,7 @@ function drawPages() {
   });
   $('#actions-list').innerHTML = config.actions.length
     ? config.actions.map((a) => `<li><code>${esc(a.id)}</code> — ${esc(a.label)}</li>`).join('')
-    : '<li class="muted">Sin acciones todavía.</li>';
+    : `<li class="muted">${esc(t('Sin acciones todavía.'))}</li>`;
 }
 
 let paletteQuery = '';
@@ -123,21 +265,28 @@ const paletteOpen = new Set(['Este dispositivo']);
 function drawPalette() {
   const box = $('#palette');
   const q = paletteQuery.trim().toLowerCase();
-  const matches = (w) => !q || `${w.name} ${w.description} ${w.category}`.toLowerCase().includes(q);
+  const matches = (w) => {
+    if (!q) return true;
+    const local = localDef(w);
+    return `${w.name} ${w.description} ${w.category} ${local.name} ${local.description || ''} ${localCat(w.category)}`
+      .toLowerCase().includes(q);
+  };
   const categories = [...new Set(registry.map((w) => w.category))];
   const groupsHtml = categories.map((cat) => {
     const items = registry.filter((w) => w.category === cat && matches(w));
     if (!items.length) return '';
     const open = q || paletteOpen.has(cat);
     return `<details class="palette-cat" data-cat="${esc(cat)}" ${open ? 'open' : ''}>
-      <summary>${esc(cat)}<span class="count">${items.length}</span></summary>
-      <div class="palette-grid">${items.map((w) =>
-        `<button class="palette-btn" data-add="${w.id}"><b><span class="w-icon">${iconSvg(w.icon || '')}</span>${esc(w.name)}</b><span>${esc(w.description)}</span></button>`).join('')}
+      <summary>${esc(localCat(cat))}<span class="count">${items.length}</span></summary>
+      <div class="palette-grid">${items.map((w) => {
+        const local = localDef(w);
+        return `<button class="palette-btn" data-add="${w.id}"><b><span class="w-icon">${iconSvg(w.icon || '')}</span>${esc(local.name)}</b><span>${esc(local.description || '')}</span></button>`;
+      }).join('')}
       </div></details>`;
   }).join('');
   box.innerHTML = `<input class="palette-search" id="palette-search" type="search"
-      placeholder="Buscar entre ${registry.length} widgets…" value="${esc(paletteQuery)}" aria-label="Buscar widgets">`
-    + (groupsHtml || '<p class="palette-empty">Ningún widget coincide con la búsqueda.</p>');
+      placeholder="${esc(t('Buscar entre {n} widgets…', { n: registry.length }))}" value="${esc(paletteQuery)}" aria-label="${esc(t('Buscar widgets'))}">`
+    + (groupsHtml || `<p class="palette-empty">${esc(t('Ningún widget coincide con la búsqueda.'))}</p>`);
   const search = box.querySelector('#palette-search');
   search.oninput = () => {
     paletteQuery = search.value;
@@ -166,15 +315,19 @@ function drawPreview() {
   $('#preview-page-name').textContent = p.name;
   $('#preview-dots').innerHTML = config.pages.map((_, i) =>
     `<i class="${i === selPage ? 'on' : ''}"></i>`).join('');
+  // Apariencia global en la raíz de la vista previa (como :root en el panel).
+  applyAppearance($('#phone-screen'), config.appearance);
   const grid = document.createElement('div');
   grid.className = 'grid';
+  applyAppearance(grid, p.appearance);
   for (const w of p.widgets) {
     const el = document.createElement('div');
     el.className = `widget span-${w.span || '1x1'}${w.id === selWidget ? ' selected' : ''}`;
-    el.title = 'Tocá para editar';
+    el.title = t('Tocá para editar');
+    applyAppearance(el, w.appearance);
     grid.appendChild(el);
     RENDERERS[w.type]?.mount(el, {
-      id: 'preview-' + w.id, props: w.props || {}, stats, webhooks,
+      id: 'preview-' + w.id, props: w.props || {}, stats, webhooks, history: statsHistory,
       mode: config.mode,
       // Preview: lecturas reales (proxy/QR), acciones bloqueadas.
       api: async (path, opts) => (path.startsWith('/api/proxy') || path.startsWith('/api/qr')
@@ -182,10 +335,11 @@ function drawPreview() {
           || path.startsWith('/api/ha/') || path.startsWith('/api/mqtt/'))
           && (!opts || !opts.method || opts.method === 'GET'))
         ? api(path, opts)
-        : { ok: false, error: 'Vista previa: no ejecuta' }),
+        : { ok: false, error: t('Vista previa: no ejecuta') }),
       toast: () => {},
     });
     el.dataset.widgetId = w.id;
+    el.dataset.widgetType = w.type;
     // Controles del editor sobre el módulo. Los widgets asíncronos
     // reescriben su innerHTML al cargar: el observador repone los
     // controles para que eliminar/arrastrar nunca desaparezcan.
@@ -195,8 +349,8 @@ function drawPreview() {
       const del = document.createElement('button');
       del.className = 'widget-delete';
       del.type = 'button';
-      del.title = 'Eliminar módulo (Supr)';
-      del.setAttribute('aria-label', 'Eliminar módulo');
+      del.title = t('Eliminar módulo (Supr)');
+      del.setAttribute('aria-label', t('Eliminar módulo'));
       del.innerHTML = iconSvg('trash');
       del.onclick = (e) => { e.stopPropagation(); deleteSelectedWidget(); };
       controls.appendChild(del);
@@ -204,8 +358,8 @@ function drawPreview() {
     const handle = document.createElement('span');
     handle.className = 'drag-handle widget-drag';
     handle.textContent = '⠿';
-    handle.title = 'Arrastrar para ordenar';
-    handle.setAttribute('aria-label', 'Arrastrar widget');
+    handle.title = t('Arrastrar para ordenar');
+    handle.setAttribute('aria-label', t('Arrastrar widget'));
     controls.appendChild(handle);
     el.appendChild(controls);
     const observer = new MutationObserver(() => {
@@ -226,22 +380,167 @@ function drawPreview() {
   if (!p.widgets.length) {
     grid.innerHTML = `<div class="widget span-2x2 empty-state">
       <span class="w-icon big-icon">${iconSvg('layers')}</span>
-      <div class="empty-title">Página vacía</div>
-      <div class="sub">Agregá módulos desde la paleta de la derecha y ordenalos arrastrando.</div></div>`;
+      <div class="empty-title">${esc(t('Página vacía'))}</div>
+      <div class="sub">${esc(t('Agregá módulos desde la paleta de la derecha y ordenalos arrastrando.'))}</div></div>`;
   }
   $('#preview').replaceChildren(grid);
+}
+
+// ---- Apariencia: global, página actual y widget seleccionado ----
+const APPEARANCE_FIELDS = [
+  ['accent', 'Color de acento',
+    { blue: 'Azul', violet: 'Violeta', green: 'Verde', amber: 'Ámbar', rose: 'Rosa', cyan: 'Cian' }],
+  ['radius', 'Radio', { sharp: 'Recto', soft: 'Suave', round: 'Redondeado' }],
+  ['density', 'Densidad', { compact: 'Compacta', normal: 'Normal', roomy: 'Amplia' }],
+  ['fontScale', 'Tamaño de fuente', { small: 'Pequeña', normal: 'Normal', large: 'Grande' }],
+  ['surface', 'Superficie',
+    { solid: 'Sólida', glass: 'Vidrio', outline: 'Contorno', gradient: 'Degradado' }],
+];
+function appearanceFieldsHtml(scope, appearance, { inherit = false } = {}) {
+  return APPEARANCE_FIELDS.map(([field, label, values]) => {
+    const current = appearance?.[field]
+      || (inherit ? '' : APPEARANCE_DEFAULTS[field]);
+    return `<label class="field">${esc(t(label))}
+      <select data-appearance-scope="${scope}" data-appearance-field="${field}">
+        ${inherit ? `<option value="" ${current === '' ? 'selected' : ''}>${esc(t('Heredar'))}</option>` : ''}
+        ${APPEARANCE_OPTIONS[field].map((value) =>
+          `<option value="${value}" ${current === value ? 'selected' : ''}>${esc(t(values[value]))}</option>`).join('')}
+      </select></label>`;
+  }).join('');
+}
+function bindAppearanceFields(root) {
+  root.querySelectorAll('[data-appearance-field]').forEach((select) => {
+    select.onchange = () => {
+      const { appearanceScope: scope, appearanceField: field } = select.dataset;
+      const value = select.value;
+      if (scope === 'global') {
+        config.appearance = { ...APPEARANCE_DEFAULTS, ...config.appearance };
+        config.appearance[field] = value;
+        applyAppearance($('#phone-screen'), config.appearance);
+      } else if (scope === 'page') {
+        const p = page();
+        p.appearance = { ...(p.appearance || {}) };
+        if (value) p.appearance[field] = value; else delete p.appearance[field];
+        if (!Object.keys(p.appearance).length) delete p.appearance;
+        applyAppearance($('#preview .grid'), p.appearance);
+      } else if (scope === 'widget') {
+        const w = widget();
+        if (!w) return;
+        w.appearance = { ...(w.appearance || {}) };
+        if (value) w.appearance[field] = value; else delete w.appearance[field];
+        if (!Object.keys(w.appearance).length) delete w.appearance;
+        applyAppearance(
+          document.querySelector(`#preview .widget[data-widget-id="${w.id}"]`),
+          w.appearance);
+      }
+      setDirty(true);
+    };
+  });
+}
+function drawAppearance() {
+  const box = $('#appearance-settings');
+  if (!box || !config) return;
+  box.innerHTML = `<h3>${esc(currentLayout === 'shared' ? t('Global') : t('De este teléfono'))}</h3>`
+    + appearanceFieldsHtml('global', config.appearance)
+    + `<h3>${esc(t('Página actual'))}</h3>`
+    + appearanceFieldsHtml('page', page()?.appearance, { inherit: true });
+  bindAppearanceFields(box);
+}
+
+// ---- Smart Stack: hijos en props.items, sin stacks anidados ----
+function stackSettingsHtml(w) {
+  const items = Array.isArray(w.props?.items) ? w.props.items : [];
+  const interval = w.props?.interval ?? w.props?.intervalSec ?? 10;
+  const simpleTypes = registry.filter((def) => def.id !== 'smart-stack');
+  const rows = items.map((item, i) => {
+    const def = registry.find((r) => r.id === item.type);
+    const name = def ? localDef(def).name : item.type;
+    return `<div class="stack-item">
+      <span class="stack-item-name">${esc(name)}</span>
+      <select data-stack-span="${i}" aria-label="${esc(t('Tamaño'))}">
+        ${['1x1', '2x1', '1x2', '2x2'].map((s) =>
+          `<option value="${s}" ${(item.span || '1x1') === s ? 'selected' : ''}>${s}</option>`).join('')}
+      </select>
+      <button type="button" data-stack-up="${i}" ${i === 0 ? 'disabled' : ''} title="${esc(t('Subir'))}" aria-label="${esc(t('Subir'))}">↑</button>
+      <button type="button" data-stack-down="${i}" ${i === items.length - 1 ? 'disabled' : ''} title="${esc(t('Bajar'))}" aria-label="${esc(t('Bajar'))}">↓</button>
+      <button type="button" data-stack-remove="${i}" class="danger-ghost" title="${esc(t('Quitar'))}" aria-label="${esc(t('Quitar'))}">✕</button>
+    </div>`;
+  }).join('');
+  return `<div class="stack-settings">
+    <label class="field">${esc(t('Intervalo (segundos)'))}
+      <input data-stack-interval inputmode="numeric" type="number" min="3" max="300"
+        value="${esc(interval)}"></label>
+    <h3>${esc(t('Widgets de la pila'))}</h3>
+    <p class="muted small">${esc(t('La pila rota entre estos widgets en el panel.'))}</p>
+    ${rows || `<p class="muted small">${esc(t('Sin widgets todavía: agregá el primero.'))}</p>`}
+    <div class="stack-add">
+      <select data-stack-add-type aria-label="${esc(t('Agregar widget'))}">
+        <option value="">${esc(t('— elegir widget —'))}</option>
+        ${simpleTypes.map((def) =>
+          `<option value="${esc(def.id)}">${esc(localDef(def).name)}</option>`).join('')}
+      </select>
+      <button type="button" data-stack-add>${esc(t('Agregar'))}</button>
+    </div>
+  </div>`;
+}
+function bindStackSettings(box, w) {
+  w.props = w.props || {};
+  if (!Array.isArray(w.props.items)) w.props.items = [];
+  const refresh = () => { setDirty(true); drawPreview(); drawSettings(); };
+  const intervalInput = box.querySelector('[data-stack-interval]');
+  if (intervalInput) intervalInput.oninput = () => {
+    const seconds = Math.max(3, Math.min(300, Number(intervalInput.value) || 10));
+    w.props.intervalSec = seconds;
+    delete w.props.interval;
+    setDirty(true); drawPreview();
+  };
+  box.querySelectorAll('[data-stack-span]').forEach((select) => {
+    select.onchange = () => {
+      w.props.items[Number(select.dataset.stackSpan)].span = select.value;
+      refresh();
+    };
+  });
+  box.querySelectorAll('[data-stack-up]').forEach((b) => b.onclick = () => {
+    const i = Number(b.dataset.stackUp);
+    [w.props.items[i - 1], w.props.items[i]] = [w.props.items[i], w.props.items[i - 1]];
+    refresh();
+  });
+  box.querySelectorAll('[data-stack-down]').forEach((b) => b.onclick = () => {
+    const i = Number(b.dataset.stackDown);
+    [w.props.items[i + 1], w.props.items[i]] = [w.props.items[i], w.props.items[i + 1]];
+    refresh();
+  });
+  box.querySelectorAll('[data-stack-remove]').forEach((b) => b.onclick = () => {
+    w.props.items.splice(Number(b.dataset.stackRemove), 1);
+    refresh();
+  });
+  const addBtn = box.querySelector('[data-stack-add]');
+  if (addBtn) addBtn.onclick = () => {
+    const type = box.querySelector('[data-stack-add-type]').value;
+    if (!type || type === 'smart-stack') return;
+    const def = registry.find((r) => r.id === type);
+    const props = {};
+    for (const prop of def?.props || []) if (prop.default != null) props[prop.key] = prop.default;
+    w.props.items.push({ id: uid(), type, span: def?.defaultSpan || '1x1', props });
+    refresh();
+  };
 }
 
 function drawSettings() {
   const box = $('#widget-settings');
   const w = widget();
-  if (!w) { box.innerHTML = '<p class="muted small">Ninguno. Tocá uno en la vista previa.</p>'; return; }
-  const def = registry.find((r) => r.id === w.type) || { name: w.type, props: [] };
+  if (!w) { box.innerHTML = `<p class="muted small">${esc(t('Ninguno. Tocá uno en la vista previa.'))}</p>`; return; }
+  const rawDef = registry.find((r) => r.id === w.type) || { name: w.type, props: [] };
+  const def = localDef(rawDef);
   const wi = page().widgets.indexOf(w);
-  const propFields = (def.props || []).map((p) => {
+  const isStack = w.type === 'smart-stack';
+  const propFields = (rawDef.props || [])
+    .filter((p) => !isStack || !['interval', 'intervalSec', 'items'].includes(p.key))
+    .map((p) => {
+    const label = localPropLabel(p);
     if (p.type === 'action') {
-      return `<label class="field">${esc(p.label)}
-        <select data-prop="${p.key}"><option value="">— elegir —</option>
+      return `<label class="field">${esc(label)}
+        <select data-prop="${p.key}"><option value="">${esc(t('— elegir —'))}</option>
         ${config.actions.map((a) => `<option value="${esc(a.id)}" ${w.props?.[p.key] === a.id ? 'selected' : ''}>${esc(a.label)}</option>`).join('')}
         </select></label>`;
     }
@@ -249,46 +548,50 @@ function drawSettings() {
       const current = w.props?.[p.key] || '';
       const opts = haEntities.length ? haEntities : (current
         ? [{ entityId: current, name: current, state: '' }] : []);
-      return `<label class="field">${esc(p.label)}
-        <select data-prop="${p.key}"><option value="">— elegir (descubrí entidades en Automatización y casa) —</option>
+      return `<label class="field">${esc(label)}
+        <select data-prop="${p.key}"><option value="">${esc(t('— elegir (descubrí entidades en Automatización y casa) —'))}</option>
         ${opts.map((e) => `<option value="${esc(e.entityId)}" ${current === e.entityId ? 'selected' : ''}>${esc(e.name)} (${esc(e.entityId)})</option>`).join('')}
         </select></label>`;
     }
     if (p.type === 'automation-rule') {
       const current = w.props?.[p.key] || '';
-      return `<label class="field">${esc(p.label)}
-        <select data-prop="${p.key}"><option value="">— elegir regla —</option>
+      return `<label class="field">${esc(label)}
+        <select data-prop="${p.key}"><option value="">${esc(t('— elegir regla —'))}</option>
         ${automationRules.map((r) => `<option value="${esc(r.id)}" ${current === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
         </select></label>`;
     }
     if (p.type === 'ai-provider') {
       const current = w.props?.[p.key] ?? p.default ?? 'principal';
-      const opts = aiProviders.length ? aiProviders : [{ id: 'principal', name: 'Principal', configured: false }];
-      return `<label class="field">${esc(p.label)}
+      const opts = aiProviders.length ? aiProviders
+        : [{ id: 'principal', name: t('Principal'), configured: false }];
+      return `<label class="field">${esc(label)}
         <select data-prop="${p.key}">
-        ${opts.map((a) => `<option value="${esc(a.id)}" ${current === a.id ? 'selected' : ''}>${esc(a.name)}${a.configured ? '' : ' (sin clave)'}</option>`).join('')}
+        ${opts.map((a) => `<option value="${esc(a.id)}" ${current === a.id ? 'selected' : ''}>${esc(a.configured ? a.name : t('{name} (sin clave)', { name: a.name }))}</option>`).join('')}
         </select></label>`;
     }
     if (p.type === 'textarea') {
-      return `<label class="field">${esc(p.label)}
+      return `<label class="field">${esc(label)}
         <textarea data-prop="${p.key}" rows="2">${esc(w.props?.[p.key] ?? p.default ?? '')}</textarea></label>`;
     }
-    return `<label class="field">${esc(p.label)}
+    return `<label class="field">${esc(label)}
       <input data-prop="${p.key}" ${p.type === 'number' ? 'inputmode="decimal"' : ''}
         value="${esc(w.props?.[p.key] ?? p.default ?? '')}" placeholder="${p.type === 'url' ? 'https://…' : ''}"></label>`;
   }).join('');
   box.innerHTML = `
     <p style="margin:0 0 .7rem"><strong>${esc(def.name)}</strong>
-      <span class="muted small">· posición ${wi + 1} de ${page().widgets.length}</span></p>
-    <div class="field">Tamaño
+      <span class="muted small">· ${esc(t('posición {i} de {n}', { i: wi + 1, n: page().widgets.length }))}</span></p>
+    <div class="field">${esc(t('Tamaño'))}
       <div class="span-picker">${['1x1', '2x1', '1x2', '2x2'].map((s) =>
         `<button data-span="${s}" class="${(w.span || '1x1') === s ? 'on' : ''}">${s}</button>`).join('')}
       </div></div>
     ${propFields}
+    ${isStack ? stackSettingsHtml(w) : ''}
+    <h3>${esc(t('Apariencia del widget'))}</h3>
+    ${appearanceFieldsHtml('widget', w.appearance, { inherit: true })}
     <div class="settings-actions">
-      <button data-up ${wi === 0 ? 'disabled' : ''}>↑ Antes</button>
-      <button data-down ${wi === page().widgets.length - 1 ? 'disabled' : ''}>↓ Después</button>
-      <button data-del class="danger-ghost">Eliminar módulo</button>
+      <button data-up ${wi === 0 ? 'disabled' : ''}>${esc(t('↑ Antes'))}</button>
+      <button data-down ${wi === page().widgets.length - 1 ? 'disabled' : ''}>${esc(t('↓ Después'))}</button>
+      <button data-del class="danger-ghost">${esc(t('Eliminar módulo'))}</button>
     </div>`;
   box.querySelectorAll('[data-span]').forEach((b) => b.onclick = () => {
     w.span = b.dataset.span; setDirty(true); drawPreview(); drawSettings();
@@ -298,6 +601,8 @@ function drawSettings() {
     w.props[input.dataset.prop] = input.value;
     setDirty(true); drawPreview();
   });
+  if (isStack) bindStackSettings(box, w);
+  bindAppearanceFields(box);
   box.querySelector('[data-up]').onclick = () => {
     [page().widgets[wi - 1], page().widgets[wi]] = [page().widgets[wi], page().widgets[wi - 1]];
     setDirty(true); drawAll();
@@ -309,7 +614,10 @@ function drawSettings() {
   box.querySelector('[data-del]').onclick = () => deleteSelectedWidget();
 }
 
-const KIND_LABEL = { lan: 'Wi-Fi', tailscale: 'Tailscale', local: 'Esta PC', public: 'Pública', other: 'Red', 'link-local': 'Red local' };
+const kindLabel = (kind) => ({
+  lan: 'Wi-Fi', tailscale: 'Tailscale', local: t('Esta PC'),
+  public: t('Pública'), other: t('Red'), 'link-local': t('Red local'),
+}[kind] || kind);
 // Drag and drop con Pointer Events (mouse y touch): fantasma que sigue al
 // puntero e indicador de dónde cae. Al soltar, reordena y autoguardada.
 function attachDrag(handle, getItems, onDrop) {
@@ -367,20 +675,31 @@ async function loadPairing() {
   const r = await api('/api/pairing');
   if (!r.ok) { $('#pairing-info').textContent = r.error; return; }
   const urls = (r.connections || []).map((u) =>
-    `<li><span class="kind-tag">${esc(KIND_LABEL[u.kind] || u.kind)}</span> <code>${esc(u.url)}</code></li>`).join('');
+    `<li><span class="kind-tag">${esc(kindLabel(u.kind))}</span> <code>${esc(u.url)}</code></li>`).join('');
   $('#pairing-info').innerHTML =
     (r.qrSvg ? `<div class="qr-box">${r.qrSvg}</div>
-      <p class="muted small center">Escaneá con la cámara del teléfono o desde la app Deck KNJ.</p>` : '')
-    + `Código para emparejar (un solo uso):<br><span class="code-big">${esc(r.code)}</span>`
+      <p class="muted small center">${esc(t('Escaneá con la cámara del teléfono o desde la app Deck KNJ.'))}</p>` : '')
+    + `${esc(t('Código para emparejar (un solo uso):'))}<br><span class="code-big">${esc(r.code)}</span>`
     + (urls ? `<ul class="plain-list conn-list">${urls}</ul>` : '')
-    + (r.mdns ? `<p class="muted small">Descubrimiento mDNS activo: <code>${esc(r.mdns.service)}</code></p>` : '')
-    + `<div id="adb-info" class="muted small">USB: revisando adb…</div>`;
+    + (r.mdns ? `<p class="muted small">${esc(t('Descubrimiento mDNS activo:'))} <code>${esc(r.mdns.service)}</code></p>` : '')
+    + `<div id="adb-info" class="muted small">${esc(t('USB: revisando adb…'))}</div>`;
   loadAdb();
   const d = await api('/api/devices');
+  if (d.ok && Array.isArray(d.devices)) {
+    // Nombres para el selector de layout sin pisar hasOwnLayout de config.
+    const known = new Map(layoutDevices.map((dev) => [dev.id, dev]));
+    layoutDevices = d.devices.map((dev) => ({ ...known.get(dev.id), ...dev,
+      hasOwnLayout: dev.hasOwnLayout ?? known.get(dev.id)?.hasOwnLayout }));
+    drawLayoutSelector();
+  }
   $('#devices').innerHTML = d.ok && d.devices.length
-    ? d.devices.map((dev) => `<li>${esc(dev.name)} <span class="muted small">desde ${esc(dev.createdAt.slice(0, 10))}</span>
-        <button data-revoke="${esc(dev.id)}">Revocar</button></li>`).join('')
-    : '<li class="muted">Ningún teléfono emparejado todavía.</li>';
+    ? d.devices.map((dev) => {
+      const since = dev.createdAt
+        ? new Date(dev.createdAt).toLocaleDateString(locale()) : '';
+      return `<li>${esc(dev.name)} <span class="muted small">${esc(t('desde {date}', { date: since }))}</span>
+        <button data-revoke="${esc(dev.id)}">${esc(t('Revocar'))}</button></li>`;
+    }).join('')
+    : `<li class="muted">${esc(t('Ningún teléfono emparejado todavía.'))}</li>`;
   $('#devices').querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
     await api(`/api/devices/${b.dataset.revoke}`, { method: 'DELETE' });
     loadPairing();
@@ -391,22 +710,24 @@ $('#page-name-input').oninput = (e) => {
   page().name = e.target.value;
   setDirty(true);
   $('#preview-page-name').textContent = e.target.value;
+  drawPages();
 };
 $('#del-page').onclick = () => {
-  if (config.pages.length <= 1) return alert('Tiene que quedar al menos una página.');
-  if (!confirm(`¿Borrar la página «${page().name}» con sus ${page().widgets.length} módulos?`)) return;
+  if (config.pages.length <= 1) return alert(t('Tiene que quedar al menos una página.'));
+  if (!confirm(t('¿Borrar la página «{name}» con sus {n} módulos?',
+    { name: page().name, n: page().widgets.length }))) return;
   const [removedPage] = config.pages.splice(selPage, 1);
   const removedIndex = selPage;
   selPage = Math.max(0, selPage - 1); selWidget = null;
   setDirty(true); drawAll();
-  showUndo(`Página «${removedPage.name}» eliminada.`, () => {
+  showUndo(t('Página «{name}» eliminada.', { name: removedPage.name }), () => {
     config.pages.splice(Math.min(removedIndex, config.pages.length), 0, removedPage);
     selPage = removedIndex; selWidget = null;
     setDirty(true); drawAll();
   });
 };
 $('#add-page').onclick = () => {
-  config.pages.push({ name: 'Nueva página', widgets: [] });
+  config.pages.push({ name: t('Nueva página'), widgets: [] });
   selPage = config.pages.length - 1; selWidget = null;
   setDirty(true); drawAll();
 };
@@ -416,22 +737,22 @@ async function loadAdb() {
   if (!box) return;
   const r = await api('/api/connection');
   if (!r.ok) { box.textContent = ''; return; }
-  if (r.mode === 'public') { box.textContent = 'USB/adb: solo en el agente local de tu PC.'; return; }
+  if (r.mode === 'public') { box.textContent = t('USB/adb: solo en el agente local de tu PC.'); return; }
   if (!r.adb.present) {
-    box.innerHTML = 'USB: adb no está instalado en esta PC. Instalá Android platform-tools para conectar por cable sin Wi-Fi.';
+    box.textContent = t('USB: adb no está instalado en esta PC. Instalá Android platform-tools para conectar por cable sin Wi-Fi.');
     return;
   }
   const ready = r.adb.devices.filter((d) => d.state === 'device');
   box.innerHTML = ready.length
-    ? `USB: ${ready.length} teléfono(s) listo(s). <button id="adb-reverse-btn">Activar USB (adb reverse)</button>`
-    : 'USB: adb está, pero ningún teléfono listo. Conectá el cable, activá depuración USB y aceptá la huella.';
+    ? `${esc(t('USB: {n} teléfono(s) listo(s).', { n: ready.length }))} <button id="adb-reverse-btn">${esc(t('Activar USB (adb reverse)'))}</button>`
+    : esc(t('USB: adb está, pero ningún teléfono listo. Conectá el cable, activá depuración USB y aceptá la huella.'));
   const btn = $('#adb-reverse-btn');
   if (btn) btn.onclick = async () => {
-    btn.disabled = true; btn.textContent = 'Activando…';
+    btn.disabled = true; btn.textContent = t('Activando…');
     const res = await api('/api/connection/adb-reverse', { method: 'POST' });
-    box.innerHTML = res.ok
-      ? `✓ USB activo: en el teléfono abrí <code>${esc(res.url)}</code> (o la app Deck KNJ con esa URL).`
-      : `✗ ${esc(res.error || 'No se pudo')}`;
+    box.textContent = res.ok
+      ? t('✓ USB activo: en el teléfono abrí {url} (o la app Deck KNJ con esa URL).', { url: res.url })
+      : `✗ ${res.error || t('No se pudo')}`;
   };
 }
 $('#regen-code').onclick = async () => { await api('/api/pairing/regenerate', { method: 'POST' }); loadPairing(); };
@@ -477,15 +798,19 @@ $('#orient-landscape').onclick = () => applyOrientation('landscape');
 applyOrientation(new URLSearchParams(location.search).get('orient')
   || localStorage.getItem('deck-preview-orientation'));
 const tickStatus = () => {
-  $('#status-time').textContent = new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+  $('#status-time').textContent = new Date()
+    .toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 };
 tickStatus();
 setInterval(tickStatus, 20000);
 fitPhone();
 requestAnimationFrame(fitPhone);
 if (new URLSearchParams(location.search).has('select')) {
+  const wanted = new URLSearchParams(location.search).get('select');
   const check = setInterval(() => {
-    const first = document.querySelector('#preview .widget[data-widget-id]');
+    const first = (wanted && document.querySelector(
+      `#preview .widget[data-widget-type="${CSS.escape(wanted)}"]`))
+      || document.querySelector('#preview .widget[data-widget-id]');
     if (first) { first.click(); clearInterval(check); }
   }, 300);
 }
@@ -501,6 +826,32 @@ if (new URLSearchParams(location.search).has('dragdemo')) {
   }, 300);
 }
 
+// Idioma: selector en el header. Al cambiar se re-dibuja todo sin perder
+// config, página ni widget seleccionado.
+const langSelect = mountLangSelector($('#editor-lang'), () => {
+  applyI18n(document);
+  if (langSelect) {
+    langSelect.value = getLang();
+    langSelect.setAttribute('aria-label', t('Idioma'));
+    langSelect.title = t('Idioma');
+  }
+  tickStatus();
+  initUpdateBanner({ api, mount: $('#update-slot') });
+  if (config) {
+    drawAll();
+    setDirty(dirty);
+    loadPairing();
+    loadAiConfig();
+    loadAutomation();
+  }
+});
+applyI18n(document);
+for (const id of ['#status', '#pairing-info', '#ai-config-info', '#automation-info']) {
+  const el = $(id);
+  if (el) el.textContent = t('Cargando…');
+}
+initUpdateBanner({ api, mount: $('#update-slot') });
+
 load();
 
 // Configuración IA: solo admin ve qué variables cargar. Nunca claves.
@@ -509,14 +860,14 @@ async function loadAiConfig() {
   if (!box) return;
   const r = await api('/api/ai/config-info').catch(() => null);
   if (!r?.ok) {
-    box.innerHTML = 'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para ver la configuración de IA.';
+    box.textContent = t('Sin acceso admin: pegá el token admin en «Acceso y teléfono» para ver la configuración de IA.');
     return;
   }
   const prov = r.providers.length
-    ? r.providers.map((a) => `<li><b>${esc(a.name)}</b> · ${esc(a.host)} · modelo ${esc(a.model || 'sin cargar')} · ${a.configured ? '✓ clave cargada en el agente' : '✗ sin clave configurada'}</li>`).join('')
-    : '<li>Sin proveedores todavía: cargá las variables de abajo en Coolify o en el entorno del agente y redeployá/reiniciá.</li>';
+    ? r.providers.map((a) => `<li><b>${esc(a.name)}</b> · ${esc(a.host)} · ${esc(t('modelo {model}', { model: a.model || t('sin cargar') }))} · ${esc(a.configured ? t('✓ clave cargada en el agente') : t('✗ sin clave configurada'))}</li>`).join('')
+    : `<li>${esc(t('Sin proveedores todavía: cargá las variables de abajo en Coolify o en el entorno del agente y redeployá/reiniciá.'))}</li>`;
   box.innerHTML = `<ul class="plain-list">${prov}</ul>
-    <p class="muted small">La clave vive solo en el agente: nunca en el panel ni en GitHub.</p>
+    <p class="muted small">${esc(t('La clave vive solo en el agente: nunca en el panel ni en GitHub.'))}</p>
     <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
 }
 
@@ -528,7 +879,7 @@ function showUndo(message, restore) {
   const toast = document.createElement('div');
   toast.className = 'undo-toast';
   toast.setAttribute('role', 'status');
-  toast.innerHTML = `<span>${esc(message)}</span><button type="button">Deshacer</button>`;
+  toast.innerHTML = `<span>${esc(message)}</span><button type="button">${esc(t('Deshacer'))}</button>`;
   document.body.appendChild(toast);
   undoState = { restore };
   toast.querySelector('button').onclick = () => {
@@ -542,9 +893,10 @@ function deleteSelectedWidget() {
   const w = widget();
   if (!w) return;
   const def = registry.find((r) => r.id === w.type);
-  const name = def?.name || w.type;
+  const name = def ? localDef(def).name : w.type;
   if (widgetHasUserData(w)
-      && !confirm(`«${name}» puede tener datos tuyos (notas/tareas). ¿Eliminar el módulo?`)) {
+      && !confirm(t('«{name}» puede tener datos tuyos (notas/tareas). ¿Eliminar el módulo?',
+        { name }))) {
     return;
   }
   const result = removeWidget(config.pages, selPage, w.id);
@@ -552,7 +904,7 @@ function deleteSelectedWidget() {
   config.pages = result.pages;
   selWidget = null;
   setDirty(true); drawAll();
-  showUndo(`Módulo «${name}» eliminado.`, () => {
+  showUndo(t('Módulo «{name}» eliminado.', { name }), () => {
     config.pages = restoreWidget(config.pages, result.removed);
     selPage = Math.min(result.removed.pageIndex, config.pages.length - 1);
     selWidget = result.removed.widget.id;
@@ -567,30 +919,36 @@ document.addEventListener('keydown', (e) => {
   deleteSelectedWidget();
 });
 
-// ---- Automatización y casa (v0.8.0): reglas, MQTT, Home Assistant ----
+// ---- Automatización y casa: reglas, MQTT, Home Assistant ----
 let automationRules = [], haEntities = [];
-const TRIGGER_LABEL = { schedule: 'Horario (cron)', webhook: 'Webhook entrante',
-  stat: 'Umbral de stat', 'ai-quota': 'Cuota IA', site: 'Sitio caído' };
-const ACTION_LABEL = { action: 'Acción permitida', webhook: 'Webhook saliente',
-  notify: 'Notificar al panel', page: 'Cambiar página', mqtt: 'Publicar MQTT',
-  ha: 'Home Assistant', log: 'Registrar evento' };
+const triggerLabel = (type) => ({
+  schedule: t('Horario (cron)'), webhook: t('Webhook entrante'),
+  stat: t('Umbral de stat'), 'ai-quota': t('Cuota IA'), site: t('Sitio caído'),
+}[type] || type);
+const actionLabel = (type) => ({
+  action: t('Acción permitida'), webhook: t('Webhook saliente'),
+  notify: t('Notificar al panel'), page: t('Cambiar página'),
+  mqtt: t('Publicar MQTT'), ha: 'Home Assistant', log: t('Registrar evento'),
+}[type] || type);
+const TRIGGER_TYPES = ['schedule', 'webhook', 'stat', 'ai-quota', 'site'];
+const ACTION_TYPES = ['action', 'webhook', 'notify', 'page', 'mqtt', 'ha', 'log'];
 const METRICS = ['cpu.percent', 'ram.usedPercent', 'disk.usedPercent',
   'temperature.celsius', 'pcBattery.percent', 'gpu.percent', 'load1',
   'device.battery', 'device.storagePercent'];
 function describeRule(r) {
-  const t = r.trigger, a = r.action;
-  const trig = t.type === 'schedule' ? `cron ${t.cron}`
-    : t.type === 'webhook' ? 'webhook con secreto'
-    : t.type === 'stat' ? `${t.metric} ${t.operator} ${t.threshold}`
-    : t.type === 'ai-quota' ? `cuota IA ≥ ${t.threshold}%`
-    : `sitio caído ${t.url}`;
-  const act = a.type === 'action' ? `acción ${a.actionId}`
+  const tr = r.trigger, a = r.action;
+  const trig = tr.type === 'schedule' ? `cron ${tr.cron}`
+    : tr.type === 'webhook' ? t('webhook con secreto')
+    : tr.type === 'stat' ? `${tr.metric} ${tr.operator} ${tr.threshold}`
+    : tr.type === 'ai-quota' ? t('cuota IA ≥ {n}%', { n: tr.threshold })
+    : t('sitio caído {url}', { url: tr.url });
+  const act = a.type === 'action' ? t('acción {id}', { id: a.actionId })
     : a.type === 'webhook' ? `POST ${a.url}`
-    : a.type === 'notify' ? `notificar «${a.message || ''}»`
-    : a.type === 'page' ? `página ${a.page}`
+    : a.type === 'notify' ? t('notificar «{message}»', { message: a.message || '' })
+    : a.type === 'page' ? t('página {page}', { page: a.page })
     : a.type === 'mqtt' ? `MQTT ${a.topic} = ${a.payload ?? ''}`
-    : a.type === 'ha' ? `HA ${a.entityId} ${a.service}` : 'registrar evento';
-  return `${trig} → ${act}${r.requiresApproval ? ' · requiere aprobación' : ''}`;
+    : a.type === 'ha' ? `HA ${a.entityId} ${a.service}` : t('registrar evento');
+  return `${trig} → ${act}${r.requiresApproval ? ` · ${t('requiere aprobación')}` : ''}`;
 }
 async function loadAutomation() {
   const info = $('#automation-info');
@@ -601,37 +959,41 @@ async function loadAutomation() {
     api('/api/automation/history').catch(() => null),
   ]);
   if (!cfg?.ok) {
-    info.innerHTML = 'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para gestionar reglas, MQTT y Home Assistant.';
+    info.textContent = t('Sin acceso admin: pegá el token admin en «Acceso y teléfono» para gestionar reglas, MQTT y Home Assistant.');
     return;
   }
   automationRules = rules?.rules || [];
   const mqtt = cfg.mqtt, ha = cfg.ha;
   info.innerHTML = `<ul class="plain-list">
     <li><b>MQTT:</b> ${mqtt.configured
-      ? `${mqtt.connected ? '● conectado' : '○ sin conexión'} a ${esc(mqtt.host)}:${mqtt.port} · ${mqtt.subscriptions.length} topics${mqtt.lastError ? `<br><span class="muted small">${esc(mqtt.lastError)}</span>` : ''}`
-      : 'sin configurar (DECK_MQTT_URL / DECK_MQTT_TOPICS)'}</li>
+      ? `${esc(t('{state} a {host}:{port} · {n} topics', {
+          state: mqtt.connected ? t('● conectado') : t('○ sin conexión'),
+          host: mqtt.host, port: mqtt.port, n: mqtt.subscriptions.length,
+        }))}${mqtt.lastError ? `<br><span class="muted small">${esc(mqtt.lastError)}</span>` : ''}`
+      : esc(t('sin configurar (DECK_MQTT_URL / DECK_MQTT_TOPICS)'))}</li>
     <li><b>Home Assistant:</b> ${ha.configured
-      ? `configurado (${esc(ha.host)})`
-      : esc(ha.error || 'sin configurar (DECK_HA_URL / DECK_HA_TOKEN)')}</li>
-    <li><b>Webhooks salientes:</b> ${cfg.webhookHosts.length
-      ? `hosts permitidos: ${cfg.webhookHosts.map(esc).join(', ')}`
-      : 'ningún host permitido todavía (DECK_WEBHOOK_HOSTS)'}</li>
+      ? esc(t('configurado ({host})', { host: ha.host }))
+      : esc(ha.error || t('sin configurar (DECK_HA_URL / DECK_HA_TOKEN)'))}</li>
+    <li><b>${esc(t('Webhooks salientes:'))}</b> ${cfg.webhookHosts.length
+      ? esc(t('hosts permitidos: {hosts}', { hosts: cfg.webhookHosts.join(', ') }))
+      : esc(t('ningún host permitido todavía (DECK_WEBHOOK_HOSTS)'))}</li>
     </ul>
-    <details><summary class="muted small">Variables del agente</summary>
+    <details><summary class="muted small">${esc(t('Variables del agente'))}</summary>
     <ul class="plain-list">${cfg.envVars.map((v) =>
       `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul></details>
-    ${ha.configured ? '<button id="ha-discover">Descubrir entidades HA</button><div id="ha-entities" class="muted small"></div>' : ''}`;
+    ${ha.configured ? `<button id="ha-discover">${esc(t('Descubrir entidades HA'))}</button><div id="ha-entities" class="muted small"></div>` : ''}`;
   const discover = $('#ha-discover');
   if (discover) discover.onclick = async () => {
-    discover.disabled = true; discover.textContent = 'Buscando…';
+    discover.disabled = true; discover.textContent = t('Buscando…');
     const r = await api('/api/ha/entities?refresh=1');
-    discover.disabled = false; discover.textContent = 'Descubrir entidades HA';
-    if (!r.ok) { $('#ha-entities').textContent = r.error || 'Sin datos'; return; }
+    discover.disabled = false; discover.textContent = t('Descubrir entidades HA');
+    if (!r.ok) { $('#ha-entities').textContent = r.error || t('Sin datos'); return; }
     haEntities = r.entities;
     const usable = haEntities.filter((e) =>
       ['switch', 'light', 'scene', 'script', 'climate', 'sensor', 'input_boolean', 'fan', 'cover', 'lock'].includes(e.domain));
-    $('#ha-entities').innerHTML = `${haEntities.length} entidades (${usable.length} usables en widgets). `
-      + 'Ya podés elegirlas en los ajustes de cada widget HA.'
+    $('#ha-entities').innerHTML = `${esc(t('{n} entidades ({usable} usables en widgets).',
+      { n: haEntities.length, usable: usable.length }))} `
+      + esc(t('Ya podés elegirlas en los ajustes de cada widget HA.'))
       + `<ul class="plain-list">${usable.slice(0, 30).map((e) =>
         `<li><code>${esc(e.entityId)}</code> — ${esc(e.name)} · ${esc(e.state)}</li>`).join('')}</ul>`;
     drawSettings();
@@ -641,32 +1003,32 @@ async function loadAutomation() {
   const list = (hist?.history || []).slice(0, 10);
   $('#rules-history').innerHTML = list.length
     ? `<ul class="plain-list">${list.map((h) => `<li>${h.ok ? '✓' : '✗'} <b>${esc(h.ruleName)}</b>
-        <span class="muted small">${new Date(h.at).toLocaleString('es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+        <span class="muted small">${new Date(h.at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
         · ${esc(h.reason || '')} · ${esc(h.detail || '')}</span></li>`).join('')}</ul>`
-    : 'Todavía no se disparó ninguna regla.';
+    : esc(t('Todavía no se disparó ninguna regla.'));
 }
 function drawRules() {
   const box = $('#rules-list');
   if (!automationRules.length) {
-    box.innerHTML = '<p class="muted small">Sin reglas todavía. Creá la primera abajo.</p>';
+    box.innerHTML = `<p class="muted small">${esc(t('Sin reglas todavía. Creá la primera abajo.'))}</p>`;
     return;
   }
   box.innerHTML = automationRules.map((r) => `<div class="rule-item">
     <div class="rule-head"><b>${esc(r.name)}</b>
-      <span class="kind-tag">${r.enabled ? 'activa' : 'pausada'}</span></div>
+      <span class="kind-tag">${esc(r.enabled ? t('activa') : t('pausada'))}</span></div>
     <div class="muted small">${esc(describeRule(r))}</div>
     ${r.trigger.type === 'webhook' && r.trigger.secret
       ? `<div class="muted small">POST <code>/api/automation/webhook/${esc(r.id)}</code><br>
          Header <code>x-deck-secret: ${esc(r.trigger.secret)}</code></div>` : ''}
     <div class="ai-row">
-      <button data-rule-run="${r.id}">▶ Probar</button>
-      <button data-rule-toggle="${r.id}">${r.enabled ? 'Pausar' : 'Activar'}</button>
-      <button data-rule-del="${r.id}" class="danger-ghost">Borrar</button>
+      <button data-rule-run="${r.id}">${esc(t('▶ Probar'))}</button>
+      <button data-rule-toggle="${r.id}">${esc(r.enabled ? t('Pausar') : t('Activar'))}</button>
+      <button data-rule-del="${r.id}" class="danger-ghost">${esc(t('Borrar'))}</button>
     </div></div>`).join('');
   box.querySelectorAll('[data-rule-run]').forEach((b) => b.onclick = async () => {
     const r = await api(`/api/automation/rules/${b.dataset.ruleRun}/run`, { method: 'POST' });
-    alert(r.pendingApproval ? 'Quedó esperando aprobación en el panel.'
-      : r.ok ? `✓ ${r.label || 'Ejecutada'}` : `✗ ${r.error || 'No se pudo'}`);
+    alert(r.pendingApproval ? t('Quedó esperando aprobación en el panel.')
+      : r.ok ? `✓ ${r.label || t('Ejecutada')}` : `✗ ${r.error || t('No se pudo')}`);
     loadAutomation();
   });
   box.querySelectorAll('[data-rule-toggle]').forEach((b) => b.onclick = async () => {
@@ -676,7 +1038,7 @@ function drawRules() {
     loadAutomation();
   });
   box.querySelectorAll('[data-rule-del]').forEach((b) => b.onclick = async () => {
-    if (!confirm('¿Borrar esta regla?')) return;
+    if (!confirm(t('¿Borrar esta regla?'))) return;
     await api(`/api/automation/rules/${b.dataset.ruleDel}`, { method: 'DELETE' });
     loadAutomation();
   });
@@ -688,74 +1050,74 @@ function drawRuleForm() {
   const pageOptions = (config?.pages || []).map((p) =>
     `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
   box.innerHTML = `<div class="rule-form">
-    <label class="field">Nombre<input id="rf-name" placeholder="Ej. Avisar CPU alta"></label>
-    <label class="field">Disparador<select id="rf-trigger">
-      ${Object.entries(TRIGGER_LABEL).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+    <label class="field">${esc(t('Nombre'))}<input id="rf-name" placeholder="${esc(t('Ej. Avisar CPU alta'))}"></label>
+    <label class="field">${esc(t('Disparador'))}<select id="rf-trigger">
+      ${TRIGGER_TYPES.map((v) => `<option value="${v}">${esc(triggerLabel(v))}</option>`).join('')}
     </select></label>
-    <div data-trig="schedule"><label class="field">Cron (min hora día mes día-semana)
+    <div data-trig="schedule"><label class="field">${esc(t('Cron (min hora día mes día-semana)'))}
       <input id="rf-cron" placeholder="0 9 * * 1-5"></label></div>
     <div data-trig="stat" hidden>
-      <label class="field">Métrica<select id="rf-metric">
+      <label class="field">${esc(t('Métrica'))}<select id="rf-metric">
         ${METRICS.map((m) => `<option>${m}</option>`).join('')}</select></label>
-      <label class="field">Condición<span class="inline">
+      <label class="field">${esc(t('Condición'))}<span class="inline">
         <select id="rf-operator"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option></select>
         <input id="rf-threshold" inputmode="decimal" placeholder="80"></span></label>
     </div>
-    <div data-trig="ai-quota" hidden><label class="field">Umbral de cuota
+    <div data-trig="ai-quota" hidden><label class="field">${esc(t('Umbral de cuota'))}
       <select id="rf-quota"><option value="80">80%</option><option value="100">100%</option></select></label></div>
-    <div data-trig="site" hidden><label class="field">URL a vigilar
+    <div data-trig="site" hidden><label class="field">${esc(t('URL a vigilar'))}
       <input id="rf-site-url" placeholder="https://tuweb.knjpro.site"></label></div>
-    <div data-trig="webhook" hidden><p class="muted small">El agente genera el secreto; se muestra en la regla creada.</p></div>
-    <label class="field">Acción<select id="rf-action">
-      ${Object.entries(ACTION_LABEL).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}
+    <div data-trig="webhook" hidden><p class="muted small">${esc(t('El agente genera el secreto; se muestra en la regla creada.'))}</p></div>
+    <label class="field">${esc(t('Acción'))}<select id="rf-action">
+      ${ACTION_TYPES.map((v) => `<option value="${v}">${esc(actionLabel(v))}</option>`).join('')}
     </select></label>
-    <div data-act="action"><label class="field">Acción permitida
-      <select id="rf-action-id">${actionOptions || '<option value="">Sin acciones en config.json</option>'}</select></label></div>
-    <div data-act="webhook" hidden><label class="field">URL destino (host permitido)
+    <div data-act="action"><label class="field">${esc(t('Acción permitida'))}
+      <select id="rf-action-id">${actionOptions || `<option value="">${esc(t('Sin acciones en config.json'))}</option>`}</select></label></div>
+    <div data-act="webhook" hidden><label class="field">${esc(t('URL destino (host permitido)'))}
       <input id="rf-webhook-url" placeholder="https://…"></label></div>
-    <div data-act="notify" hidden><label class="field">Mensaje
-      <input id="rf-message" placeholder="Aviso para el panel"></label></div>
-    <div data-act="page" hidden><label class="field">Página
+    <div data-act="notify" hidden><label class="field">${esc(t('Mensaje'))}
+      <input id="rf-message" placeholder="${esc(t('Aviso para el panel'))}"></label></div>
+    <div data-act="page" hidden><label class="field">${esc(t('Página'))}
       <select id="rf-page">${pageOptions}</select></label></div>
     <div data-act="mqtt" hidden>
       <label class="field">Topic<input id="rf-mqtt-topic" placeholder="casa/luz/set"></label>
       <label class="field">Payload<input id="rf-mqtt-payload" placeholder="ON"></label></div>
     <div data-act="ha" hidden>
-      <label class="field">Entidad<input id="rf-ha-entity" placeholder="light.living"></label>
-      <label class="field">Servicio<select id="rf-ha-service">
+      <label class="field">${esc(t('Entidad'))}<input id="rf-ha-entity" placeholder="light.living"></label>
+      <label class="field">${esc(t('Servicio'))}<select id="rf-ha-service">
         <option>turn_on</option><option>turn_off</option><option>toggle</option>
       </select></label></div>
-    <div data-act="log" hidden><label class="field">Texto del evento
-      <input id="rf-log-message" placeholder="Evento registrado"></label></div>
+    <div data-act="log" hidden><label class="field">${esc(t('Texto del evento'))}
+      <input id="rf-log-message" placeholder="${esc(t('Evento registrado'))}"></label></div>
     <label class="check-line"><input type="checkbox" id="rf-approval">
-      Requiere aprobación en el panel antes de ejecutar</label>
-    <button id="rf-create" class="primary">Crear regla</button>
+      ${esc(t('Requiere aprobación en el panel antes de ejecutar'))}</label>
+    <button id="rf-create" class="primary">${esc(t('Crear regla'))}</button>
     <div id="rf-error" class="muted small"></div>
   </div>`;
   const sync = () => {
-    const t = $('#rf-trigger').value, a = $('#rf-action').value;
-    box.querySelectorAll('[data-trig]').forEach((d) => { d.hidden = d.dataset.trig !== t; });
+    const tr = $('#rf-trigger').value, a = $('#rf-action').value;
+    box.querySelectorAll('[data-trig]').forEach((d) => { d.hidden = d.dataset.trig !== tr; });
     box.querySelectorAll('[data-act]').forEach((d) => { d.hidden = d.dataset.act !== a; });
   };
   $('#rf-trigger').onchange = sync;
   $('#rf-action').onchange = sync;
   sync();
   $('#rf-create').onclick = async () => {
-    const t = $('#rf-trigger').value, a = $('#rf-action').value;
+    const tr = $('#rf-trigger').value, a = $('#rf-action').value;
     const body = {
-      name: $('#rf-name').value.trim() || 'Regla sin nombre',
+      name: $('#rf-name').value.trim() || t('Regla sin nombre'),
       requiresApproval: $('#rf-approval').checked,
-      trigger: { type: t },
+      trigger: { type: tr },
       action: { type: a },
     };
-    if (t === 'schedule') body.trigger.cron = $('#rf-cron').value.trim();
-    if (t === 'stat') {
+    if (tr === 'schedule') body.trigger.cron = $('#rf-cron').value.trim();
+    if (tr === 'stat') {
       body.trigger.metric = $('#rf-metric').value;
       body.trigger.operator = $('#rf-operator').value;
       body.trigger.threshold = Number($('#rf-threshold').value);
     }
-    if (t === 'ai-quota') body.trigger.threshold = Number($('#rf-quota').value);
-    if (t === 'site') body.trigger.url = $('#rf-site-url').value.trim();
+    if (tr === 'ai-quota') body.trigger.threshold = Number($('#rf-quota').value);
+    if (tr === 'site') body.trigger.url = $('#rf-site-url').value.trim();
     if (a === 'action') body.action.actionId = $('#rf-action-id').value;
     if (a === 'webhook') body.action.url = $('#rf-webhook-url').value.trim();
     if (a === 'notify') body.action.message = $('#rf-message').value.trim();
@@ -771,7 +1133,7 @@ function drawRuleForm() {
     if (a === 'log') body.action.message = $('#rf-log-message').value.trim();
     const r = await api('/api/automation/rules', { method: 'POST', body: JSON.stringify(body) });
     if (!r.ok) {
-      $('#rf-error').textContent = '✗ ' + (r.errors?.join(' · ') || r.error || 'No se pudo crear');
+      $('#rf-error').textContent = '✗ ' + (r.errors?.join(' · ') || r.error || t('No se pudo crear'));
       return;
     }
     loadAutomation();

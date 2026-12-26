@@ -14,4 +14,7 @@
     <string name="invalid_url">Esa URL no parece válida. Ejemplo: http://192.168.1.50:8766</string>
     <string name="invalid_qr">Ese QR no es de Deck KNJ. Escaneá el que muestra el agente o el editor.</string>
     <string name="settings">Ajustes de conexión</string>
+    <string name="agents_title">Mis PCs / agentes (● = activo, tocá para cambiar)</string>
+    <string name="agent_name_hint">Nombre de esta PC (ej. Oficina, Casa, Servidor)</string>
+    <string name="remove_agent">Quitar este agente</string>
 </resources>

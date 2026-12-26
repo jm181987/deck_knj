@@ -1,5 +1,13 @@
 plugins { id "com.android.application" }
 
+// Firma de release (v0.9.0): solo si el entorno trae el keystore.
+// Local: DECK_KEYSTORE_PATH, DECK_KEYSTORE_PASSWORD, DECK_KEY_ALIAS,
+// DECK_KEY_PASSWORD. En GitHub Actions los carga el workflow desde
+// secretos (ver android/README.md). Sin eso, release queda sin firmar
+// y se usa el APK debug de siempre. Nunca commitear el keystore.
+def keystorePath = System.getenv("DECK_KEYSTORE_PATH")
+def hasKeystore = keystorePath != null && new File(keystorePath).exists()
+
 android {
     namespace "site.knjpro.deck"
     compileSdk 34
@@ -7,11 +15,24 @@ android {
         applicationId "site.knjpro.deck"
         minSdk 21
         targetSdk 34
-        versionCode 7
-        versionName "0.8.0"
+        versionCode 9
+        versionName "0.9.0"
+    }
+    signingConfigs {
+        if (hasKeystore) {
+            release {
+                storeFile new File(keystorePath)
+                storePassword System.getenv("DECK_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("DECK_KEY_ALIAS")
+                keyPassword System.getenv("DECK_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            minifyEnabled false
+            if (hasKeystore) signingConfig signingConfigs.release
+        }
         debug { minifyEnabled false }
     }
     compileOptions {

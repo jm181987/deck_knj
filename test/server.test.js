@@ -78,7 +78,7 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
   const read = (p) => readFile(new URL('../public/' + p, import.meta.url), 'utf8');
   const [css, index, editor] = await Promise.all([read('css/app.css'), read('index.html'), read('editor.html')]);
   assert.match(css, /\.grid\{[^}]*grid-template-columns:repeat\(2,1fr\)/);
-  assert.match(css, /grid-auto-rows:minmax\(94px,1fr\)/);
+  assert.match(css, /grid-auto-rows:minmax\(var\(--row-h,94px\),1fr\)/);
   assert.match(index, /id="page-name"/);
   assert.match(index, /id="toast"/);
   assert.match(editor, /class="editor-layout"/);
@@ -90,9 +90,9 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
 test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const { readFile } = await import('node:fs/promises');
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(index, /app\.css\?v=0\.8\.0/);
-  assert.match(index, /panel\.js\?v=0\.8\.0/);
-  for (const path of ['/', '/css/app.css?v=0.8.0', '/js/panel.js?v=0.8.0', '/sw.js']) {
+  assert.match(index, /app\.css\?v=0\.9\.0/);
+  assert.match(index, /panel\.js\?v=0\.9\.0/);
+  for (const path of ['/', '/css/app.css?v=0.9.0', '/js/panel.js?v=0.9.0', '/sw.js']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('cache-control'), 'no-cache', path);

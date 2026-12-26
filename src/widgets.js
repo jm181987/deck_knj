@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (v0.8.0: 87 widgets).
+// Registro de widgets de Deck KNJ (v0.9.0: 98 widgets).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -102,15 +102,37 @@ export const WIDGETS = [
   {"id": "ha-climate", "name": "Clima HA", "category": "Automatización / Casa", "description": "Termostato de Home Assistant: actual y objetivo.", "icon": "♨", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Título (opcional)", "type": "text"}, {"key": "entityId", "label": "Entidad", "type": "ha-entity"}]},
   {"id": "knj-ai-status", "name": "IA de KNJ BOT CLOUD", "category": "KNJ", "description": "Salud general de bots.knjpro.site (el semáforo interno de IA no es público).", "icon": "✦", "defaultSpan": "2x1", "props": []},
   {"id": "knj-bots", "name": "Estado bots KNJ", "category": "KNJ", "description": "Salud de KNJ BOT CLOUD (bots.knjpro.site).", "icon": "⬢", "defaultSpan": "2x1", "props": []},
+  {"id": "smart-stack", "name": "Pila inteligente", "category": "Productividad", "description": "Varios widgets en uno: rotan solos y se cambia tocando o deslizando.", "icon": "▦", "defaultSpan": "2x2", "props": [{"key": "intervalSec", "label": "Segundos por widget", "type": "number", "default": "10"}, {"key": "items", "label": "Widgets de la pila", "type": "widgets"}]},
+  {"id": "radio", "name": "Radio", "category": "Control", "description": "Radio por internet con play, pausa y volumen.", "icon": "♪", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Nombre de la radio", "type": "text", "default": "SomaFM Groove Salad"}, {"key": "url", "label": "URL del stream", "type": "url", "default": "https://ice1.somafm.com/groovesalad-128-mp3"}]},
+  {"id": "now-playing", "name": "Sonando ahora", "category": "Control", "description": "Qué suena en este dispositivo, si el navegador lo expone.", "icon": "♪", "defaultSpan": "2x1", "props": []},
+  {"id": "external-ping", "name": "Ping externo", "category": "Web y datos", "description": "Latencia TCP hasta un host y puerto que elijas, vía el agente.", "icon": "◎", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Nombre", "type": "text"}, {"key": "host", "label": "Host", "type": "text", "default": "1.1.1.1"}, {"key": "port", "label": "Puerto", "type": "number", "default": "443"}]},
+  {"id": "github-ci", "name": "CI de GitHub", "category": "Web y datos", "description": "Últimas corridas de GitHub Actions de un repo público.", "icon": "⑂", "defaultSpan": "2x2", "props": [{"key": "repo", "label": "owner/repo", "type": "text", "default": "jm181987/deck_knj"}]},
+  {"id": "github-reviews", "name": "PRs de GitHub", "category": "Web y datos", "description": "Pull requests abiertas y revisiones pedidas de un repo público.", "icon": "⑂", "defaultSpan": "2x2", "props": [{"key": "repo", "label": "owner/repo", "type": "text", "default": "jm181987/deck_knj"}]},
+  {"id": "prayer-times", "name": "Horarios de oración", "category": "Tiempo", "description": "Horarios de oración del día y la próxima, Aladhan sin clave.", "icon": "◐", "defaultSpan": "2x2", "props": [{"key": "label", "label": "Lugar", "type": "text", "default": "Rivera"}, {"key": "lat", "label": "Latitud", "type": "number", "default": "-30.9053"}, {"key": "lon", "label": "Longitud", "type": "number", "default": "-55.5508"}, {"key": "method", "label": "Método de cálculo (Aladhan)", "type": "number", "default": "3"}]},
+  {"id": "notification-center", "name": "Centro de notificaciones", "category": "Automatización / Casa", "description": "Avisos persistentes del agente: no leídas, tocar marca leída.", "icon": "🔔", "defaultSpan": "2x2", "props": []},
+  {"id": "process-control", "name": "Control de procesos", "category": "Control", "description": "Terminar, matar, suspender o reanudar procesos de la PC local.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "key-combo", "name": "Atajos de teclado", "category": "Control", "description": "Combinaciones de teclas permitidas en la PC local.", "icon": "⌘", "defaultSpan": "2x1", "props": []},
+  {"id": "history-chart", "name": "Gráfico histórico", "category": "Esta PC / Servidor", "description": "Última hora de CPU, RAM, red o batería en un gráfico.", "icon": "▰", "defaultSpan": "2x2", "props": [{"key": "metric", "label": "Métrica (cpu, ram, network, battery)", "type": "text", "default": "cpu"}]},
   {"id": "knj-links", "name": "Accesos KNJ", "category": "KNJ", "description": "Accesos rápidos a KNJ: web, bots y WhatsApp.", "icon": "↗", "defaultSpan": "2x1", "props": []},
 ];
 
 export const WIDGET_IDS = new Set(WIDGETS.map((w) => w.id));
 export const SPANS = ['1x1', '2x1', '1x2', '2x2'];
 
+const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
 export function isValidWidget(w) {
-  return Boolean(w) && typeof w === 'object'
-    && WIDGET_IDS.has(w.type)
-    && (w.span === undefined || SPANS.includes(w.span))
-    && (w.props === undefined || (w.props && typeof w.props === 'object' && !Array.isArray(w.props)));
+  if (!isPlainObject(w) || !WIDGET_IDS.has(w.type)) return false;
+  if (w.span !== undefined && !SPANS.includes(w.span)) return false;
+  if (w.props !== undefined && !isPlainObject(w.props)) return false;
+  // Apariencia (tema/colores por widget, fase 6): objeto si viene.
+  if (w.appearance !== undefined && !isPlainObject(w.appearance)) return false;
+  // Pila inteligente: hijos válidos y sin pilas anidadas.
+  if (w.type === 'smart-stack' && w.props?.items !== undefined) {
+    const items = w.props.items;
+    if (!Array.isArray(items)) return false;
+    if (!items.every((item) => isPlainObject(item)
+      && item.type !== 'smart-stack' && isValidWidget(item))) return false;
+  }
+  return true;
 }

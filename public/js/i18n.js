@@ -1,0 +1,793 @@
+// i18n de Deck KNJ (v0.9.0): español es la clave; pt/en salen del
+// diccionario. La función t interpola variables {nombre} en la frase.
+// Persistido en localStorage 'deck-lang'; detección por navigator.language.
+// También concentra helpers compartidos panel/editor sin DOM propio:
+// apariencia -> variables CSS, selector de idioma y aviso de actualización.
+export const LANGS = ['es', 'pt', 'en'];
+const STORAGE_KEY = 'deck-lang';
+const LOCALES = { es: 'es-UY', pt: 'pt-BR', en: 'en-US' };
+
+export const TRANSLATIONS = {
+  pt: {
+    // ---- Panel / pairing ----
+    'Sin conexión': 'Sem conexão',
+    'conectado': 'conectado',
+    'Widget desconocido': 'Widget desconhecido',
+    'Emparejado, pero no pude cargar el panel: {error}. Tocá Emparejar de nuevo o recargá.':
+      'Pareado, mas não consegui carregar o painel: {error}. Toque em Parear de novo ou recarregue.',
+    'error desconocido': 'erro desconhecido',
+    'Aviso de una regla': 'Aviso de uma regra',
+    '✓ Panel actualizado': '✓ Painel atualizado',
+    'El token ya no es válido. Emparejá de nuevo.': 'O token não é mais válido. Pareie de novo.',
+    'Teléfono': 'Telefone',
+    'Ingresá el código.': 'Digite o código.',
+    'Emparejando…': 'Pareando…',
+    'Emparejar': 'Parear',
+    'No se pudo emparejar': 'Não foi possível parear',
+    'Código del QR cargado. Emparejando…': 'Código do QR carregado. Pareando…',
+    'Ingresá el código de 6 dígitos.': 'Digite o código de 6 dígitos.',
+    'Código de pairing': 'Código de pareamento',
+    'Nombre del teléfono': 'Nome do telefone',
+    'El código está en el editor o en los logs de Coolify. Después instalá la app desde el menú del navegador.':
+      'O código está no editor ou nos logs do Coolify. Depois instale o app pelo menu do navegador.',
+    'Recargar panel': 'Recarregar painel',
+    'Recargar': 'Recarregar',
+    'Pantalla completa': 'Tela cheia',
+    'Páginas': 'Páginas',
+    'Idioma': 'Idioma',
+    // ---- Editor: estructura ----
+    'Editor': 'Editor',
+    'Cargando…': 'Carregando…',
+    'Guardar': 'Salvar',
+    'Layout por teléfono': 'Layout por telefone',
+    '+ Página vacía': '+ Página vazia',
+    'Plantillas': 'Modelos',
+    'Acceso y teléfono': 'Acesso e telefone',
+    'Token admin': 'Token admin',
+    'Solo si entrás desde otro equipo': 'Só se você entrar de outro aparelho',
+    'Usar': 'Usar',
+    'Generar código nuevo': 'Gerar código novo',
+    'Teléfonos emparejados': 'Telefones pareados',
+    'Acciones permitidas': 'Ações permitidas',
+    'Se definen en': 'São definidas em',
+    ', nunca desde el panel.': ', nunca pelo painel.',
+    'IA: proveedores y claves': 'IA: provedores e chaves',
+    'Automatización y casa': 'Automação e casa',
+    'Reglas': 'Regras',
+    'Nueva regla': 'Nova regra',
+    'Historial': 'Histórico',
+    'Nombre de la página': 'Nome da página',
+    'Borrar página': 'Excluir página',
+    'Orientación de la vista previa': 'Orientação da prévia',
+    'Vertical': 'Vertical',
+    'Horizontal': 'Horizontal',
+    'Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.':
+      'Arraste para ordenar. Toque em um módulo e exclua com o botão vermelho ou a tecla Delete. Tudo é salvo sozinho e o painel atualiza sem refresh.',
+    'Agregar widget': 'Adicionar widget',
+    'Widget seleccionado': 'Widget selecionado',
+    'Ninguno. Tocá uno en la vista previa.': 'Nenhum. Toque em um na prévia.',
+    'Apariencia': 'Aparência',
+    // ---- Editor: estado / guardado ----
+    'Guardando…': 'Salvando…',
+    '✓ Guardado · el panel se actualiza solo': '✓ Salvo · o painel atualiza sozinho',
+    'No se pudo guardar': 'Não foi possível salvar',
+    'Sin acceso: abrí «Acceso y teléfono» y pegá el token admin.':
+      'Sem acesso: abra «Acesso e telefone» e cole o token admin.',
+    'Arrastrar para ordenar': 'Arraste para ordenar',
+    'Arrastrar página': 'Arrastar página',
+    '{n} widgets': '{n} widgets',
+    'Ya existe una página «{name}».\nAceptar: reemplazarla por la plantilla.\nCancelar: agregarla como copia.':
+      'Já existe uma página «{name}».\nOK: substituir pelo modelo.\nCancelar: adicionar como cópia.',
+    '{name} (copia)': '{name} (cópia)',
+    'Sin acciones todavía.': 'Sem ações ainda.',
+    'Buscar entre {n} widgets…': 'Buscar entre {n} widgets…',
+    'Buscar widgets': 'Buscar widgets',
+    'Ningún widget coincide con la búsqueda.': 'Nenhum widget corresponde à busca.',
+    'Tocá para editar': 'Toque para editar',
+    'Eliminar módulo (Supr)': 'Excluir módulo (Delete)',
+    'Eliminar módulo': 'Excluir módulo',
+    'Arrastrar widget': 'Arrastar widget',
+    'Página vacía': 'Página vazia',
+    'Agregá módulos desde la paleta de la derecha y ordenalos arrastrando.':
+      'Adicione módulos pela paleta da direita e ordene arrastando.',
+    'Vista previa: no ejecuta': 'Prévia: não executa',
+    'posición {i} de {n}': 'posição {i} de {n}',
+    'Tamaño': 'Tamanho',
+    '— elegir —': '— escolher —',
+    '— elegir (descubrí entidades en Automatización y casa) —':
+      '— escolher (descubra entidades em Automação e casa) —',
+    '— elegir regla —': '— escolher regra —',
+    'Principal': 'Principal',
+    '{name} (sin clave)': '{name} (sem chave)',
+    '↑ Antes': '↑ Antes',
+    '↓ Después': '↓ Depois',
+    'Esta PC': 'Este PC',
+    'Pública': 'Pública',
+    'Red': 'Rede',
+    'Red local': 'Rede local',
+    'Escaneá con la cámara del teléfono o desde la app Deck KNJ.':
+      'Escaneie com a câmera do telefone ou pelo app Deck KNJ.',
+    'Código para emparejar (un solo uso):': 'Código para parear (uso único):',
+    'Descubrimiento mDNS activo:': 'Descoberta mDNS ativa:',
+    'USB: revisando adb…': 'USB: verificando adb…',
+    'desde {date}': 'desde {date}',
+    'Revocar': 'Revogar',
+    'Ningún teléfono emparejado todavía.': 'Nenhum telefone pareado ainda.',
+    'Tiene que quedar al menos una página.': 'Precisa ficar pelo menos uma página.',
+    '¿Borrar la página «{name}» con sus {n} módulos?':
+      'Excluir a página «{name}» com seus {n} módulos?',
+    'Página «{name}» eliminada.': 'Página «{name}» excluída.',
+    'Nueva página': 'Nova página',
+    'USB/adb: solo en el agente local de tu PC.': 'USB/adb: só no agente local do seu PC.',
+    'USB: adb no está instalado en esta PC. Instalá Android platform-tools para conectar por cable sin Wi-Fi.':
+      'USB: o adb não está instalado neste PC. Instale o Android platform-tools para conectar por cabo sem Wi-Fi.',
+    'USB: {n} teléfono(s) listo(s).': 'USB: {n} telefone(s) pronto(s).',
+    'Activar USB (adb reverse)': 'Ativar USB (adb reverse)',
+    'USB: adb está, pero ningún teléfono listo. Conectá el cable, activá depuración USB y aceptá la huella.':
+      'USB: o adb está presente, mas nenhum telefone pronto. Conecte o cabo, ative a depuração USB e aceite a impressão digital.',
+    'Activando…': 'Ativando…',
+    '✓ USB activo: en el teléfono abrí {url} (o la app Deck KNJ con esa URL).':
+      '✓ USB ativo: no telefone abra {url} (ou o app Deck KNJ com essa URL).',
+    'No se pudo': 'Não foi possível',
+    'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para ver la configuración de IA.':
+      'Sem acesso admin: cole o token admin em «Acesso e telefone» para ver a configuração de IA.',
+    'sin cargar': 'não carregado',
+    'modelo {model}': 'modelo {model}',
+    '✓ clave cargada en el agente': '✓ chave carregada no agente',
+    '✗ sin clave configurada': '✗ sem chave configurada',
+    'Sin proveedores todavía: cargá las variables de abajo en Coolify o en el entorno del agente y redeployá/reiniciá.':
+      'Sem provedores ainda: carregue as variáveis abaixo no Coolify ou no ambiente do agente e faça redeploy/reinicie.',
+    'La clave vive solo en el agente: nunca en el panel ni en GitHub.':
+      'A chave vive só no agente: nunca no painel nem no GitHub.',
+    'Deshacer': 'Desfazer',
+    '«{name}» puede tener datos tuyos (notas/tareas). ¿Eliminar el módulo?':
+      '«{name}» pode ter dados seus (notas/tarefas). Excluir o módulo?',
+    'Módulo «{name}» eliminado.': 'Módulo «{name}» excluído.',
+    // ---- Automatización ----
+    'Horario (cron)': 'Horário (cron)',
+    'Webhook entrante': 'Webhook de entrada',
+    'Umbral de stat': 'Limite de stat',
+    'Cuota IA': 'Cota de IA',
+    'Sitio caído': 'Site fora do ar',
+    'Acción permitida': 'Ação permitida',
+    'Webhook saliente': 'Webhook de saída',
+    'Notificar al panel': 'Notificar o painel',
+    'Cambiar página': 'Trocar de página',
+    'Publicar MQTT': 'Publicar MQTT',
+    'Registrar evento': 'Registrar evento',
+    'webhook con secreto': 'webhook com segredo',
+    'cuota IA ≥ {n}%': 'cota de IA ≥ {n}%',
+    'sitio caído {url}': 'site fora do ar {url}',
+    'acción {id}': 'ação {id}',
+    'notificar «{message}»': 'notificar «{message}»',
+    'página {page}': 'página {page}',
+    'registrar evento': 'registrar evento',
+    'requiere aprobación': 'requer aprovação',
+    'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para gestionar reglas, MQTT y Home Assistant.':
+      'Sem acesso admin: cole o token admin em «Acesso e telefone» para gerenciar regras, MQTT e Home Assistant.',
+    '● conectado': '● conectado',
+    '○ sin conexión': '○ sem conexão',
+    '{state} a {host}:{port} · {n} topics': '{state} em {host}:{port} · {n} tópicos',
+    'sin configurar (DECK_MQTT_URL / DECK_MQTT_TOPICS)':
+      'não configurado (DECK_MQTT_URL / DECK_MQTT_TOPICS)',
+    'configurado ({host})': 'configurado ({host})',
+    'sin configurar (DECK_HA_URL / DECK_HA_TOKEN)':
+      'não configurado (DECK_HA_URL / DECK_HA_TOKEN)',
+    'Webhooks salientes:': 'Webhooks de saída:',
+    'hosts permitidos: {hosts}': 'hosts permitidos: {hosts}',
+    'ningún host permitido todavía (DECK_WEBHOOK_HOSTS)':
+      'nenhum host permitido ainda (DECK_WEBHOOK_HOSTS)',
+    'Variables del agente': 'Variáveis do agente',
+    'Descubrir entidades HA': 'Descobrir entidades HA',
+    'Buscando…': 'Buscando…',
+    'Sin datos': 'Sem dados',
+    '{n} entidades ({usable} usables en widgets).': '{n} entidades ({usable} utilizáveis em widgets).',
+    'Ya podés elegirlas en los ajustes de cada widget HA.':
+      'Você já pode escolhê-las nos ajustes de cada widget HA.',
+    'Todavía no se disparó ninguna regla.': 'Nenhuma regra foi disparada ainda.',
+    'Sin reglas todavía. Creá la primera abajo.': 'Sem regras ainda. Crie a primeira abaixo.',
+    'activa': 'ativa',
+    'pausada': 'pausada',
+    '▶ Probar': '▶ Testar',
+    'Pausar': 'Pausar',
+    'Activar': 'Ativar',
+    'Borrar': 'Excluir',
+    'Quedó esperando aprobación en el panel.': 'Ficou aguardando aprovação no painel.',
+    'Ejecutada': 'Executada',
+    '¿Borrar esta regla?': 'Excluir esta regra?',
+    'Nombre': 'Nome',
+    'Ej. Avisar CPU alta': 'Ex. Avisar CPU alta',
+    'Disparador': 'Gatilho',
+    'Cron (min hora día mes día-semana)': 'Cron (min hora dia mês dia-da-semana)',
+    'Métrica': 'Métrica',
+    'Condición': 'Condição',
+    'Umbral de cuota': 'Limite de cota',
+    'URL a vigilar': 'URL para vigiar',
+    'El agente genera el secreto; se muestra en la regla creada.':
+      'O agente gera o segredo; ele aparece na regra criada.',
+    'Acción': 'Ação',
+    'Sin acciones en config.json': 'Sem ações no config.json',
+    'URL destino (host permitido)': 'URL de destino (host permitido)',
+    'Mensaje': 'Mensagem',
+    'Aviso para el panel': 'Aviso para o painel',
+    'Página': 'Página',
+    'Entidad': 'Entidade',
+    'Servicio': 'Serviço',
+    'Texto del evento': 'Texto do evento',
+    'Evento registrado': 'Evento registrado',
+    'Requiere aprobación en el panel antes de ejecutar':
+      'Requer aprovação no painel antes de executar',
+    'Crear regla': 'Criar regra',
+    'Regla sin nombre': 'Regra sem nome',
+    'No se pudo crear': 'Não foi possível criar',
+    // ---- Layout por teléfono ----
+    'Compartido (todos los teléfonos)': 'Compartilhado (todos os telefones)',
+    '{name} (layout propio)': '{name} (layout próprio)',
+    '{name} (usa el compartido)': '{name} (usa o compartilhado)',
+    'Editando el layout compartido: se aplica a los teléfonos sin layout propio.':
+      'Editando o layout compartilhado: vale para os telefones sem layout próprio.',
+    'Editando el layout de {name}: solo afecta a ese teléfono.':
+      'Editando o layout de {name}: afeta só esse telefone.',
+    'Este teléfono todavía usa el layout compartido; al guardar, se crea su layout propio.':
+      'Este telefone ainda usa o layout compartilhado; ao salvar, cria-se o layout próprio dele.',
+    'Usar compartido / borrar layout propio': 'Usar compartilhado / excluir layout próprio',
+    '¿Borrar el layout propio de {name} y volver al compartido?':
+      'Excluir o layout próprio de {name} e voltar ao compartilhado?',
+    'Layout propio borrado. Ahora editás el compartido.':
+      'Layout próprio excluído. Agora você edita o compartilhado.',
+    'No se pudo cargar el layout.': 'Não foi possível carregar o layout.',
+    'No se pudo borrar el layout propio.': 'Não foi possível excluir o layout próprio.',
+    // ---- Apariencia ----
+    'Global': 'Global',
+    'De este teléfono': 'Deste telefone',
+    'Página actual': 'Página atual',
+    'Apariencia del widget': 'Aparência do widget',
+    'Heredar': 'Herdar',
+    'Color de acento': 'Cor de destaque',
+    'Radio': 'Raio',
+    'Densidad': 'Densidade',
+    'Tamaño de fuente': 'Tamanho da fonte',
+    'Superficie': 'Superfície',
+    'Azul': 'Azul',
+    'Violeta': 'Violeta',
+    'Verde': 'Verde',
+    'Ámbar': 'Âmbar',
+    'Rosa': 'Rosa',
+    'Cian': 'Ciano',
+    'Recto': 'Reto',
+    'Suave': 'Suave',
+    'Redondeado': 'Arredondado',
+    'Compacta': 'Compacta',
+    'Normal': 'Normal',
+    'Amplia': 'Ampla',
+    'Pequeña': 'Pequena',
+    'Grande': 'Grande',
+    'Sólida': 'Sólida',
+    'Vidrio': 'Vidro',
+    'Contorno': 'Contorno',
+    'Degradado': 'Degradê',
+    // ---- Smart Stack ----
+    'Intervalo (segundos)': 'Intervalo (segundos)',
+    'Widgets de la pila': 'Widgets da pilha',
+    'La pila rota entre estos widgets en el panel.':
+      'A pilha alterna entre estes widgets no painel.',
+    'Sin widgets todavía: agregá el primero.': 'Sem widgets ainda: adicione o primeiro.',
+    '— elegir widget —': '— escolher widget —',
+    'Agregar': 'Adicionar',
+    'Quitar': 'Remover',
+    'Subir': 'Subir',
+    'Bajar': 'Descer',
+    // ---- Actualización ----
+    'Hay una actualización disponible: {latest} (tenés {current}).':
+      'Há uma atualização disponível: {latest} (você tem {current}).',
+    'Ver actualización': 'Ver atualização',
+    'Descartar': 'Dispensar',
+  },
+  en: {
+    // ---- Panel / pairing ----
+    'Sin conexión': 'Offline',
+    'conectado': 'connected',
+    'Widget desconocido': 'Unknown widget',
+    'Emparejado, pero no pude cargar el panel: {error}. Tocá Emparejar de nuevo o recargá.':
+      'Paired, but the panel could not load: {error}. Tap Pair again or reload.',
+    'error desconocido': 'unknown error',
+    'Aviso de una regla': 'Rule notification',
+    '✓ Panel actualizado': '✓ Panel updated',
+    'El token ya no es válido. Emparejá de nuevo.': 'The token is no longer valid. Pair again.',
+    'Teléfono': 'Phone',
+    'Ingresá el código.': 'Enter the code.',
+    'Emparejando…': 'Pairing…',
+    'Emparejar': 'Pair',
+    'No se pudo emparejar': 'Could not pair',
+    'Código del QR cargado. Emparejando…': 'QR code loaded. Pairing…',
+    'Ingresá el código de 6 dígitos.': 'Enter the 6-digit code.',
+    'Código de pairing': 'Pairing code',
+    'Nombre del teléfono': 'Phone name',
+    'El código está en el editor o en los logs de Coolify. Después instalá la app desde el menú del navegador.':
+      'The code is in the editor or in the Coolify logs. Then install the app from the browser menu.',
+    'Recargar panel': 'Reload panel',
+    'Recargar': 'Reload',
+    'Pantalla completa': 'Fullscreen',
+    'Páginas': 'Pages',
+    'Idioma': 'Language',
+    // ---- Editor: structure ----
+    'Editor': 'Editor',
+    'Cargando…': 'Loading…',
+    'Guardar': 'Save',
+    'Layout por teléfono': 'Layout per phone',
+    '+ Página vacía': '+ Empty page',
+    'Plantillas': 'Templates',
+    'Acceso y teléfono': 'Access and phone',
+    'Token admin': 'Admin token',
+    'Solo si entrás desde otro equipo': 'Only if you connect from another device',
+    'Usar': 'Use',
+    'Generar código nuevo': 'Generate new code',
+    'Teléfonos emparejados': 'Paired phones',
+    'Acciones permitidas': 'Allowed actions',
+    'Se definen en': 'Defined in',
+    ', nunca desde el panel.': ', never from the panel.',
+    'IA: proveedores y claves': 'AI: providers and keys',
+    'Automatización y casa': 'Automation and home',
+    'Reglas': 'Rules',
+    'Nueva regla': 'New rule',
+    'Historial': 'History',
+    'Nombre de la página': 'Page name',
+    'Borrar página': 'Delete page',
+    'Orientación de la vista previa': 'Preview orientation',
+    'Vertical': 'Portrait',
+    'Horizontal': 'Landscape',
+    'Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.':
+      'Drag to reorder. Tap a module and delete it with the red button or the Delete key. Everything saves automatically and the panel updates without a refresh.',
+    'Agregar widget': 'Add widget',
+    'Widget seleccionado': 'Selected widget',
+    'Ninguno. Tocá uno en la vista previa.': 'None. Tap one in the preview.',
+    'Apariencia': 'Appearance',
+    // ---- Editor: state / saving ----
+    'Guardando…': 'Saving…',
+    '✓ Guardado · el panel se actualiza solo': '✓ Saved · the panel updates itself',
+    'No se pudo guardar': 'Could not save',
+    'Sin acceso: abrí «Acceso y teléfono» y pegá el token admin.':
+      'No access: open “Access and phone” and paste the admin token.',
+    'Arrastrar para ordenar': 'Drag to reorder',
+    'Arrastrar página': 'Drag page',
+    '{n} widgets': '{n} widgets',
+    'Ya existe una página «{name}».\nAceptar: reemplazarla por la plantilla.\nCancelar: agregarla como copia.':
+      'A page named “{name}” already exists.\nOK: replace it with the template.\nCancel: add it as a copy.',
+    '{name} (copia)': '{name} (copy)',
+    'Sin acciones todavía.': 'No actions yet.',
+    'Buscar entre {n} widgets…': 'Search {n} widgets…',
+    'Buscar widgets': 'Search widgets',
+    'Ningún widget coincide con la búsqueda.': 'No widget matches your search.',
+    'Tocá para editar': 'Tap to edit',
+    'Eliminar módulo (Supr)': 'Delete module (Delete)',
+    'Eliminar módulo': 'Delete module',
+    'Arrastrar widget': 'Drag widget',
+    'Página vacía': 'Empty page',
+    'Agregá módulos desde la paleta de la derecha y ordenalos arrastrando.':
+      'Add modules from the palette on the right and drag them into order.',
+    'Vista previa: no ejecuta': 'Preview: does not run actions',
+    'posición {i} de {n}': 'position {i} of {n}',
+    'Tamaño': 'Size',
+    '— elegir —': '— choose —',
+    '— elegir (descubrí entidades en Automatización y casa) —':
+      '— choose (discover entities in Automation and home) —',
+    '— elegir regla —': '— choose a rule —',
+    'Principal': 'Main',
+    '{name} (sin clave)': '{name} (no key)',
+    '↑ Antes': '↑ Earlier',
+    '↓ Después': '↓ Later',
+    'Esta PC': 'This PC',
+    'Pública': 'Public',
+    'Red': 'Network',
+    'Red local': 'Local network',
+    'Escaneá con la cámara del teléfono o desde la app Deck KNJ.':
+      'Scan with the phone camera or from the Deck KNJ app.',
+    'Código para emparejar (un solo uso):': 'Pairing code (single use):',
+    'Descubrimiento mDNS activo:': 'mDNS discovery active:',
+    'USB: revisando adb…': 'USB: checking adb…',
+    'desde {date}': 'since {date}',
+    'Revocar': 'Revoke',
+    'Ningún teléfono emparejado todavía.': 'No paired phones yet.',
+    'Tiene que quedar al menos una página.': 'At least one page must remain.',
+    '¿Borrar la página «{name}» con sus {n} módulos?':
+      'Delete the page “{name}” with its {n} modules?',
+    'Página «{name}» eliminada.': 'Page “{name}” deleted.',
+    'Nueva página': 'New page',
+    'USB/adb: solo en el agente local de tu PC.': 'USB/adb: only on the local agent on your PC.',
+    'USB: adb no está instalado en esta PC. Instalá Android platform-tools para conectar por cable sin Wi-Fi.':
+      'USB: adb is not installed on this PC. Install Android platform-tools to connect by cable without Wi-Fi.',
+    'USB: {n} teléfono(s) listo(s).': 'USB: {n} phone(s) ready.',
+    'Activar USB (adb reverse)': 'Enable USB (adb reverse)',
+    'USB: adb está, pero ningún teléfono listo. Conectá el cable, activá depuración USB y aceptá la huella.':
+      'USB: adb is present, but no phone is ready. Connect the cable, enable USB debugging and accept the fingerprint.',
+    'Activando…': 'Enabling…',
+    '✓ USB activo: en el teléfono abrí {url} (o la app Deck KNJ con esa URL).':
+      '✓ USB active: on the phone open {url} (or the Deck KNJ app with that URL).',
+    'No se pudo': 'It could not be done',
+    'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para ver la configuración de IA.':
+      'No admin access: paste the admin token in “Access and phone” to see the AI configuration.',
+    'sin cargar': 'not set',
+    'modelo {model}': 'model {model}',
+    '✓ clave cargada en el agente': '✓ key loaded on the agent',
+    '✗ sin clave configurada': '✗ no key configured',
+    'Sin proveedores todavía: cargá las variables de abajo en Coolify o en el entorno del agente y redeployá/reiniciá.':
+      'No providers yet: set the variables below in Coolify or in the agent environment and redeploy/restart.',
+    'La clave vive solo en el agente: nunca en el panel ni en GitHub.':
+      'The key lives only on the agent: never on the panel or on GitHub.',
+    'Deshacer': 'Undo',
+    '«{name}» puede tener datos tuyos (notas/tareas). ¿Eliminar el módulo?':
+      '“{name}” may contain your data (notes/tasks). Delete the module?',
+    'Módulo «{name}» eliminado.': 'Module “{name}” deleted.',
+    // ---- Automation ----
+    'Horario (cron)': 'Schedule (cron)',
+    'Webhook entrante': 'Incoming webhook',
+    'Umbral de stat': 'Stat threshold',
+    'Cuota IA': 'AI quota',
+    'Sitio caído': 'Site down',
+    'Acción permitida': 'Allowed action',
+    'Webhook saliente': 'Outgoing webhook',
+    'Notificar al panel': 'Notify the panel',
+    'Cambiar página': 'Switch page',
+    'Publicar MQTT': 'Publish MQTT',
+    'Registrar evento': 'Log event',
+    'webhook con secreto': 'webhook with secret',
+    'cuota IA ≥ {n}%': 'AI quota ≥ {n}%',
+    'sitio caído {url}': 'site down {url}',
+    'acción {id}': 'action {id}',
+    'notificar «{message}»': 'notify “{message}”',
+    'página {page}': 'page {page}',
+    'registrar evento': 'log event',
+    'requiere aprobación': 'requires approval',
+    'Sin acceso admin: pegá el token admin en «Acceso y teléfono» para gestionar reglas, MQTT y Home Assistant.':
+      'No admin access: paste the admin token in “Access and phone” to manage rules, MQTT and Home Assistant.',
+    '● conectado': '● connected',
+    '○ sin conexión': '○ offline',
+    '{state} a {host}:{port} · {n} topics': '{state} to {host}:{port} · {n} topics',
+    'sin configurar (DECK_MQTT_URL / DECK_MQTT_TOPICS)':
+      'not configured (DECK_MQTT_URL / DECK_MQTT_TOPICS)',
+    'configurado ({host})': 'configured ({host})',
+    'sin configurar (DECK_HA_URL / DECK_HA_TOKEN)':
+      'not configured (DECK_HA_URL / DECK_HA_TOKEN)',
+    'Webhooks salientes:': 'Outgoing webhooks:',
+    'hosts permitidos: {hosts}': 'allowed hosts: {hosts}',
+    'ningún host permitido todavía (DECK_WEBHOOK_HOSTS)':
+      'no allowed hosts yet (DECK_WEBHOOK_HOSTS)',
+    'Variables del agente': 'Agent variables',
+    'Descubrir entidades HA': 'Discover HA entities',
+    'Buscando…': 'Searching…',
+    'Sin datos': 'No data',
+    '{n} entidades ({usable} usables en widgets).': '{n} entities ({usable} usable in widgets).',
+    'Ya podés elegirlas en los ajustes de cada widget HA.':
+      'You can now pick them in each HA widget’s settings.',
+    'Todavía no se disparó ninguna regla.': 'No rule has fired yet.',
+    'Sin reglas todavía. Creá la primera abajo.': 'No rules yet. Create the first one below.',
+    'activa': 'active',
+    'pausada': 'paused',
+    '▶ Probar': '▶ Test',
+    'Pausar': 'Pause',
+    'Activar': 'Enable',
+    'Borrar': 'Delete',
+    'Quedó esperando aprobación en el panel.': 'It is waiting for approval on the panel.',
+    'Ejecutada': 'Ran',
+    '¿Borrar esta regla?': 'Delete this rule?',
+    'Nombre': 'Name',
+    'Ej. Avisar CPU alta': 'E.g. Warn on high CPU',
+    'Disparador': 'Trigger',
+    'Cron (min hora día mes día-semana)': 'Cron (min hour day month weekday)',
+    'Métrica': 'Metric',
+    'Condición': 'Condition',
+    'Umbral de cuota': 'Quota threshold',
+    'URL a vigilar': 'URL to watch',
+    'El agente genera el secreto; se muestra en la regla creada.':
+      'The agent generates the secret; it is shown on the created rule.',
+    'Acción': 'Action',
+    'Sin acciones en config.json': 'No actions in config.json',
+    'URL destino (host permitido)': 'Destination URL (allowed host)',
+    'Mensaje': 'Message',
+    'Aviso para el panel': 'Panel notification',
+    'Página': 'Page',
+    'Entidad': 'Entity',
+    'Servicio': 'Service',
+    'Texto del evento': 'Event text',
+    'Evento registrado': 'Event logged',
+    'Requiere aprobación en el panel antes de ejecutar':
+      'Requires approval on the panel before running',
+    'Crear regla': 'Create rule',
+    'Regla sin nombre': 'Unnamed rule',
+    'No se pudo crear': 'Could not create it',
+    // ---- Layout per phone ----
+    'Compartido (todos los teléfonos)': 'Shared (all phones)',
+    '{name} (layout propio)': '{name} (own layout)',
+    '{name} (usa el compartido)': '{name} (uses shared)',
+    'Editando el layout compartido: se aplica a los teléfonos sin layout propio.':
+      'Editing the shared layout: it applies to phones without their own layout.',
+    'Editando el layout de {name}: solo afecta a ese teléfono.':
+      'Editing {name}’s layout: it only affects that phone.',
+    'Este teléfono todavía usa el layout compartido; al guardar, se crea su layout propio.':
+      'This phone still uses the shared layout; saving creates its own layout.',
+    'Usar compartido / borrar layout propio': 'Use shared / delete own layout',
+    '¿Borrar el layout propio de {name} y volver al compartido?':
+      'Delete {name}’s own layout and go back to the shared one?',
+    'Layout propio borrado. Ahora editás el compartido.':
+      'Own layout deleted. You are now editing the shared one.',
+    'No se pudo cargar el layout.': 'Could not load the layout.',
+    'No se pudo borrar el layout propio.': 'Could not delete the own layout.',
+    // ---- Appearance ----
+    'Global': 'Global',
+    'De este teléfono': 'This phone',
+    'Página actual': 'Current page',
+    'Apariencia del widget': 'Widget appearance',
+    'Heredar': 'Inherit',
+    'Color de acento': 'Accent color',
+    'Radio': 'Corner radius',
+    'Densidad': 'Density',
+    'Tamaño de fuente': 'Font size',
+    'Superficie': 'Surface',
+    'Azul': 'Blue',
+    'Violeta': 'Violet',
+    'Verde': 'Green',
+    'Ámbar': 'Amber',
+    'Rosa': 'Rose',
+    'Cian': 'Cyan',
+    'Recto': 'Sharp',
+    'Suave': 'Soft',
+    'Redondeado': 'Round',
+    'Compacta': 'Compact',
+    'Normal': 'Normal',
+    'Amplia': 'Roomy',
+    'Pequeña': 'Small',
+    'Grande': 'Large',
+    'Sólida': 'Solid',
+    'Vidrio': 'Glass',
+    'Contorno': 'Outline',
+    'Degradado': 'Gradient',
+    // ---- Smart Stack ----
+    'Intervalo (segundos)': 'Interval (seconds)',
+    'Widgets de la pila': 'Stack widgets',
+    'La pila rota entre estos widgets en el panel.':
+      'The stack rotates through these widgets on the panel.',
+    'Sin widgets todavía: agregá el primero.': 'No widgets yet: add the first one.',
+    '— elegir widget —': '— choose a widget —',
+    'Agregar': 'Add',
+    'Quitar': 'Remove',
+    'Subir': 'Move up',
+    'Bajar': 'Move down',
+    // ---- Update ----
+    'Hay una actualización disponible: {latest} (tenés {current}).':
+      'An update is available: {latest} (you have {current}).',
+    'Ver actualización': 'View update',
+    'Descartar': 'Dismiss',
+  },
+};
+
+function storage() {
+  try { return globalThis.localStorage || null; } catch { return null; }
+}
+
+// detectLang('pt-BR') -> 'pt'. Sin argumento usa navigator.language.
+// Idioma no soportado: español (idioma de origen de Deck KNJ).
+export function detectLang(input) {
+  const raw = typeof input === 'string' ? input
+    : input?.language || globalThis.navigator?.language || '';
+  const code = String(raw).toLowerCase().split('-')[0];
+  return LANGS.includes(code) ? code : 'es';
+}
+
+let currentLang = null;
+export function getLang() {
+  if (!currentLang) {
+    // ?lang=pt|en|es fuerza el idioma (útil para compartir/capturas) y persiste.
+    const forced = typeof location !== 'undefined'
+      ? new URLSearchParams(location.search).get('lang') : null;
+    if (LANGS.includes(forced)) {
+      currentLang = forced;
+      try { storage()?.setItem(STORAGE_KEY, forced); } catch { /* sin storage */ }
+    } else {
+      const saved = storage()?.getItem(STORAGE_KEY);
+      currentLang = LANGS.includes(saved) ? saved : detectLang();
+    }
+  }
+  return currentLang;
+}
+
+export function setLang(lang) {
+  currentLang = LANGS.includes(lang) ? lang : detectLang(lang);
+  try { storage()?.setItem(STORAGE_KEY, currentLang); } catch { /* sin storage */ }
+  if (typeof document !== 'undefined') document.documentElement.lang = currentLang;
+  return currentLang;
+}
+
+export function locale() { return LOCALES[getLang()] || 'es-UY'; }
+
+// La clave es la frase en español; pt/en salen del diccionario y si falta
+// una traducción se muestra el español (nunca una clave críptica).
+export function t(key, vars) {
+  const lang = getLang();
+  let text = lang === 'es' ? key : (TRANSLATIONS[lang]?.[key] ?? key);
+  if (vars) {
+    for (const [name, value] of Object.entries(vars)) {
+      text = text.split(`{${name}}`).join(String(value ?? ''));
+    }
+  }
+  return text;
+}
+
+// Aplica data-i18n / -placeholder / -title / -aria. El valor del atributo
+// es la clave en español (o vacío: se usa el texto original del elemento).
+// La clave original queda guardada en dataset para poder re-aplicar al
+// cambiar de idioma sin perderla.
+export function applyI18n(root) {
+  const scope = root || (typeof document !== 'undefined' ? document : null);
+  if (!scope?.querySelectorAll) return;
+  const collect = (selector) => {
+    const found = [...scope.querySelectorAll(selector)];
+    if (scope.matches?.(selector)) found.unshift(scope);
+    return found;
+  };
+  for (const el of collect('[data-i18n]')) {
+    if (!el.dataset.i18nKey) {
+      el.dataset.i18nKey = el.getAttribute('data-i18n') || el.textContent.trim();
+    }
+    el.textContent = t(el.dataset.i18nKey);
+  }
+  const attrs = [['data-i18n-placeholder', 'placeholder', 'i18nPlaceholderKey'],
+    ['data-i18n-title', 'title', 'i18nTitleKey'],
+    ['data-i18n-aria', 'aria-label', 'i18nAriaKey']];
+  for (const [dataAttr, attr, datasetKey] of attrs) {
+    for (const el of collect(`[${dataAttr}]`)) {
+      if (!el.dataset[datasetKey]) {
+        el.dataset[datasetKey] = el.getAttribute(dataAttr) || el.getAttribute(attr) || '';
+      }
+      if (el.dataset[datasetKey]) el.setAttribute(attr, t(el.dataset[datasetKey]));
+    }
+  }
+  if (typeof document !== 'undefined' && scope === document) {
+    document.documentElement.lang = getLang();
+  }
+}
+
+const LANG_NAMES = { es: 'Español', pt: 'Português', en: 'English' };
+// Selector compacto ES/PT/EN. onChange(lang) se llama tras persistir.
+export function mountLangSelector(el, onChange) {
+  if (!el) return null;
+  el.innerHTML = '';
+  const select = document.createElement('select');
+  select.className = 'lang-select';
+  select.setAttribute('aria-label', t('Idioma'));
+  select.title = t('Idioma');
+  for (const lang of LANGS) {
+    const option = document.createElement('option');
+    option.value = lang;
+    option.textContent = lang.toUpperCase();
+    option.title = LANG_NAMES[lang];
+    select.appendChild(option);
+  }
+  select.value = getLang();
+  select.onchange = () => { setLang(select.value); onChange?.(getLang()); };
+  el.appendChild(select);
+  return select;
+}
+
+// ---- Apariencia (global / por página / por widget) ----
+export const APPEARANCE_OPTIONS = {
+  accent: ['blue', 'violet', 'green', 'amber', 'rose', 'cyan'],
+  radius: ['sharp', 'soft', 'round'],
+  density: ['compact', 'normal', 'roomy'],
+  fontScale: ['small', 'normal', 'large'],
+  surface: ['solid', 'glass', 'outline', 'gradient'],
+};
+export const APPEARANCE_DEFAULTS = {
+  accent: 'blue', radius: 'soft', density: 'normal',
+  fontScale: 'normal', surface: 'solid',
+};
+const ACCENTS = {
+  blue: ['#2ea8ff', '#67e8f9', 'rgba(46,168,255,.14)'],
+  violet: ['#8b5cf6', '#c4b5fd', 'rgba(139,92,246,.16)'],
+  green: ['#34d399', '#6ee7b7', 'rgba(52,211,153,.15)'],
+  amber: ['#f59e0b', '#fcd34d', 'rgba(245,158,11,.16)'],
+  rose: ['#f43f5e', '#fda4af', 'rgba(244,63,94,.15)'],
+  cyan: ['#22d3ee', '#a5f3fc', 'rgba(34,211,238,.15)'],
+};
+const RADII = { sharp: '6px', soft: '16px', round: '26px' };
+const DENSITIES = {
+  compact: ['6px', '8px 9px', '80px'],
+  normal: ['8px', '10px 11px', '94px'],
+  roomy: ['12px', '14px 15px', '110px'],
+};
+const FONT_SCALES = { small: '0.88', normal: '1', large: '1.14' };
+const SURFACES = {
+  solid: ['linear-gradient(165deg,rgba(255,255,255,.045),transparent 42%),'
+    + 'linear-gradient(165deg,var(--panel2),var(--panel))',
+    'var(--line)', 'none', 'var(--shadow-card)'],
+  glass: ['linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.03))',
+    'rgba(255,255,255,.20)', 'blur(14px) saturate(1.3)', '0 12px 30px rgba(0,0,0,.35)'],
+  outline: ['transparent', 'var(--line-strong)', 'none', 'none'],
+  gradient: ['linear-gradient(165deg,var(--accent-soft),transparent 55%),'
+    + 'linear-gradient(165deg,var(--panel2),var(--panel))',
+    'var(--line)', 'none', 'var(--shadow-card)'],
+};
+
+// Variables CSS para una apariencia parcial: solo las claves válidas y
+// presentes (vacío = heredar, no se emite variable).
+export function appearanceVars(appearance) {
+  const vars = {};
+  if (!appearance || typeof appearance !== 'object') return vars;
+  const accent = ACCENTS[appearance.accent];
+  if (accent) {
+    [vars['--accent'], vars['--accent2'], vars['--accent-soft']] = accent;
+  } else if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(appearance.accent || '')) {
+    // El backend también acepta un acento hex libre en la config.
+    vars['--accent'] = appearance.accent;
+    vars['--accent2'] = appearance.accent;
+    vars['--accent-soft'] = `color-mix(in srgb, ${appearance.accent} 16%, transparent)`;
+  }
+  if (RADII[appearance.radius]) vars['--radius'] = RADII[appearance.radius];
+  const density = DENSITIES[appearance.density];
+  if (density) {
+    [vars['--grid-gap'], vars['--widget-pad'], vars['--row-h']] = density;
+  }
+  if (FONT_SCALES[appearance.fontScale]) {
+    vars['--widget-font'] = FONT_SCALES[appearance.fontScale];
+  }
+  const surface = SURFACES[appearance.surface];
+  if (surface) {
+    [vars['--widget-bg'], vars['--widget-border'],
+      vars['--widget-blur'], vars['--widget-shadow']] = surface;
+  }
+  return vars;
+}
+
+const APPEARANCE_VAR_NAMES = ['--accent', '--accent2', '--accent-soft', '--radius',
+  '--grid-gap', '--widget-pad', '--row-h', '--widget-font',
+  '--widget-bg', '--widget-border', '--widget-blur', '--widget-shadow'];
+
+// Aplica (o limpia, para heredar) las variables en un elemento y marca la
+// superficie con clase surf-<valor> para ajustes CSS puntuales.
+export function applyAppearance(el, appearance) {
+  if (!el?.style) return;
+  const vars = appearanceVars(appearance);
+  for (const name of APPEARANCE_VAR_NAMES) {
+    if (vars[name]) el.style.setProperty(name, vars[name]);
+    else el.style.removeProperty(name);
+  }
+  for (const surface of APPEARANCE_OPTIONS.surface) {
+    el.classList?.toggle(`surf-${surface}`, appearance?.surface === surface);
+  }
+}
+
+// ---- Aviso de actualización (panel y editor) ----
+// Consulta /api/update como máximo una vez por sesión (resultado cacheado
+// en sessionStorage) y el banner es descartable por sesión. Sin auto-instalar.
+export async function initUpdateBanner({ api, mount }) {
+  if (!mount || typeof document === 'undefined') return null;
+  let session = null;
+  try { session = globalThis.sessionStorage; } catch { /* sin storage */ }
+  if (session?.getItem('deck-update-dismissed')) { mount.replaceChildren(); return null; }
+  let info = null;
+  try { info = JSON.parse(session?.getItem('deck-update-info') || 'null'); } catch { info = null; }
+  if (!info) {
+    try { info = await api('/api/update'); } catch { info = null; }
+    if (info) {
+      try { session?.setItem('deck-update-info', JSON.stringify(info)); } catch { /* lleno */ }
+    }
+  }
+  if (!info?.ok || !info.updateAvailable) return null;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const instructions = Array.isArray(info.instructions)
+    ? info.instructions.join(' · ') : info.instructions;
+  const banner = document.createElement('div');
+  banner.className = 'update-banner';
+  banner.setAttribute('role', 'status');
+  banner.innerHTML = `<span>${esc(t('Hay una actualización disponible: {latest} (tenés {current}).',
+    { latest: info.latest || '?', current: info.current || '?' }))}</span>`
+    + (instructions ? `<span class="update-how">${esc(instructions)}</span>` : '')
+    + (info.url ? `<a href="${esc(info.url)}" target="_blank" rel="noopener">${esc(t('Ver actualización'))}</a>` : '')
+    + `<button type="button" class="update-dismiss" aria-label="${esc(t('Descartar'))}">✕</button>`;
+  banner.querySelector('.update-dismiss').onclick = () => {
+    try { session?.setItem('deck-update-dismissed', '1'); } catch { /* sin storage */ }
+    banner.remove();
+  };
+  mount.replaceChildren(banner);
+  return banner;
+}

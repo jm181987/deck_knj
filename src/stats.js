@@ -148,36 +148,44 @@ const run = (cmd, args) => new Promise((resolve) => {
     resolve(err ? null : String(stdout)));
 });
 
+// Procesos individuales con pid (v0.9.0): el widget process-control
+// necesita el pid real de cada proceso, no el total agrupado por nombre.
+export function parseTasklist(output) {
+  const value = [];
+  for (const line of String(output || '').split('\n')) {
+    const m = line.match(/^"([^"]+)","(\d+)","[^"]*","[^"]*","([\d.,]+) K"/);
+    if (!m) continue;
+    value.push({
+      name: m[1], pid: Number(m[2]), cpu: null,
+      mem: Number(m[3].replace(/[.,]/g, '')) * 1024,
+    });
+  }
+  return value.sort((a, b) => b.mem - a.mem).slice(0, 6);
+}
+export function parsePsProcesses(output) {
+  return String(output || '').split('\n').slice(1, 60)
+    .map((l) => l.trim().match(/^(\d+)\s+([\d.]+)\s+([\d.]+)\s+(.+)$/))
+    .filter(Boolean)
+    .map((m) => ({
+      pid: Number(m[1]), name: m[4].split('/').pop(),
+      cpu: Number(m[2]), memPercent: Number(m[3]),
+    }))
+    .filter((p) => p.name !== 'ps')
+    .slice(0, 6);
+}
+
 let procCache = { at: 0, value: [] };
 async function processes() {
   if (Date.now() - procCache.at < 5000) return procCache.value;
   let value = [];
   if (process.platform === 'win32') {
     const out = await run('tasklist', ['/fo', 'csv', '/nh']);
-    if (out) {
-      const byName = new Map();
-      for (const line of out.split('\n')) {
-        const m = line.match(/^"([^"]+)","(\d+)","[^"]*","[^"]*","([\d.,]+) K"/);
-        if (!m) continue;
-        const mem = Number(m[3].replace(/[.,]/g, '')) * 1024;
-        const cur = byName.get(m[1]) || { name: m[1], cpu: null, mem: 0 };
-        cur.mem += mem;
-        byName.set(m[1], cur);
-      }
-      value = [...byName.values()].sort((a, b) => b.mem - a.mem).slice(0, 6);
-    }
+    if (out) value = parseTasklist(out);
   } else {
     const out = process.platform === 'darwin'
-      ? await run('ps', ['-Ao', 'pcpu,pmem,comm', '-r'])
-      : await run('ps', ['-eo', 'pcpu,pmem,comm', '--sort=-pcpu']);
-    if (out) {
-      value = out.split('\n').slice(1, 40)
-        .map((l) => l.trim().match(/^([\d.]+)\s+([\d.]+)\s+(.+)$/))
-        .filter(Boolean)
-        .map((m) => ({ name: m[3].split('/').pop(), cpu: Number(m[1]), memPercent: Number(m[2]) }))
-        .filter((p) => p.name !== 'ps')
-        .slice(0, 6);
-    }
+      ? await run('ps', ['-Ao', 'pid,pcpu,pmem,comm', '-r'])
+      : await run('ps', ['-eo', 'pid,pcpu,pmem,comm', '--sort=-pcpu']);
+    if (out) value = parsePsProcesses(out);
   }
   procCache = { at: Date.now(), value };
   return value;

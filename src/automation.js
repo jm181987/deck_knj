@@ -152,9 +152,26 @@ export class AutomationStore {
     mkdirSync(dirname(this.path), { recursive: true });
     this.state = existsSync(this.path)
       ? JSON.parse(readFileSync(this.path, 'utf8'))
-      : { rules: [], history: [] };
+      : { rules: [], history: [], notifications: [] };
     this.state.rules ||= [];
     this.state.history ||= [];
+    // Notificaciones persistentes con leído/no leído (v0.9.0), separadas
+    // del historial. Migración única desde history kind=notify: entran
+    // como leídas para que el contador no salte al actualizar.
+    if (!Array.isArray(this.state.notifications)) {
+      this.state.notifications = this.state.history
+        .filter((h) => h.kind === 'notify')
+        .map((h) => ({
+          id: randomBytes(6).toString('hex'),
+          at: h.at || new Date().toISOString(),
+          title: h.ruleName || 'Notificación',
+          message: h.message || h.detail || '',
+          ruleId: h.ruleId || null,
+          read: true,
+        }))
+        .slice(-200);
+      this.save();
+    }
     this.executors = executors;
     this.statsProvider = statsProvider;
     this.aiUsageProvider = aiUsageProvider;
@@ -170,8 +187,41 @@ export class AutomationStore {
   rules() { return this.state.rules; }
   rule(id) { return this.state.rules.find((r) => r.id === id) || null; }
   history(limit = 50) { return this.state.history.slice(-limit).reverse(); }
+  // Más nuevas primero, como el historial.
   notifications(limit = 30) {
-    return this.history(200).filter((h) => h.kind === 'notify').slice(0, limit);
+    return this.state.notifications.slice(-limit).reverse()
+      .map((n) => ({ ...n }));
+  }
+  unreadCount() {
+    return this.state.notifications.filter((n) => !n.read).length;
+  }
+  addNotification({ title, message, ruleId = null } = {}) {
+    const notification = {
+      id: randomBytes(6).toString('hex'),
+      at: new Date().toISOString(),
+      title: str(title || 'Notificación', 120),
+      message: str(message || '', 500),
+      ruleId: ruleId || null,
+      read: false,
+    };
+    this.state.notifications.push(notification);
+    this.state.notifications = this.state.notifications.slice(-200);
+    this.save();
+    return { ...notification };
+  }
+  markNotificationRead(id) {
+    const notification = this.state.notifications.find((n) => n.id === id);
+    if (!notification) return false;
+    if (!notification.read) { notification.read = true; this.save(); }
+    return true;
+  }
+  markAllNotificationsRead() {
+    let marked = 0;
+    for (const n of this.state.notifications) {
+      if (!n.read) { n.read = true; marked += 1; }
+    }
+    if (marked) this.save();
+    return marked;
   }
   addRule(raw) {
     const { ok, rule, errors } = normalizeRule(raw);
@@ -291,8 +341,12 @@ export class AutomationStore {
           a.body || { source: 'deck-knj', rule: rule.name, ...context });
       case 'notify': {
         const message = a.message || `Regla «${rule.name}» disparada.`;
-        ex.notify?.({ title: rule.name, message, ruleId: rule.id });
-        return { ok: true, label: `Notificación: ${message}`, notify: message };
+        const notification = this.addNotification({
+          title: rule.name, message, ruleId: rule.id,
+        });
+        ex.notify?.({ ...notification, unread: this.unreadCount() });
+        return { ok: true, label: `Notificación: ${message}`,
+          notify: message, notificationId: notification.id };
       }
       case 'page':
         ex.page?.({ page: a.page, ruleId: rule.id });
@@ -364,7 +418,7 @@ export class AutomationStore {
     try {
       const res = await this.fetchImpl(url, {
         redirect: 'follow', signal: AbortSignal.timeout(8000),
-        headers: { 'User-Agent': 'DeckKNJ/0.8 (+https://deck.knjpro.site)' },
+        headers: { 'User-Agent': 'DeckKNJ/0.9 (+https://deck.knjpro.site)' },
       });
       down = res.status >= 500;
     } catch { down = true; }
@@ -443,6 +497,7 @@ export class AutomationStore {
       rules: this.state.rules.length,
       enabled: this.state.rules.filter((r) => r.enabled).length,
       history: this.history(10),
+      unreadNotifications: this.unreadCount(),
       deviceReport: this.deviceReport,
       webhookHosts: this.webhookHosts,
     };

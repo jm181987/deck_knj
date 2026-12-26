@@ -25,10 +25,10 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   responsive vertical/horizontal, tema oscuro KNJ, datos en vivo cada 2 s.
 - **Editor visual**: páginas CRUD, agregar/quitar/reordenar widgets, tamaño
   (1x1, 2x1, 1x2, 2x2), paleta con buscador y categorías colapsables,
-  **21 plantillas** listas (Inicio, Este dispositivo, Esta PC, Servidor,
-  Control, Productividad, Clima y tiempo, Oficina, Streaming, Programador,
-  KNJ, Minimal, Reloj de escritorio, Media, Web y datos, Foco, Viaje,
-  IA, Casa, Automatización, Noche; aplicar una nunca pisa una página sin avisar), vista previa en
+  **36 plantillas** listas (las 21 anteriores más Radio y música, Noticias,
+  Casa avanzada, Oficina Pro, Gaming, Estudio, Salud y hábitos, Finanzas,
+  Desarrollador Pro, KNJ Ventas, KNJ Soporte, Servidor Pro, Viaje Pro,
+  Familia y Minimal Pro; aplicar una nunca pisa una página sin avisar), vista previa en
   vivo en un teléfono realista (vertical/horizontal, se escala al alto de
   la ventana), pairing y dispositivos.
 - **Datos de sistema = este dispositivo**: batería, conexión, memoria y
@@ -38,7 +38,7 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   del teléfono) no se inventa: el widget lo dice. Los widgets del agente
   quedan como opción separada y etiquetada «Servidor» (en Coolify) o
   «Esta PC» (agente local): CPU, RAM, disco, red, sistema y procesos.
-- **87 widgets reales** en 9 categorías, sin relleno falso (lo que no se
+- **98 widgets reales** en 9 categorías, sin relleno falso (lo que no se
   puede medir se declara en el widget):
   - *Este dispositivo* (15): reloj, batería, conexión, memoria/núcleos,
     almacenamiento, pantalla, sistema, ping al agente, orientación, GPS,
@@ -59,14 +59,18 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
     y compartir.
   - *IA* (5): chat con IA, cuota y uso, estado de proveedores, sesiones
     y aprobaciones (ver «IA» abajo).
-  - *Automatización / Casa* (13): estado e historial de reglas, ejecutar
-    regla, notificaciones, estado/valor/publicar MQTT, estado Home
+  - *Automatización / Casa* (14): estado e historial de reglas, ejecutar
+    regla, notificaciones, centro de notificaciones, estado/valor/publicar MQTT, estado Home
     Assistant, entidad, interruptor, luz con brillo, escena/script y
     clima HA (ver «Automatización y casa» abajo).
   - *KNJ* (3): estado de KNJ BOT CLOUD, IA de KNJ BOT CLOUD y accesos KNJ.
+  - *Fase 6* (11 nuevos repartidos en las categorías): Smart Stack, radio
+    por internet, ahora suena, ping externo, GitHub CI, GitHub reviews,
+    horarios de oración, centro de notificaciones, control de procesos,
+    combinaciones de teclas y gráfico histórico.
   Los widgets web leen a través de `GET /api/proxy` del agente (evita CORS;
   bloquea localhost y rangos privados, anti-SSRF) y comparten temporizadores
-  y caché: 87 widgets no son 87 intervalos.
+  y caché: 98 widgets no son 98 intervalos.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
@@ -175,10 +179,10 @@ Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
   touch). Los botones Antes/Después siguen como alternativa.
 - **Autoguardado en vivo**: cada cambio se guarda solo y el panel del
   teléfono se actualiza al instante por SSE, sin refresh.
-- Aplicás cualquiera de las **21 plantillas**; si ya existe una página con
+- Aplicás cualquiera de las **36 plantillas**; si ya existe una página con
   ese nombre, el editor pregunta si reemplazarla o agregarla como copia.
 - La paleta tiene **buscador** y categorías colapsables para encontrar
-  rápido entre los 87 widgets.
+  rápido entre los 98 widgets.
 - La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
   se renderiza a tamaño lógico real (390×844) y se escala solo lo
   necesario para caber: texto legible como en el panel real.
@@ -376,6 +380,40 @@ elegir entidades en los widgets sin tipear IDs a ciegas.
 > servidor (URL pública, Tailscale o el broker en el mismo servidor).
 > Si tu HA está solo en tu LAN, la vía es el agente local en tu PC.
 
+## Distribución y escala (v0.9.0)
+
+- **Idiomas es/pt/en completos** en panel, editor, widgets y plantillas:
+  selector ES/PT/EN, detección del navegador y persistencia por
+  dispositivo (`deck-lang`). La arquitectura de diccionarios queda lista
+  para sumar idiomas; faltan los otros 22 de la referencia.
+- **Layout por teléfono**: cada dispositivo emparejado puede tener sus
+  propias páginas/apariencia o usar el layout compartido. En el editor se
+  elige qué layout se edita (Compartido o un teléfono), con botón para
+  volver al compartido; el panel recibe su layout por SSE sin refresh.
+- **Multi-PC en Android**: la app guarda varios agentes (nombre + URL),
+  cambia entre ellos y migra el agente único anterior.
+- **Apariencia**: presets globales, por página y por widget (acento,
+  esquinas, densidad, tamaño de fuente y superficie) con vista previa en
+  vivo en el editor.
+- **Smart Stack**: varios widgets en un slot, con rotación automática,
+  tap/swipe e indicadores; se arma desde los ajustes del widget.
+- **Gráficos históricos**: el agente guarda la última hora de CPU, RAM,
+  red y batería de la PC; sparklines en los widgets de stats y widget
+  «Gráfico histórico». La batería del teléfono guarda su historial local.
+- **Widgets nuevos sin claves**: radio por internet (stream configurable),
+  ahora suena vía Media Session donde el navegador lo expone (si no, lo
+  dice), ping a host externo, GitHub CI/reviews de repos públicos,
+  horarios de oración (Aladhan, ubicación configurable) y centro de
+  notificaciones persistente con leído/no leído.
+- **Control de procesos y combinaciones de teclas**: solo en el agente
+  local, con confirmación y allowlist del dueño en `data/config.json`
+  (`processControl.allowNames`, `keyCombos`); comandos fijos por SO, sin
+  shell. En modo público el widget dice «solo agente local».
+- **Actualizaciones**: panel y editor avisan si hay una release nueva de
+  GitHub del repo, con enlace e instrucciones; no se auto-instala nada en
+  el agente local. La APK firmada queda documentada en `android/README.md`
+  (keystore del dueño como secretos de Actions; ninguna clave en el repo).
+
 ## Acciones: la allowlist (importante)
 
 El panel **nunca** puede ejecutar comandos arbitrarios. Solo puede disparar
@@ -446,12 +484,18 @@ deck_knj/
     automation.js Reglas: cron/webhook/umbral/cuota/sitio → acciones
     mqtt.js      Cliente MQTT 3.1.1 propio (QoS 0/1, TLS, reconexión)
     homeassistant.js Home Assistant REST con allowlist de servicios
+    history.js   Histórico de stats (última hora) para sparklines
+    update.js    Aviso de release nueva de GitHub (sin auto-instalar)
+    control.js   Procesos/teclas solo local, allowlist y comandos fijos
+    ping.js      Ping externo DNS+TCP con bloqueo de rangos privados
   public/
     index.html   Panel táctil (PWA)
     editor.html  Editor visual
     js/panel.js  Swipe, dots, wake lock, refresco en vivo
     js/editor.js CRUD de páginas/widgets + vista previa
     js/widgets.js Render de cada widget
+    js/i18n.js   Idiomas es/pt/en del panel/editor + apariencia/update
+    js/i18n-widgets.js Traducciones de widgets/plantillas/categorías
     manifest.webmanifest / sw.js / icons/
   android/       App nativa: conexión + QR + reconexión (APK en Actions)
   scripts/       Arranque automático por SO
@@ -486,11 +530,17 @@ La meta es la paridad funcional completa con PhoneBox; el checklist con
 estado (hecho/parcial/falta) y fases ordenadas vive en
 [docs/PARIDAD.md](docs/PARIDAD.md). Resumen:
 
-- Despertar el panel al enchufar USB y fallback automático USB/Wi-Fi.
-- APK firmada + releases (hoy: APK debug desde Actions).
-- CRM/prospección KNJ, gráficos históricos, «ahora suena» e idiomas.
-  (IA: v0.7.0. Automatización/MQTT/Home Assistant: v0.8.0.)
-- Varios agentes: un teléfono, varias PCs; layout por teléfono.
+- Instaladores empaquetados (.exe/.deb/app macOS) y bandeja/menú.
+- APK firmada publicada (el workflow firma si el dueño carga su keystore
+  como secretos; hoy el artefacto de Actions es debug sin secretos).
+- iOS nativa, los otros 22 idiomas, grilla fina 12×6, audio por
+  aplicación/micrófono, OBS y fallback automático USB/Wi-Fi.
+- Sesiones locales Claude Code/Codex y CRM/prospección KNJ.
+- Verificación en hardware real: APK/QR en teléfono, agente en
+  Windows/macOS, MQTT/Home Assistant contra los del dueño.
+  (IA: v0.7.0. Automatización/MQTT/HA: v0.8.0. Distribución y escala:
+  v0.9.0 — idiomas es/pt/en, layout por teléfono, multi-PC, apariencia,
+  Smart Stack, históricos y 98 widgets/36 plantillas.)
 
 ## Licencia
 

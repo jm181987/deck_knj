@@ -17,6 +17,10 @@ import { AiStore, loadProviders, AI_ENV_VARS } from './ai.js';
 import { AutomationStore, ruleView, AUTOMATION_ENV_VARS } from './automation.js';
 import { MqttClient, loadMqttConfig, MQTT_ENV_VARS } from './mqtt.js';
 import { HomeAssistant, loadHaConfig, HA_ENV_VARS } from './homeassistant.js';
+import { StatsHistory } from './history.js';
+import { UpdateChecker } from './update.js';
+import { controlView, controlProcess, sendKeyCombo } from './control.js';
+import { pingHost } from './ping.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -26,7 +30,7 @@ import { HomeAssistant, loadHaConfig, HA_ENV_VARS } from './homeassistant.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -57,7 +61,9 @@ export function isPrivateHost(hostname) {
   return false;
 }
 
-export function createAgent({ dataDir = null, env = {}, publicMode = null, adminToken = undefined } = {}) {
+export function createAgent({ dataDir = null, env = {}, publicMode = null, adminToken = undefined,
+  updateFetch = null, controlExec = null, processName = null,
+  pingLookup = null, pingConnect = null, controlPlatform = process.platform } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
@@ -74,13 +80,29 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     providers: loadProviders(env, store.config.ai),
     ratePerMin: Number(env.DECK_AI_RATE_PER_MIN) > 0 ? Number(env.DECK_AI_RATE_PER_MIN) : 20,
   });
+  // Histórico de stats (última hora) y aviso de actualización.
+  const history = new StatsHistory(dir);
+  history.start(() => collectStats());
+  const updateChecker = new UpdateChecker({ current: VERSION, fetchImpl: updateFetch });
   // Paneles conectados por SSE: al guardar config se les avisa al instante.
-  const eventClients = new Set();
-  const broadcast = (event, data) => {
+  // Cada cliente guarda su identidad para dirigir el evento config solo a
+  // los paneles afectados por el layout que cambió (v0.9.0).
+  const eventClients = new Set(); // { res, role, deviceId, admin }
+  const broadcast = (event, data, filter = null) => {
     const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const res of eventClients) { try { res.write(payload); } catch { eventClients.delete(res); } }
+    for (const client of eventClients) {
+      if (filter && !filter(client)) continue;
+      try { client.res.write(payload); } catch { eventClients.delete(client); }
+    }
   };
-  const broadcastConfig = () => broadcast('config', { version: store.version });
+  // layout 'shared': paneles que usan el compartido (sin layout propio)
+  // más el admin/editor. layout 'device:<id>': ese teléfono más el admin.
+  const broadcastConfig = (layout = 'shared', deviceId = null) => {
+    const affected = layout === 'shared'
+      ? (c) => c.admin || !store.hasOwnLayout(c.deviceId)
+      : (c) => c.admin || c.deviceId === deviceId;
+    broadcast('config', { version: store.version, layout, deviceId }, affected);
+  };
   // Automatización / casa (v0.8.0): claves solo en el agente.
   const ha = new HomeAssistant(loadHaConfig(env, store.config.homeAssistant));
   const mqtt = new MqttClient(loadMqttConfig(env, store.config.mqtt), {
@@ -94,7 +116,11 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   const automation = new AutomationStore(dir, {
     webhookHosts,
     isPrivateHost,
-    statsProvider: () => collectStats(),
+    statsProvider: async () => {
+      const stats = await collectStats();
+      history.record(stats);
+      return stats;
+    },
     aiUsageProvider: ({ providerId }) => ai.usageSummary({ providerId }),
     executors: {
       action: async (actionId) => runAction(findAction(store.config, actionId)),
@@ -120,10 +146,37 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
   const tokenOf = (req) => (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || null;
   const roleOf = (req) => auth.roleFor(tokenOf(req));
+  // Identidad del pedido: token de dispositivo/admin, o admin por
+  // loopback en el agente local (editor en la propia PC, sin token).
+  const identityOf = (req) => {
+    const identity = auth.identityFor(tokenOf(req));
+    if (identity) return identity;
+    if (!runtime.publicMode && isLoopback(req)) return { role: 'admin', deviceId: null };
+    return null;
+  };
   // En modo público nadie es admin por IP: detrás del proxy de Coolify
   // todo llega desde loopback/red interna. Solo vale el token admin.
-  const isAdmin = (req) => (!runtime.publicMode && isLoopback(req)) || roleOf(req) === 'admin';
+  // Un token de dispositivo tampoco hereda admin por loopback: el panel
+  // de un teléfono es dispositivo aunque llegue desde la propia PC.
+  const isAdmin = (req) => {
+    const identity = identityOf(req);
+    if (identity?.role === 'device') return false;
+    return (!runtime.publicMode && isLoopback(req)) || identity?.role === 'admin';
+  };
   const isDeviceOrAdmin = (req) => isAdmin(req) || roleOf(req) === 'device';
+  // Layout pedido por query/body: 'shared' | 'device:<id>' | null.
+  // Devuelve { layout, deviceId } o { error, status } si no existe.
+  const resolveLayoutParam = (raw) => {
+    if (raw === undefined || raw === null || raw === '' || raw === 'shared') {
+      return { layout: 'shared', deviceId: null };
+    }
+    const m = String(raw).match(/^device:([a-zA-Z0-9_-]+)$/);
+    if (!m) return { error: `Layout desconocido: ${raw}`, status: 400 };
+    if (!auth.hasDevice(m[1])) {
+      return { error: 'Ese dispositivo no existe (¿fue revocado?).', status: 404 };
+    }
+    return { layout: `device:${m[1]}`, deviceId: m[1] };
+  };
 
   async function api(req, res, url) {
     const path = url.pathname;
@@ -217,31 +270,60 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     const deviceMatch = path.match(/^\/api\/devices\/([a-zA-Z0-9]+)$/);
     if (deviceMatch && method === 'DELETE') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
-      return json(res, 200, { ok: auth.revokeDevice(deviceMatch[1]) });
+      const revoked = auth.revokeDevice(deviceMatch[1]);
+      if (revoked) store.deleteLayout(deviceMatch[1]); // sin layout huérfano
+      return json(res, 200, { ok: revoked });
     }
     if (path === '/api/config' && method === 'PUT') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin/localhost puede editar' });
       const body = await readBody(req);
       if (!body?.pages) return json(res, 400, { ok: false, error: 'Falta pages[]' });
-      const result = store.updatePages(body.pages);
-      if (result.ok) broadcastConfig();
+      const target = resolveLayoutParam(body.layout);
+      if (target.error) return json(res, target.status, { ok: false, error: target.error });
+      const result = store.updateLayout(target.layout,
+        { pages: body.pages, appearance: body.appearance });
+      if (result.ok) broadcastConfig(result.layout, result.deviceId);
       return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/config/layout' && method === 'DELETE') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin/localhost puede editar' });
+      const target = resolveLayoutParam(url.searchParams.get('layout'));
+      if (target.error) return json(res, target.status, { ok: false, error: target.error });
+      if (target.layout === 'shared') {
+        return json(res, 400, { ok: false,
+          error: 'El layout compartido no se borra; solo el propio de un dispositivo.' });
+      }
+      const deleted = store.deleteLayout(target.deviceId);
+      if (deleted) broadcastConfig(target.layout, target.deviceId);
+      return json(res, 200, { ok: true, deleted, layout: target.layout,
+        deviceId: target.deviceId, version: store.version });
     }
     if (path === '/api/events' && method === 'GET') {
       if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
+      const identity = identityOf(req);
+      const client = {
+        res,
+        role: identity?.role || null,
+        deviceId: identity?.deviceId || null,
+        admin: isAdmin(req),
+      };
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-store',
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       });
-      res.write(`event: config\ndata: ${JSON.stringify({ version: store.version })}\n\n`);
-      eventClients.add(res);
+      const layout = client.deviceId && store.hasOwnLayout(client.deviceId)
+        ? `device:${client.deviceId}` : 'shared';
+      res.write(`event: config\ndata: ${JSON.stringify({
+        version: store.version, layout, deviceId: client.deviceId,
+      })}\n\n`);
+      eventClients.add(client);
       const heartbeat = setInterval(() => {
         try { res.write(': latido\n\n'); } catch { clearInterval(heartbeat); }
       }, 25000);
       heartbeat.unref?.();
-      req.on('close', () => { clearInterval(heartbeat); eventClients.delete(res); });
+      req.on('close', () => { clearInterval(heartbeat); eventClients.delete(client); });
       return;
     }
     // --- Dispositivo emparejado o admin ---
@@ -285,7 +367,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const upstream = await fetch(parsed, {
           redirect: 'follow',
           signal: AbortSignal.timeout(8000),
-          headers: { 'User-Agent': 'DeckKNJ/0.8 (+https://deck.knjpro.site)' },
+          headers: { 'User-Agent': 'DeckKNJ/0.9 (+https://deck.knjpro.site)' },
         });
         const buf = Buffer.from(await upstream.arrayBuffer());
         const body = buf.subarray(0, 512 * 1024).toString('utf8');
@@ -297,10 +379,79 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       }
     }
     if (path === '/api/config' && method === 'GET') {
-      return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local', ...store.publicView() });
+      const identity = identityOf(req);
+      const admin = isAdmin(req);
+      const requested = url.searchParams.get('layout');
+      let view;
+      if (requested) {
+        const target = resolveLayoutParam(requested);
+        if (target.error) return json(res, target.status, { ok: false, error: target.error });
+        const ownRequest = identity?.role === 'device'
+          && target.deviceId === identity.deviceId;
+        if (!admin && !ownRequest) {
+          return json(res, 403, { ok: false,
+            error: 'Solo admin puede pedir el layout de otro dispositivo.' });
+        }
+        view = store.publicView(target.layout);
+      } else if (identity?.role === 'device') {
+        // Su layout propio si existe; si no, el compartido. deviceId
+        // siempre el propio, hasOwnLayout dice cuál recibió.
+        const own = store.hasOwnLayout(identity.deviceId);
+        view = store.publicView(own ? `device:${identity.deviceId}` : 'shared');
+        view.deviceId = identity.deviceId;
+        view.hasOwnLayout = own;
+      } else {
+        view = store.publicView('shared');
+      }
+      return json(res, 200, {
+        ok: true, mode: runtime.publicMode ? 'public' : 'local', ...view,
+        // Solo admin/editor: lista para elegir layout por teléfono.
+        ...(admin ? { devices: auth.listDevices(), layouts: store.layoutIds() } : {}),
+      });
     }
     if (path === '/api/stats' && method === 'GET') {
-      return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local', stats: await collectStats(), webhooks: auth.webhookValues() });
+      const stats = await collectStats();
+      history.record(stats);
+      return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local',
+        stats, webhooks: auth.webhookValues(), history: history.view() });
+    }
+    if (path === '/api/update' && method === 'GET') {
+      return json(res, 200, await updateChecker.check());
+    }
+    if (path === '/api/ping' && method === 'GET') {
+      const result = await pingHost(
+        url.searchParams.get('host'), url.searchParams.get('port'),
+        { lookupImpl: pingLookup || undefined, connectImpl: pingConnect || undefined });
+      const { status, ...body } = result;
+      return json(res, status || 200, body);
+    }
+    // Control de procesos/teclas: solo agente local (en público, 403).
+    if (path === '/api/control/config' && method === 'GET') {
+      return json(res, 200, { ok: true,
+        ...controlView(store.config, { local: !runtime.publicMode }) });
+    }
+    if (path === '/api/process/control' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = await controlProcess(body, {
+        local: !runtime.publicMode, config: store.config,
+        platform: controlPlatform,
+        ...(controlExec ? { execImpl: controlExec } : {}),
+        ...(processName ? { nameResolver: processName } : {}),
+      });
+      const { status, ...rest } = result;
+      return json(res, status || 200, rest);
+    }
+    if (path === '/api/keys' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const result = await sendKeyCombo(body, {
+        local: !runtime.publicMode, config: store.config,
+        platform: controlPlatform,
+        ...(controlExec ? { execImpl: controlExec } : {}),
+      });
+      const { status, ...rest } = result;
+      return json(res, status || 200, rest);
     }
     const actionMatch = path.match(/^\/api\/actions\/([a-zA-Z0-9_-]+)$/);
     if (actionMatch && method === 'POST') {
@@ -440,7 +591,24 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, 200, { ok: true, history: automation.history(50) });
     }
     if (path === '/api/automation/notifications' && method === 'GET') {
-      return json(res, 200, { ok: true, notifications: automation.notifications(30) });
+      return json(res, 200, { ok: true,
+        notifications: automation.notifications(50),
+        unread: automation.unreadCount() });
+    }
+    if (path === '/api/automation/notifications/read' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.id) return json(res, 400, { ok: false, error: 'Falta id' });
+      if (!automation.markNotificationRead(body.id)) {
+        return json(res, 404, { ok: false, error: 'Notificación desconocida' });
+      }
+      const unread = automation.unreadCount();
+      broadcast('notifications', { unread });
+      return json(res, 200, { ok: true, unread });
+    }
+    if (path === '/api/automation/notifications/read-all' && method === 'POST') {
+      const marked = automation.markAllNotificationsRead();
+      broadcast('notifications', { unread: 0 });
+      return json(res, 200, { ok: true, marked, unread: 0 });
     }
     if (path === '/api/device/report' && method === 'POST') {
       const body = await readBody(req);
@@ -516,7 +684,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
-  return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients, ai, automation, mqtt, ha };
+  return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
+    ai, automation, mqtt, ha, history, updateChecker };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
