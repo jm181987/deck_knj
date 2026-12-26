@@ -1968,24 +1968,38 @@ export const RENDERERS = {
           el.innerHTML = `${head('♪', 'Audio de la PC')}<div class="big mid">—</div><div class="sub">${esc(a.error || t('Solo agente local'))}</div>`;
           return;
         }
+        const apps = Array.isArray(a.apps) ? a.apps : [];
         el.innerHTML = `${head('♪', 'Audio de la PC')}
           <div class="sub">${a.volume != null ? `${t('Volumen')} <b>${a.volume}%</b>` : t('Volumen sin lectura en este SO')}${a.muted ? ` · ${t('silenciado')}` : ''}${a.micMuted != null ? ` · ${t('micrófono')} ${a.micMuted ? t('silenciado') : t('activo')}` : ''}</div>
-          ${a.canSetVolume ? `<input type="range" min="0" max="100" value="${a.volume ?? 50}" aria-label="${t('Volumen')}">` : ''}
+          ${a.canSetVolume ? `<input type="range" data-main-volume min="0" max="100" value="${a.volume ?? 50}" aria-label="${t('Volumen')}">` : ''}
           <div class="media-row">
             <button data-a="vol-down" aria-label="${t('Bajar volumen')}">−</button>
             <button data-a="mute-toggle" aria-label="${t('Silenciar salida')}">${a.muted ? '🔇' : '🔊'}</button>
             <button data-a="vol-up" aria-label="${t('Subir volumen')}">+</button>
             ${a.canMicMute ? `<button data-a="mic-mute-toggle" aria-label="${t('Silenciar micrófono')}">${a.micMuted ? '🎙✕' : '🎙'}</button>` : ''}
-          </div>${a.note ? `<div class="sub">${esc(a.note)}</div>` : ''}`;
-        const send = async (action, value) => {
+          </div>
+          ${apps.length ? `<div class="sub">${t('Por aplicación')}</div><div class="knj-items">${apps.map((app) => `
+            <div><span>${esc(app.name)} <b>${app.volume}%</b>${app.muted ? ` · ${t('silenciado')}` : ''}</span>
+            <button data-app-mute="${app.pid}" aria-label="${t('Silenciar')} ${esc(app.name)}">${app.muted ? '🔇' : '🔊'}</button></div>
+            <input type="range" data-app-volume="${app.pid}" min="0" max="100" value="${app.volume}" aria-label="${t('Volumen')} ${esc(app.name)}">`).join('')}</div>` : ''}
+          ${a.note ? `<div class="sub">${esc(a.note)}</div>` : ''}`;
+        const send = async (action, value, pid) => {
           const res = await ctx.api('/api/audio/action', { method: 'POST',
-            body: JSON.stringify({ action, value }) });
+            body: JSON.stringify({ action, value, pid }) });
           if (!res.ok) ctx.toast(res.error || t('No se pudo'));
           draw();
         };
         el.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => send(b.dataset.a));
-        const range = el.querySelector('input[type=range]');
+        const range = el.querySelector('[data-main-volume]');
         if (range) range.onchange = () => send('vol-set', Number(range.value));
+        el.querySelectorAll('[data-app-volume]').forEach((input) => {
+          input.onchange = () => send('app-vol-set', Number(input.value),
+            Number(input.dataset.appVolume));
+        });
+        el.querySelectorAll('[data-app-mute]').forEach((b) => {
+          b.onclick = () => send('app-mute-toggle', undefined,
+            Number(b.dataset.appMute));
+        });
       };
       draw();
       const unsub = subscribeTick((n) => { if (n % 10 === 0) draw(); });

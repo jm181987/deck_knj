@@ -1,19 +1,31 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defaultExec } from './control.js';
 
-// Audio de la PC (v0.10.0): volumen de salida y mute de micrófono con
-// comandos FIJOS por SO, sin shell. Solo agente local: en modo público
-// responde honesto «solo agente local» (el servidor no es tu PC).
+// Audio de la PC (v0.10.0; Windows por aplicación v0.13.0): volumen de
+// salida, mute de micrófono y volumen/mute por aplicación con comandos
+// FIJOS por SO, sin shell. Solo agente local: en modo público responde
+// honesto «solo agente local» (el servidor no es tu PC).
 // Best-effort honesto: si la herramienta del SO no está, se dice cuál
 // falta en vez de inventar un nivel.
 
 export const AUDIO_ACTIONS = [
   'vol-up', 'vol-down', 'vol-set', 'mute-toggle', 'mic-mute-toggle',
+  'app-vol-set', 'app-mute-toggle',
 ];
+
+// Script WASAPI de Windows: vive en scripts/ junto a src/ tanto en el
+// repo como en la instalación ({app}\scripts\audio-windows.ps1).
+export const WINDOWS_AUDIO_SCRIPT = join(
+  dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'audio-windows.ps1');
+
+const validPid = (pid) => Number.isInteger(Number(pid)) && Number(pid) > 0
+  && Number(pid) <= 4294967295;
 
 const clampPct = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 
 // Comandos por SO. Volumen como porcentaje 0-100.
-export function audioCommands(platform, action, value = null) {
+export function audioCommands(platform, action, value = null, pid = null) {
   const pct = clampPct(value);
   if (platform === 'linux') {
     // PipeWire/PulseAudio vía pactl (wpctl como alternativa en status).
@@ -41,22 +53,48 @@ export function audioCommands(platform, action, value = null) {
     }
   }
   if (platform === 'win32') {
-    // PowerShell con SendKeys de volumen (fijo) y, para nivel exacto,
-    // la API de audio vía COM no es estable sin módulos: vol-set se
-    // aproxima con pasos de 2% desde mute no; se declara best-effort.
-    const ps = (script) => [['powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', script]]];
-    const key = (code) => ps(`(New-Object -ComObject WScript.Shell).SendKeys([char]${code})`);
+    // WASAPI vía scripts/audio-windows.ps1 (interop C#, sin módulos):
+    // nivel exacto, mute, micrófono y volumen/mute por aplicación.
+    const ps = (args) => [['powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', WINDOWS_AUDIO_SCRIPT, ...args]]];
     switch (action) {
-      case 'vol-up': return key(175);
-      case 'vol-down': return key(174);
-      case 'mute-toggle': return key(173);
-      case 'vol-set': return null; // sin nivel exacto confiable en Windows
-      case 'mic-mute-toggle': return null; // sin comando fijo confiable
+      case 'status': return ps(['status']);
+      case 'vol-up': return null; // se resuelve leyendo status y vol-set
+      case 'vol-down': return null;
+      case 'vol-set': return ps(['vol-set', String(pct)]);
+      case 'mute-toggle': return ps(['mute-toggle']);
+      case 'mic-mute-toggle': return ps(['mic-mute-toggle']);
+      case 'app-vol-set':
+        return validPid(pid) ? ps(['app-vol-set', String(Number(pid)), String(pct)]) : null;
+      case 'app-mute-toggle':
+        return validPid(pid) ? ps(['app-mute-toggle', String(Number(pid))]) : null;
       default: return null;
     }
   }
   return null;
+}
+
+// Parsea la línea JSON del script WASAPI (tolera ruido previo en stdout).
+export function parseWindowsAudio(stdout) {
+  const text = String(stdout || '');
+  const start = text.indexOf('{');
+  if (start < 0) return null;
+  try { return JSON.parse(text.slice(start).trim().split('\n')[0]); }
+  catch { return null; }
+}
+
+function windowsAudioStatus(parsed, platform) {
+  const apps = Array.isArray(parsed.apps) ? parsed.apps
+    .filter((a) => a && validPid(a.pid))
+    .map((a) => ({ pid: Number(a.pid), name: String(a.name || `PID ${a.pid}`),
+      volume: clampPct(a.volume), muted: a.muted === true })) : [];
+  return { ok: true, local: true, platform,
+    volume: parsed.volume == null ? null : clampPct(parsed.volume),
+    muted: parsed.muted === true,
+    micMuted: parsed.micMuted == null ? null : parsed.micMuted === true,
+    canSetVolume: true, canMicMute: parsed.micMuted != null,
+    canAppVolume: true, apps };
 }
 
 export async function audioStatus({ local = false, platform = process.platform,
@@ -91,9 +129,14 @@ export async function audioStatus({ local = false, platform = process.platform,
         micMuted: clampPct(input) === 0, canSetVolume: true, canMicMute: true };
     }
     if (platform === 'win32') {
-      return { ok: true, local: true, platform, volume: null, muted: null,
-        micMuted: null, canSetVolume: false, canMicMute: false,
-        note: 'En Windows el nivel exacto y el mute de micrófono no se leen con comandos fijos: quedan subir/bajar/silenciar salida.' };
+      const [[cmd, args]] = audioCommands('win32', 'status');
+      const r = await execImpl(cmd, args);
+      const parsed = parseWindowsAudio(r.stdout);
+      if (!r.ok || !parsed || parsed.ok !== true) {
+        return { ok: false, local: true, platform,
+          error: `No pude leer el audio de Windows (WASAPI): ${(parsed && parsed.error) || r.error || 'sin detalle'}` };
+      }
+      return windowsAudioStatus(parsed, platform);
     }
     return { ok: false, local: true, error: `Audio no soportado en ${platform}.` };
   } catch (e) {
@@ -111,20 +154,46 @@ export async function audioAction(body = {}, { local = false,
   if (!AUDIO_ACTIONS.includes(action)) {
     return { ok: false, status: 400, error: `Acción de audio no permitida: ${action || '(vacía)'}` };
   }
-  const commands = audioCommands(platform, action, body.value);
+  if ((action === 'app-vol-set' || action === 'app-mute-toggle')
+    && platform !== 'win32') {
+    return { ok: false, status: 400,
+      error: 'El audio por aplicación hoy solo está en Windows (WASAPI).' };
+  }
+  if (action.startsWith('app-') && !validPid(body.pid)) {
+    return { ok: false, status: 400, error: 'PID de aplicación inválido.' };
+  }
+  if ((action === 'vol-set' || action === 'app-vol-set')
+    && (body.value == null || !Number.isFinite(Number(body.value)))) {
+    return { ok: false, status: 400, error: 'Volumen inválido: debe ser 0-100.' };
+  }
+  // Windows vol-up/vol-down: leer nivel exacto y fijar ±5 con WASAPI.
+  if (platform === 'win32' && (action === 'vol-up' || action === 'vol-down')) {
+    const current = await audioStatus({ local, platform, execImpl });
+    if (!current.ok || current.volume == null) {
+      return { ok: false, status: 400,
+        error: current.error || 'No pude leer el volumen de Windows.' };
+    }
+    const target = clampPct(current.volume + (action === 'vol-up' ? 5 : -5));
+    return audioAction({ action: 'vol-set', value: target },
+      { local, platform, execImpl });
+  }
+  const commands = audioCommands(platform, action, body.value, body.pid);
   if (!commands) {
     return { ok: false, status: 400,
-      error: platform === 'win32'
-        ? 'Esa acción de audio no tiene comando fijo confiable en Windows.'
-        : `Audio no soportado en ${platform}.` };
+      error: `Audio no soportado en ${platform}.` };
   }
+  let scriptStatus = null;
   for (const [cmd, args] of commands) {
     const r = await execImpl(cmd, args);
-    if (!r.ok) {
+    const parsed = platform === 'win32' ? parseWindowsAudio(r.stdout) : null;
+    if (!r.ok || (parsed && parsed.ok !== true)) {
       return { ok: false, status: 400,
-        error: `No se pudo (${cmd}): ${r.error || 'sin detalle'}` };
+        error: `No se pudo (${cmd}): ${(parsed && parsed.error) || r.error || 'sin detalle'}` };
     }
+    if (parsed && parsed.ok === true) scriptStatus = parsed;
   }
-  const status = await audioStatus({ local, platform, execImpl });
+  const status = scriptStatus
+    ? windowsAudioStatus(scriptStatus, platform)
+    : await audioStatus({ local, platform, execImpl });
   return { ok: true, label: 'Audio actualizado.', audio: status };
 }

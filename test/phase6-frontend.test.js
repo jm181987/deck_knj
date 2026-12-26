@@ -185,7 +185,7 @@ test('frontend: layout por teléfono, apariencia, stack y update presentes', () 
   assert.match(i18n, /deck-lang/);
 });
 
-test('frontend: assets v0.12.0 y service worker con i18n en el shell', () => {
+test('frontend: assets v0.13.0 y service worker con i18n en el shell', () => {
   const owned = ['public/index.html', 'public/editor.html', 'public/js/panel.js',
     'public/js/editor.js', 'public/js/i18n.js', 'public/css/app.css', 'public/sw.js'];
   for (const file of owned) {

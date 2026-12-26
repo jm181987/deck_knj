@@ -17,6 +17,7 @@ xcopy /e /i /y "%~dp0src" "%DEST%\src" >> "%LOG%" 2>&1
 xcopy /e /i /y "%~dp0public" "%DEST%\public" >> "%LOG%" 2>&1
 copy /y "%~dp0package.json" "%DEST%\" >> "%LOG%" 2>&1
 copy /y "%~dp0start-deck.bat" "%DEST%\" >> "%LOG%" 2>&1
+if exist "%~dp0scripts" xcopy /e /i /y "%~dp0scripts" "%DEST%\scripts" >> "%LOG%" 2>&1
 set "NODE=node"
 where node >nul 2>nul
 if errorlevel 1 goto :portable

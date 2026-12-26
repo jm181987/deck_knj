@@ -74,7 +74,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | GitHub: reviews y estado CI | ✅ | CI y reviews de repos públicos sin clave vía proxy |
 | Router LLM local | 🟡 | Cualquier endpoint OpenAI-compatible local (Ollama/LM Studio) como proveedor; router entre modelos no |
 | Media: ahora suena, radio por internet | ✅ | Radio con stream configurable; ahora suena vía Media Session donde se expone, honesto si no |
-| Audio por aplicación, micrófono | 🟡 | Volumen de salida + mute de micrófono de la PC local por SO (Windows: sin nivel exacto ni mute mic); audio por aplicación falta |
+| Audio por aplicación, micrófono | 🟡 | Volumen de salida + mute de micrófono de la PC local por SO; Windows v0.13.0 WASAPI: nivel exacto, mute mic y volumen/mute por aplicación (falta verificar en Windows real); audio por aplicación en Linux/macOS falta |
 | OBS y controles de sistema | 🟡 | OBS vía obs-websocket v5 propio: escenas, grabar, stream, mute mic; falta verificar contra OBS real |
 | Atajos de app/URL, combinaciones de teclas, macros | ✅ | Combinaciones solo local con allowlist del dueño y comandos fijos por SO |
 | Clima, calendarios, menciones Slack, horarios de oración | 🟡 | Clima, calendario y oración (Aladhan sin clave) sí; Slack no |

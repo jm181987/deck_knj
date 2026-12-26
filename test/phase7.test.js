@@ -9,7 +9,7 @@ import { createAgent, VERSION } from '../src/agent.js';
 import { WIDGETS, parseSpan, isValidSpan, sanitizeGrid, isValidWidget } from '../src/widgets.js';
 import { sanitizePages, TEMPLATES } from '../src/config.js';
 import { ObsClient, loadObsConfig, obsAuth, encodeFrame, FrameParser } from '../src/obs.js';
-import { audioStatus, audioAction, audioCommands } from '../src/audio.js';
+import { audioStatus, audioAction, audioCommands, parseWindowsAudio, WINDOWS_AUDIO_SCRIPT } from '../src/audio.js';
 import { localAiSessions, localAiDirs } from '../src/local-ai.js';
 import { KnjStatus, loadKnjStatusConfig, summarizeKnjStatus } from '../src/knj-status.js';
 
@@ -109,8 +109,8 @@ function startObsMock({ password = 'secreto-obs' } = {}) {
   });
 }
 
-test('v0.12.0: 105 widgets y registro válido', () => {
-  assert.equal(VERSION, '0.12.0');
+test('v0.13.0: 105 widgets y registro válido', () => {
+  assert.equal(VERSION, '0.13.0');
   assert.equal(WIDGETS.length, 105);
   for (const id of ['obs-scene', 'obs-record', 'obs-stream', 'obs-mic',
     'audio-control', 'local-ai-sessions', 'knj-status']) {
@@ -177,8 +177,27 @@ test('OBS: auth, estado, escenas, grabar/stream/mute contra mock v5', async () =
 test('audio: comandos fijos por SO, público honesto, mock pactl', async () => {
   assert.deepEqual(audioCommands('linux', 'vol-set', 40),
     [['pactl', ['set-sink-volume', '@DEFAULT_SINK@', '40%']]]);
-  assert.equal(audioCommands('win32', 'vol-set', 40), null);
-  assert.equal(audioCommands('win32', 'mic-mute-toggle'), null);
+  // Windows WASAPI: script fijo con nivel exacto, mic y apps.
+  const winVol = audioCommands('win32', 'vol-set', 40);
+  assert.equal(winVol[0][0], 'powershell.exe');
+  assert.ok(winVol[0][1].includes(WINDOWS_AUDIO_SCRIPT));
+  assert.deepEqual(winVol[0][1].slice(-2), ['vol-set', '40']);
+  assert.deepEqual(audioCommands('win32', 'mic-mute-toggle')[0][1].slice(-1),
+    ['mic-mute-toggle']);
+  assert.deepEqual(audioCommands('win32', 'app-vol-set', 130, 4242)[0][1].slice(-3),
+    ['app-vol-set', '4242', '100']); // clamp 0-100
+  assert.deepEqual(audioCommands('win32', 'app-mute-toggle', null, 4242)[0][1].slice(-2),
+    ['app-mute-toggle', '4242']);
+  assert.equal(audioCommands('win32', 'app-vol-set', 40, 'x'), null);
+  assert.equal(audioCommands('win32', 'app-vol-set', 40, -1), null);
+  assert.equal(audioCommands('win32', 'app-mute-toggle', null, 1.5), null);
+  assert.ok(WINDOWS_AUDIO_SCRIPT.endsWith(join('scripts', 'audio-windows.ps1')));
+  assert.ok(existsSync(WINDOWS_AUDIO_SCRIPT));
+  const ps1 = readFileSync(WINDOWS_AUDIO_SCRIPT, 'utf8');
+  for (const needle of ['MMDeviceEnumerator', 'IAudioSessionManager2',
+    'ISimpleAudioVolume', 'app-vol-set', 'app-mute-toggle', 'mic-mute-toggle']) {
+    assert.ok(ps1.includes(needle), needle);
+  }
   const calls = [];
   const execImpl = async (cmd, args) => {
     calls.push([cmd, ...args].join(' '));
@@ -198,6 +217,54 @@ test('audio: comandos fijos por SO, público honesto, mock pactl', async () => {
   assert.match(pub.error, /agente local/);
   assert.equal((await audioAction({ action: 'vol-up' },
     { local: false, platform: 'linux', execImpl })).status, 403);
+});
+
+test('audio Windows: status con apps, app-vol-set y validación', async () => {
+  const calls = [];
+  const execImpl = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    const sub = args[args.length - (args.includes('app-vol-set') ? 3 : 1)];
+    const volume = args.includes('vol-set') && !args.includes('app-vol-set')
+      ? Number(args[args.length - 1]) : 55;
+    return { ok: true, stdout: JSON.stringify({ ok: true, volume,
+      muted: false, micMuted: true,
+      apps: [{ pid: 4242, name: 'spotify', volume: 70, muted: false },
+        { pid: 0, name: 'Sonidos del sistema', volume: 100, muted: false }] }) };
+  };
+  const status = await audioStatus({ local: true, platform: 'win32', execImpl });
+  assert.deepEqual([status.volume, status.muted, status.micMuted,
+    status.canSetVolume, status.canMicMute, status.canAppVolume],
+    [55, false, true, true, true, true]);
+  assert.deepEqual(status.apps, [{ pid: 4242, name: 'spotify', volume: 70, muted: false }]);
+  const app = await audioAction({ action: 'app-vol-set', pid: 4242, value: 30 },
+    { local: true, platform: 'win32', execImpl });
+  assert.equal(app.ok, true);
+  assert.ok(calls.some((c) => c.join(' ').includes('app-vol-set 4242 30')));
+  const up = await audioAction({ action: 'vol-up' },
+    { local: true, platform: 'win32', execImpl });
+  assert.equal(up.ok, true);
+  assert.ok(calls.some((c) => c.join(' ').endsWith('vol-set 60')));
+  // Validación: pid inválido, valor ausente, app en no-Windows, público.
+  for (const body of [{ action: 'app-vol-set', pid: 'x', value: 10 },
+    { action: 'app-vol-set', pid: 0, value: 10 },
+    { action: 'app-mute-toggle', pid: -3 },
+    { action: 'app-vol-set', pid: 4242 },
+    { action: 'vol-set' }]) {
+    const r = await audioAction(body, { local: true, platform: 'win32', execImpl });
+    assert.equal(r.ok, false, JSON.stringify(body));
+    assert.equal(r.status, 400);
+  }
+  assert.equal((await audioAction({ action: 'app-vol-set', pid: 1, value: 10 },
+    { local: true, platform: 'linux', execImpl })).status, 400);
+  assert.equal((await audioAction({ action: 'app-vol-set', pid: 1, value: 10 },
+    { local: false, platform: 'win32', execImpl })).status, 403);
+  assert.equal(parseWindowsAudio('ruido\n{"ok":true,"volume":1}').volume, 1);
+  assert.equal(parseWindowsAudio('sin json'), null);
+  const failing = await audioStatus({ local: true, platform: 'win32',
+    execImpl: async () => ({ ok: false, stdout: '{"ok":false,"error":"sin dispositivo"}',
+      error: 'exit 1' }) });
+  assert.equal(failing.ok, false);
+  assert.match(failing.error, /sin dispositivo/);
 });
 
 test('sesiones IA locales: solo metadatos, rutas estándar y honesto', () => {
