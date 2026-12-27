@@ -1,6 +1,7 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statfsSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Stats reales de la PC sin dependencias. Todo best-effort: si una métrica
 // no se puede leer en ese SO, va null y el widget lo muestra como «—».
@@ -253,6 +254,180 @@ async function pcBattery() {
   return value;
 }
 
+// ---- Extras v0.17.0: interfaces, discos, usuarios, servicios, puertos,
+// ventiladores y proceso del agente. Todo cacheado 30 s y best-effort:
+// si el SO no expone algo, va null y el widget lo declara.
+export function parseMounts(text) {
+  const skip = new Set(['proc','sysfs','devpts','tmpfs','devtmpfs','cgroup','cgroup2',
+    'securityfs','debugfs','tracefs','fusectl','configfs','pstore','bpf','ramfs',
+    'hugetlbfs','mqueue','autofs','binfmt_misc','overlay','squashfs','nsfs']);
+  const seen = new Set(); const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < 3 || skip.has(parts[2])) continue;
+    const mount = parts[1].replace(/\\040/g, ' ');
+    if (seen.has(mount)) continue;
+    seen.add(mount); out.push(mount);
+  }
+  return out.slice(0, 12);
+}
+export function parseWho(output) {
+  return String(output || '').split('\n').map((line) => {
+    const m = line.trim().match(/^(\S+)\s+(\S+)/);
+    return m ? { name: m[1], tty: m[2] } : null;
+  }).filter(Boolean).slice(0, 12);
+}
+export function parseQueryUser(output) {
+  return String(output || '').split('\n').slice(1).map((line) => {
+    const m = line.replace(/^>/, ' ').trim().match(/^(\S+)\s+(\S+)\s+\d+\s+(\S+)/);
+    return m ? { name: m[1], tty: m[2], state: m[3] } : null;
+  }).filter(Boolean).slice(0, 12);
+}
+export function parseServices(output, platform = process.platform) {
+  const lines = String(output || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!lines.length) return null;
+  if (platform === 'win32') {
+    const names = lines.filter((x) => !/^count$/i.test(x));
+    return { count: names.length, names: names.slice(0, 12) };
+  }
+  if (platform === 'darwin') {
+    const names = lines.slice(1).map((line) => line.split(/\s+/)[2]).filter(Boolean);
+    return { count: names.length, names: names.slice(0, 12) };
+  }
+  const names = lines.map((line) => line.split(/\s+/)[0].replace(/\.service$/, ''))
+    .filter((x) => x && !/^(UNIT|LOAD|ACTIVE|SUB)$/i.test(x));
+  return names.length ? { count: names.length, names: names.slice(0, 12) } : null;
+}
+export function parseListeningPorts(output, platform = process.platform) {
+  const out = []; const seen = new Set();
+  const push = (protocol, address, port, processName = null) => {
+    const p = Number(port);
+    if (!(p >= 1 && p <= 65535)) return;
+    const key = `${protocol}:${address}:${p}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ protocol, address, port: p, process: processName });
+  };
+  for (const line of String(output || '').split('\n')) {
+    if (platform === 'win32') {
+      const m = line.trim().match(/^(TCP|UDP)\s+(\S+):(\d+)\s+\S+(?:\s+LISTENING)?\s+(\d+)?/i);
+      if (m && (m[1].toUpperCase() === 'UDP' || /LISTENING/i.test(line))) {
+        push(m[1].toUpperCase(), m[2], m[3], m[4] ? `PID ${m[4]}` : null);
+      }
+    } else if (platform === 'darwin') {
+      const m = line.match(/^(\S+)\s+\d+\s+\S+\s+\S+\s+(TCP|UDP)\s+\S+\s+\S+\s+(\S+):(\d+)(?:\s+\(LISTEN\))?/i);
+      if (m) push(m[2].toUpperCase(), m[3], m[4], m[1]);
+    } else {
+      const m = line.trim().match(/^(tcp|udp)\S*\s+\S+\s+\d+\s+\d+\s+(\S+):(\d+)\s+\S+(?:\s+users:\(\("([^"]+)")?/i);
+      if (m) push(m[1].toUpperCase(), m[2], m[3], m[4] || null);
+    }
+  }
+  return out.sort((a, b) => a.port - b.port).slice(0, 40);
+}
+export function parseHwmonFans(entries) {
+  return (entries || []).filter((e) => Number.isFinite(Number(e.rpm)) && Number(e.rpm) >= 0)
+    .map((e) => ({ label: String(e.label || 'Ventilador'), rpm: Math.round(Number(e.rpm)) }))
+    .slice(0, 8);
+}
+function interfacesList() {
+  const out = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) {
+      out.push({ name, family: a.family, address: a.address,
+        internal: Boolean(a.internal), mac: a.mac || null });
+    }
+  }
+  return out.sort((a, b) => Number(a.internal) - Number(b.internal)).slice(0, 16);
+}
+function disksList() {
+  let roots = [];
+  if (process.platform === 'win32') {
+    roots = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((d) => `${d}:\\`)
+      .filter((d) => existsSync(d));
+  } else if (process.platform === 'darwin') {
+    roots = ['/', ...(() => { try {
+      return readdirSync('/Volumes').map((v) => join('/Volumes', v));
+    } catch { return []; } })()];
+  } else {
+    try { roots = parseMounts(readFileSync('/proc/mounts', 'utf8')); }
+    catch { roots = ['/']; }
+  }
+  const seen = new Set(); const out = [];
+  for (const path of roots) {
+    try {
+      const s = statfsSync(path);
+      const total = s.blocks * s.bsize;
+      const free = s.bfree * s.bsize;
+      if (!total || seen.has(total + ':' + free)) continue;
+      seen.add(total + ':' + free);
+      out.push({ path, total, free,
+        usedPercent: Math.round(100 * (1 - free / total)) });
+    } catch { /* montaje sin statfs */ }
+  }
+  return out.slice(0, 10);
+}
+function fansList() {
+  if (process.platform !== 'linux') return null;
+  const entries = [];
+  try {
+    for (const hwmon of readdirSync('/sys/class/hwmon')) {
+      const base = `/sys/class/hwmon/${hwmon}`;
+      let chip = hwmon;
+      try { chip = readFileSync(`${base}/name`, 'utf8').trim() || hwmon; } catch { /* sin name */ }
+      for (const file of readdirSync(base)) {
+        const m = file.match(/^fan(\d+)_input$/);
+        if (!m) continue;
+        let label = `${chip} fan${m[1]}`;
+        try {
+          label = readFileSync(`${base}/fan${m[1]}_label`, 'utf8').trim() || label;
+        } catch { /* sin label */ }
+        try {
+          entries.push({ label, rpm: Number(readFileSync(`${base}/${file}`, 'utf8').trim()) });
+        } catch { /* sin lectura */ }
+      }
+    }
+  } catch { return null; }
+  const fans = parseHwmonFans(entries);
+  return fans.length ? fans : null;
+}
+let extrasCache = { at: 0, value: null, promise: null };
+async function collectExtras() {
+  if (extrasCache.value && Date.now() - extrasCache.at < 30000) return extrasCache.value;
+  if (extrasCache.promise) return extrasCache.promise;
+  extrasCache.promise = (async () => {
+    const platform = process.platform;
+    const [usersOut, servicesOut, portsOut] = await Promise.all([
+      platform === 'win32' ? run('query', ['user']) : run('who', []),
+      platform === 'win32'
+        ? run('powershell', ['-NoProfile', '-Command',
+          'Get-Service | Where-Object Status -eq Running | Select-Object -ExpandProperty Name'])
+        : platform === 'darwin' ? run('launchctl', ['list'])
+          : run('systemctl', ['list-units', '--type=service', '--state=running',
+            '--no-legend', '--plain', '--no-pager']),
+      platform === 'win32' ? run('netstat', ['-ano'])
+        : platform === 'darwin' ? run('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN'])
+          : run('ss', ['-lntu']),
+    ]);
+    const mem = process.memoryUsage();
+    const value = {
+      interfaces: interfacesList(),
+      disks: disksList(),
+      agent: { pid: process.pid, node: process.version,
+        uptimeSec: Math.round(process.uptime()), rss: mem.rss, heapUsed: mem.heapUsed },
+      users: usersOut ? (platform === 'win32' ? parseQueryUser(usersOut) : parseWho(usersOut)) : null,
+      services: servicesOut ? parseServices(servicesOut, platform) : null,
+      ports: portsOut ? parseListeningPorts(portsOut, platform) : null,
+      fans: fansList(),
+    };
+    extrasCache = { at: Date.now(), value, promise: null };
+    return value;
+  })().catch(() => {
+    extrasCache.promise = null;
+    return extrasCache.value;
+  });
+  return extrasCache.promise;
+}
+
 export async function collectStats() {
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
@@ -274,5 +449,6 @@ export async function collectStats() {
     processes: await processes(),
     gpu: await gpu(),
     pcBattery: await pcBattery(),
+    extras: await collectExtras(),
   };
 }

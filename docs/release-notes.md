@@ -1,4 +1,4 @@
-# Deck KNJ v0.16.0
+# Deck KNJ v0.17.0
 
 Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
 
@@ -10,7 +10,8 @@ Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu tel�
 ## Novedades
 - Actualización automática desde GitHub Releases: el agente chequea al arrancar y cada 6 h (configurable con DECK_UPDATE_INTERVAL_HOURS, desactivable con DECK_UPDATE_CHECK=0); el editor/panel avisa con banner y botón «Actualizar ahora» (solo admin del agente local). Windows descarga DeckKNJ-Setup.exe, verifica SHA-256 contra SHA256SUMS.txt si la release lo trae e instala en silencio reiniciando agente y bandeja. Linux/macOS descarga el paquete, lo verifica, hace backup e instala sobre la carpeta actual. En servidor/Coolify no se actualiza desde el panel: manda el deploy. La app Android avisa si hay APK nueva y abre su descarga.
 - Agente local primero: instaladores Win/Linux/macOS y .exe de Windows.
-- 105 widgets, 36 plantillas, 13 idiomas, editor con drag and drop y actualización sin refresh.
+- **170 widgets reales** (65 nuevos) y **40 plantillas**: brújula, nivel, GPS velocidad/altitud/coordenadas, calidad de red, capacidades, cámaras/micrófonos; interfaces, discos detalle, agente, usuarios, servicios, puertos, ventiladores y salud del sistema; sol/luna, progresos, edad, fechas y semana laboral; compras, gastos, agua, pasos manuales, IMC, respiración, meditación, ruleta, nombres, Morse, texto y JSON; clima por horas, aire, terremotos, feriados, IP pública, DNS, RDAP, SSL, conversor de moneda, mercado cripto, índice y trivia; volumen rápido, atajos de texto, portapapeles del panel, no molestar local, temporizadores rápidos, prompts IA y estimador de tokens; interruptor MQTT, resumen HA, webhooks y reglas; OBS estado/transición/fuentes/rendimiento; sitios KNJ y versión Deck KNJ. Plantillas nuevas: Vida diaria, Herramientas pro, Red y datos y OBS pro.
+- Rendimiento con 170 widgets: ticks compartidos, un solo watch GPS, un solo listener de orientación, caché de APIs vía proxy anti-SSRF y extras de stats cacheados 30 s. Lo que el navegador/SO no expone se declara en el widget, no se inventa.
 - Datos de sistema del dispositivo y de la PC, IA con cuotas y aprobaciones, automatización, MQTT, Home Assistant y OBS.
 - App Android multi-PC con QR ML Kit.
 - Windows: bandeja del sistema con logo KNJ (editor, panel, reiniciar, salir); el agente corre oculto, sin ventana negra.

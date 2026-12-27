@@ -579,19 +579,26 @@ export class ObsClient {
       return clone(this.stateCache.value);
     }
     this.statePromise = this.guard(async () => {
-      const [sceneList, record, stream, inputs] = await Promise.all([
+      const [sceneList, record, stream, inputs, transitionList, obsStats] = await Promise.all([
         this.request('GetSceneList'),
         this.request('GetRecordStatus').catch(() => ({})),
         this.request('GetStreamStatus').catch(() => ({})),
         this.request('GetInputList').catch(() => ({ inputs: [] })),
+        this.request('GetSceneTransitionList').catch(() => ({})),
+        this.request('GetStats').catch(() => null),
       ]);
       const mics = [];
-      for (const input of (inputs.inputs || []).slice(0, 12)) {
+      const sources = [];
+      for (const input of (inputs.inputs || []).slice(0, 24)) {
         const kind = String(input.inputKind || '');
-        if (!/mic|audio_capture|wasapi_input|coreaudio_input|pulse_input|alsa_input/i.test(kind)) continue;
         const mute = await this.request('GetInputMute', { inputName: input.inputName })
           .catch(() => null);
-        if (mute) mics.push({ name: input.inputName, muted: Boolean(mute.inputMuted) });
+        if (!mute) continue;
+        const source = { name: input.inputName, kind, muted: Boolean(mute.inputMuted) };
+        sources.push(source);
+        if (/mic|audio_capture|wasapi_input|coreaudio_input|pulse_input|alsa_input/i.test(kind)) {
+          mics.push({ name: source.name, muted: source.muted });
+        }
       }
       return {
         configured: true, connected: true, host: this.config.hostname, port: this.config.port, tls: Boolean(this.config.tls), source: this.config.source || 'panel',
@@ -603,6 +610,18 @@ export class ObsClient {
         streaming: Boolean(stream.outputActive),
         streamTimecode: stream.outputTimecode || null,
         mics,
+        sources,
+        transitions: (transitionList.transitions || [])
+          .map((tr) => tr.transitionName).filter(Boolean),
+        currentTransition: transitionList.currentSceneTransitionName || null,
+        stats: obsStats ? {
+          cpuUsage: obsStats.cpuUsage ?? null,
+          memoryUsage: obsStats.memoryUsage ?? null,
+          activeFps: obsStats.activeFps ?? null,
+          averageFrameRenderTime: obsStats.averageFrameRenderTime ?? null,
+          renderSkippedFrames: obsStats.renderSkippedFrames ?? null,
+          outputSkippedFrames: obsStats.outputSkippedFrames ?? null,
+        } : null,
       };
     }).then((value) => {
       if (value.ok) this.stateCache = { at: Date.now(), value };
@@ -615,7 +634,8 @@ export class ObsClient {
   async action(body = {}) {
     if (!this.configured) return { ok: false, configured: false, error: this.status().error };
     const kind = String(body.action || '');
-    const allowed = ['scene', 'record-toggle', 'stream-toggle', 'mute-toggle'];
+    const allowed = ['scene', 'record-toggle', 'stream-toggle', 'mute-toggle',
+      'transition', 'transition-trigger'];
     if (!allowed.includes(kind)) {
       return { ok: false, error: `Acción OBS no permitida: ${kind || '(vacía)'}` };
     }
@@ -637,8 +657,18 @@ export class ObsClient {
         return { label: r.outputActive ? 'Transmitiendo.' : 'Transmisión detenida.',
           streaming: Boolean(r.outputActive) };
       }
+      if (kind === 'transition') {
+        const transitionName = String(body.transition || '').slice(0, 200);
+        if (!transitionName) throw new Error('Falta el nombre de la transición.');
+        await this.request('SetCurrentSceneTransition', { transitionName });
+        return { label: `Transición «${transitionName}» activa.`, currentTransition: transitionName };
+      }
+      if (kind === 'transition-trigger') {
+        await this.request('TriggerStudioModeTransition');
+        return { label: 'Transición disparada.' };
+      }
       const inputName = String(body.input || '').slice(0, 200);
-      if (!inputName) throw new Error('Falta el nombre del micrófono.');
+      if (!inputName) throw new Error('Falta el nombre de la fuente.');
       const r = await this.request('ToggleInputMute', { inputName });
       return { label: r.inputMuted ? `«${inputName}» silenciado.` : `«${inputName}» activo.`,
         muted: Boolean(r.inputMuted) };

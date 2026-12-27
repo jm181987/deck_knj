@@ -1,6 +1,6 @@
 [Setup]
 AppName=Deck KNJ
-AppVersion=0.16.0
+AppVersion=0.17.0
 AppPublisher=KNJ
 DefaultDirName={localappdata}\DeckKNJ
 DisableProgramGroupPage=yes

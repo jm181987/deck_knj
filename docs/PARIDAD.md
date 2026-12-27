@@ -57,13 +57,13 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Cambio automático de página por actividad | ⬜ | |
 | Notificaciones en el panel | ✅ | Toast + vibración por SSE y centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 105 en Deck KNJ)
+## Widgets (~170 en la referencia, 170 en Deck KNJ v0.17.0)
 
 | Familia | Estado | Nota |
 |---|---|---|
-| Este dispositivo (15): batería, conexión, memoria/núcleos, almacenamiento, pantalla, sistema, reloj, ping, orientación, GPS, wake lock, fullscreen, vibrar, linterna, sesión | ✅ | APIs del navegador; lo no expuesto se declara |
-| Stats PC (14): CPU, RAM, disco, red, sistema, procesos, temperatura, GPU, batería PC, carga, uptime, proceso principal, tráfico, modelo CPU | ✅ | Etiquetados Servidor/Esta PC según modo |
-| GPU, sensores, temperaturas | 🟡 | GPU NVIDIA vía nvidia-smi y temperatura CPU Linux/Windows best-effort; otros sensores faltan |
+| Este dispositivo (23): los 15 base + brújula, nivel burbuja, velocímetro/altímetro GPS, coordenadas, calidad de red, capacidades y cámaras/micrófonos | ✅ | APIs del navegador; un solo watch GPS y un solo listener de orientación compartidos; lo no expuesto se declara |
+| Stats PC (23): los 14 base + gráfico histórico, interfaces, discos detalle, proceso del agente, usuarios, servicios, puertos en escucha, ventiladores y salud del sistema | 🟡 | Etiquetados Servidor/Esta PC; extras cacheados 30 s y best-effort por SO (usuarios/servicios/puertos/ventiladores pueden no exponerse) |
+| GPU, sensores, temperaturas | 🟡 | GPU NVIDIA vía nvidia-smi, temperatura CPU Linux/Windows y ventiladores Linux hwmon best-effort; otros sensores faltan |
 | Gráficos históricos y detalle CPU/GPU | 🟡 | Sparklines última hora CPU/RAM/red/batería + widget gráfico; detalle fino CPU/GPU falta |
 | Ping y detalle de red | ✅ | Ping al agente, ping externo DNS+TCP y tráfico/IP de la PC |
 | Control de procesos (matar, prioridad) | 🟡 | Terminar/matar/suspender/reanudar solo local con allowlist y confirmación; prioridad no |
@@ -75,16 +75,16 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Router LLM local | 🟡 | Cualquier endpoint OpenAI-compatible local (Ollama/LM Studio) como proveedor; router entre modelos no |
 | Media: ahora suena, radio por internet | ✅ | Radio con stream configurable; ahora suena vía Media Session donde se expone, honesto si no |
 | Audio por aplicación, micrófono | 🟡 | Volumen de salida + mute de micrófono de la PC local por SO; Windows v0.13.0 WASAPI: nivel exacto, mute mic y volumen/mute por aplicación (falta verificar en Windows real); audio por aplicación en Linux/macOS falta |
-| OBS y controles de sistema | 🟡 | OBS vía obs-websocket v5 propio: escenas, grabar, stream, mute mic; v0.15.0 configuración desde el editor (host/puerto/contraseña/TLS, guardar/probar, estado y escena, clave solo en el agente, entorno como respaldo), v0.15.1 conexión persistente única multiplexada con coalescing/caché y reconexión con backoff; falta verificar contra OBS real |
+| OBS y controles de sistema | 🟡 | OBS vía obs-websocket v5 propio (8 widgets): escenas, grabar, stream, micrófono, estado, transición, fuentes y rendimiento; configuración desde el editor, clave solo en el agente y conexión persistente única multiplexada; falta verificar contra OBS real |
 | Atajos de app/URL, combinaciones de teclas, macros | ✅ | Combinaciones solo local con allowlist del dueño y comandos fijos por SO |
 | Control de PC con botones | 🟡 | v0.14.0 catálogo integrado (bloquear/suspender/apagar/reiniciar con confirmación, captura, apps, escritorio, media/volumen/mic) con selector en editor y macro multi-selección, solo agente local; falta verificar en Windows real |
-| Clima, calendarios, menciones Slack, horarios de oración | 🟡 | Clima, calendario y oración (Aladhan sin clave) sí; Slack no |
-| Notas, checklist, pomodoro, temporizadores | ✅ | Notas, checklist, hábitos, pomodoro, cronómetro, temporizador, cuenta regresiva |
+| Clima, calendarios, menciones Slack, horarios de oración | 🟡 | Clima actual/por horas, calidad del aire, calendario, oración, sol/luna calculados y feriados sí; Slack no |
+| Notas, checklist, pomodoro, temporizadores | ✅ | Notas, checklist, hábitos, pomodoro, cronómetro, temporizador, cuenta regresiva, compras, gastos, agua, pasos manuales, IMC, respiración, meditación y temporizadores rápidos |
 | Webhooks: valores y notificaciones | ✅ | Valor, botón POST, entrante por regla con secreto y saliente a hosts permitidos con reintento |
-| Web sin clave: cripto, cotización, RSS, estado de sitio, GitHub | ✅ | Vía proxy del agente anti-SSRF, sin claves |
-| Productividad extra: calculadora, conversor, QR, contraseñas, UUID, contador, dado/moneda, imagen | ✅ | Todo local en el dispositivo/agente |
+| Web sin clave: cripto, cotización, RSS, estado de sitio, GitHub | ✅ | + clima por horas, aire, terremotos, feriados, IP pública, DNS, RDAP, SSL crt.sh, conversor moneda, mercado cripto, índice Stooq y trivia; vía proxy anti-SSRF con caché |
+| Productividad extra: calculadora, conversor, QR, contraseñas, UUID, contador, dado/moneda, imagen | ✅ | + ruleta, nombres, Morse, transformar texto, JSON, atajos de texto, portapapeles del panel, prompts IA y estimador de tokens; todo local |
 | MQTT | ✅ | Cliente 3.1.1 propio: suscribir/publicar QoS 0/1, retained, TLS, reconexión; falta verificar contra broker real del dueño |
-| Home Assistant: controles y dashboards | 🟡 | REST: descubrimiento, entidad, interruptor, luz con brillo, escena/script, clima; falta dashboard completo y verificar contra HA real |
+| Home Assistant: controles y dashboards | 🟡 | REST: descubrimiento, entidad, interruptor, luz con brillo, escena/script, clima y resumen por dominio/encendidas; falta dashboard completo y verificar contra HA real |
 | Reglas de automatización por actividad | 🟡 | Horario cron, webhook, umbral PC/dispositivo, cuota IA, sitio caído → acción/webhook/notificar/página/MQTT/HA, con aprobación opcional; falta actividad de app/ventana |
 | Widgets propios KNJ: bots, CRM, prospección | 🟡 | Bots, salud IA, accesos y estado KNJ/CRM desde JSON propio del dueño (URL+token en agente); sin endpoint público seguro de CRM conocido |
 
@@ -140,3 +140,18 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
    aplicación, y verificación en hardware real: APK/QR/fallback en
    teléfono, agente/audio en Windows/macOS, OBS/MQTT/Home Assistant
    contra los del dueño.
+
+9. **Catálogo completo (hecha en v0.17.0):** 65 widgets nuevos reales
+   (170 en total: Este dispositivo 23, Esta PC/Servidor 23, Tiempo 17,
+   Productividad 26, Web y datos 22, Control 19, IA 8,
+   Automatización/Casa 18, Streaming/OBS 8, KNJ 6) y 40 plantillas
+   (+ Vida diaria, Herramientas pro, Red y datos, OBS pro). Rendimiento:
+   ticks compartidos, un solo watch GPS, un solo listener de orientación,
+   caché de APIs por proxy y extras de stats cacheados 30 s. Honesto/no
+   expuesto: brújula/nivel/GPS velocidad-altitud/cámaras dependen de
+   permisos y APIs del navegador; usuarios/servicios/puertos/ventiladores
+   dependen del SO; pasos son manuales; no molestar es estado local del
+   panel; tokens es estimación; SSL sale de crt.sh (certificados públicos)
+   y RDAP/DNS/IP/mercados de APIs públicas sin clave. Falta verificar en
+   hardware real: sensores/GPS del teléfono, extras en Windows/macOS,
+   OBS transición/fuentes/stats contra OBS real y APIs públicas en vivo.

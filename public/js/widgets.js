@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.10.0';
-import { t as tBase, locale } from './i18n.js?v=0.10.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.10.0';
+import { iconSvg } from './icons.js?v=0.17.0';
+import { t as tBase, locale } from './i18n.js?v=0.17.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.17.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -372,6 +372,372 @@ function obsToggleWidget(icon, title, action, isOn, timecodeOf) {
     return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
   } };
 }
+
+// ---- v0.17.0: 65 widgets nuevos, helpers compartidos ----
+// Un solo listener de orientación y un solo watch GPS para todos los
+// widgets que los usan; APIs web por proxyJson/proxyGet con caché y
+// ticks por subscribeTick (nada de intervalos ni sockets por widget).
+const storeGet = (key, fallback) => {
+  try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v); }
+  catch { return fallback; }
+};
+const storeSet = (key, value) => {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sin storage */ }
+};
+const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+async function copyText(ctx, text, label = 'Copiado') {
+  try { await navigator.clipboard.writeText(String(text)); ctx.toast(`✓ ${t(label)}`); return true; }
+  catch { ctx.toast(`✗ ${t('No se pudo copiar')}`); return false; }
+}
+const rowsHtml = (rows) => `<div class="knj-items">${rows.map(([a, b]) =>
+  `<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`;
+const emptyWidget = (icon, title, sub) =>
+  `${head(icon, title)}<div class="big mid">—</div><div class="sub">${esc(sub)}</div>`;
+
+// Orientación compartida (brújula + nivel): un listener, N suscriptores.
+const orientationSubs = new Set();
+let orientationState = null;
+let orientationListening = false;
+function onOrientationEvent(e) {
+  const heading = e.webkitCompassHeading != null ? e.webkitCompassHeading
+    : (e.alpha != null ? (360 - e.alpha) % 360 : null);
+  orientationState = { heading, alpha: e.alpha, beta: e.beta, gamma: e.gamma,
+    absolute: Boolean(e.absolute || e.webkitCompassHeading != null) };
+  for (const fn of [...orientationSubs]) { try { fn(orientationState); } catch { /* aislado */ } }
+}
+function subscribeOrientation(fn) {
+  orientationSubs.add(fn);
+  if (!orientationListening && typeof addEventListener === 'function') {
+    addEventListener('deviceorientationabsolute', onOrientationEvent);
+    addEventListener('deviceorientation', onOrientationEvent);
+    orientationListening = true;
+  }
+  if (orientationState) fn(orientationState);
+  return () => {
+    orientationSubs.delete(fn);
+    if (!orientationSubs.size && orientationListening) {
+      removeEventListener('deviceorientationabsolute', onOrientationEvent);
+      removeEventListener('deviceorientation', onOrientationEvent);
+      orientationListening = false;
+    }
+  };
+}
+export function compassPoint(deg) {
+  if (deg == null || !Number.isFinite(Number(deg))) return null;
+  const points = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+  return points[Math.round(((Number(deg) % 360) + 360) % 360 / 45) % 8];
+}
+function orientationWidget(icon, title, draw) {
+  return { mount(el, ctx) {
+    let alive = true;
+    const render = (state) => { if (alive) draw(el, state, ctx); };
+    const needsPermission = typeof globalThis.DeviceOrientationEvent?.requestPermission === 'function';
+    if (needsPermission && !orientationState) {
+      el.innerHTML = `${head(icon, title)}<button class="big-btn">${t('Activar sensor')}</button>
+        <div class="sub">${t('Este navegador pide permiso para el sensor de orientación.')}</div>`;
+      el.querySelector('button').onclick = async () => {
+        try {
+          const r = await globalThis.DeviceOrientationEvent.requestPermission();
+          if (r !== 'granted') ctx.toast(`✗ ${t('Permiso denegado en este dispositivo')}`);
+        } catch { ctx.toast(`✗ ${t('Sensor no disponible en este navegador')}`); }
+      };
+    } else if (!('DeviceOrientationEvent' in globalThis)) {
+      el.innerHTML = emptyWidget(icon, title, t('Sensor no disponible en este navegador'));
+    } else {
+      el.innerHTML = `${head(icon, title)}<div class="big mid">…</div>
+        <div class="sub">${t('Mové el dispositivo para leer el sensor.')}</div>`;
+    }
+    const unsub = subscribeOrientation(render);
+    return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+  } };
+}
+
+// GPS compartido: un solo watchPosition para velocidad/altitud/coordenadas.
+const gpsSubs = new Set();
+let gpsWatchId = null;
+let gpsState = null;
+function subscribeGps(fn) {
+  gpsSubs.add(fn);
+  if (gpsState) fn(gpsState);
+  if (gpsWatchId == null && globalThis.navigator?.geolocation) {
+    gpsWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        gpsState = { ok: true, coords: pos.coords, at: pos.timestamp };
+        for (const f of [...gpsSubs]) { try { f(gpsState); } catch { /* aislado */ } }
+      },
+      (err) => {
+        gpsState = { ok: false, code: err.code };
+        for (const f of [...gpsSubs]) { try { f(gpsState); } catch { /* aislado */ } }
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+  }
+  return () => {
+    gpsSubs.delete(fn);
+    if (!gpsSubs.size && gpsWatchId != null) {
+      navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = null;
+    }
+  };
+}
+function gpsWidget(icon, title, draw) {
+  return { mount(el, ctx) {
+    let alive = true;
+    if (!globalThis.navigator?.geolocation) {
+      el.innerHTML = emptyWidget(icon, title, t('GPS no disponible en este navegador'));
+      return Object.assign(() => {}, { stop: () => {} });
+    }
+    el.innerHTML = `${head(icon, title)}<div class="big mid">…</div>
+      <div class="sub">${t('Buscando señal GPS…')}</div>`;
+    const unsub = subscribeGps((state) => {
+      if (!alive) return;
+      if (!state.ok) {
+        el.innerHTML = emptyWidget(icon, title, state.code === 1
+          ? t('Permiso denegado en este dispositivo') : t('No se pudo obtener la ubicación'));
+        return;
+      }
+      draw(el, state.coords, ctx);
+    });
+    return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+  } };
+}
+
+// Fechas / astronomía local (sin APIs): sol NOAA simplificado y luna.
+export function parseDateOnly(value) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1
+    && d.getDate() === Number(m[3]) ? d : null;
+}
+export function daysBetweenDates(a, b) {
+  const da = parseDateOnly(a), db = parseDateOnly(b);
+  if (!da || !db) return null;
+  const total = Math.round((db - da) / 86400000);
+  let business = 0;
+  const step = total >= 0 ? 1 : -1;
+  const cur = new Date(da);
+  for (let i = 0; i < Math.abs(total); i++) {
+    cur.setDate(cur.getDate() + step);
+    if (cur.getDay() >= 1 && cur.getDay() <= 5) business += step;
+  }
+  return { total, business };
+}
+export function exactAge(birth, now = new Date()) {
+  const b = parseDateOnly(birth);
+  if (!b || b > now) return null;
+  let years = now.getFullYear() - b.getFullYear();
+  let months = now.getMonth() - b.getMonth();
+  let days = now.getDate() - b.getDate();
+  if (days < 0) {
+    months -= 1;
+    days += new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+  }
+  if (months < 0) { years -= 1; months += 12; }
+  return { years, months, days,
+    totalDays: Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - b) / 86400000) };
+}
+export function moonPhase(date = new Date()) {
+  const synodic = 29.53058867;
+  const knownNew = Date.UTC(2000, 0, 6, 18, 14) / 86400000;
+  const age = ((date.getTime() / 86400000 - knownNew) % synodic + synodic) % synodic;
+  const illumination = Math.round((1 - Math.cos(2 * Math.PI * age / synodic)) / 2 * 100);
+  const names = ['Luna nueva', 'Creciente', 'Cuarto creciente', 'Gibosa creciente',
+    'Luna llena', 'Gibosa menguante', 'Cuarto menguante', 'Menguante'];
+  return { ageDays: Math.round(age * 10) / 10, illumination,
+    name: names[Math.floor(((age / synodic) * 8 + 0.5) % 8)] };
+}
+export function sunTimes(date = new Date(), lat = -30.9053, lon = -55.5508) {
+  const rad = Math.PI / 180;
+  const start = Date.UTC(date.getFullYear(), 0, 0);
+  const day = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - start) / 86400000);
+  const lngHour = lon / 15;
+  const calc = (isSunrise) => {
+    const t = day + ((isSunrise ? 6 : 18) - lngHour) / 24;
+    const M = (0.9856 * t) - 3.289;
+    let L = M + (1.916 * Math.sin(M * rad)) + (0.020 * Math.sin(2 * M * rad)) + 282.634;
+    L = ((L % 360) + 360) % 360;
+    let RA = Math.atan(0.91764 * Math.tan(L * rad)) / rad;
+    RA = ((RA % 360) + 360) % 360;
+    RA += (Math.floor(L / 90) * 90) - (Math.floor(RA / 90) * 90);
+    RA /= 15;
+    const sinDec = 0.39782 * Math.sin(L * rad);
+    const cosDec = Math.cos(Math.asin(sinDec));
+    const cosH = (Math.cos(90.833 * rad) - (sinDec * Math.sin(lat * rad)))
+      / (cosDec * Math.cos(lat * rad));
+    if (cosH > 1 || cosH < -1) return null; // día/noche polar
+    let H = isSunrise ? 360 - Math.acos(cosH) / rad : Math.acos(cosH) / rad;
+    H /= 15;
+    const T = H + RA - (0.06571 * t) - 6.622;
+    return ((T - lngHour) % 24 + 24) % 24; // hora UTC decimal
+  };
+  const sunriseUtc = calc(true), sunsetUtc = calc(false);
+  if (sunriseUtc == null || sunsetUtc == null) return null;
+  const offsetMin = -date.getTimezoneOffset();
+  const toLocal = (utcHour) => {
+    const mins = Math.round(utcHour * 60 + offsetMin);
+    return ((mins % 1440) + 1440) % 1440;
+  };
+  const sunrise = toLocal(sunriseUtc), sunset = toLocal(sunsetUtc);
+  const daylightMin = ((sunset - sunrise) % 1440 + 1440) % 1440;
+  const noon = (sunrise + daylightMin / 2) % 1440;
+  const fmt = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(Math.round(mins % 60)).padStart(2, '0')}`;
+  return { sunrise: fmt(sunrise), sunset: fmt(sunset), solarNoon: fmt(noon),
+    daylightMin, sunriseMin: sunrise, sunsetMin: sunset };
+}
+export function periodProgress(kind, now = new Date()) {
+  let start, end;
+  if (kind === 'day') {
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  } else if (kind === 'week') {
+    const monday = new Date(now.getFullYear(), now.getMonth(),
+      now.getDate() - ((now.getDay() + 6) % 7));
+    start = monday;
+    end = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  } else {
+    start = new Date(now.getFullYear(), now.getMonth(), 1);
+    end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  }
+  const percent = Math.max(0, Math.min(100, Math.round((now - start) / (end - start) * 100)));
+  return { percent, remainingMs: Math.max(0, end - now), start, end };
+}
+export function bmiValue(weightKg, heightCm) {
+  const w = Number(weightKg), h = Number(heightCm) / 100;
+  if (!(w > 0) || !(h > 0)) return null;
+  const bmi = w / (h * h);
+  const label = bmi < 18.5 ? 'Bajo peso' : bmi < 25 ? 'Saludable'
+    : bmi < 30 ? 'Sobrepeso' : 'Obesidad';
+  return { bmi: Math.round(bmi * 10) / 10, label };
+}
+const MORSE = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', g: '--.',
+  h: '....', i: '..', j: '.---', k: '-.-', l: '.-..', m: '--', n: '-.', ñ: '--.--',
+  o: '---', p: '.--.', q: '--.-', r: '.-.', s: '...', t: '-', u: '..-', v: '...-',
+  w: '.--', x: '-..-', y: '-.--', z: '--..', 1: '.----', 2: '..---', 3: '...--',
+  4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.', 0: '-----',
+  '.': '.-.-.-', ',': '--..--', '?': '..--..', '!': '-.-.--', '/': '-..-.' };
+export function textToMorse(text) {
+  return String(text || '').toLowerCase().split('').map((ch) =>
+    ch === ' ' ? '/' : (MORSE[ch] || '')).filter(Boolean).join(' ');
+}
+export function morseToText(morse) {
+  const rev = Object.fromEntries(Object.entries(MORSE).map(([k, v]) => [v, k]));
+  return String(morse || '').trim().split(/\s+/).map((code) =>
+    code === '/' ? ' ' : (rev[code] || '�')).join('').replace(/ +/g, ' ').trim();
+}
+export function textStats(text) {
+  const s = String(text || '');
+  return { chars: s.length, words: s.trim() ? s.trim().split(/\s+/).length : 0,
+    lines: s ? s.split('\n').length : 0,
+    sentences: (s.match(/[.!?…]+/g) || []).length };
+}
+export function transformText(text, mode) {
+  const s = String(text || '');
+  if (mode === 'upper') return s.toUpperCase();
+  if (mode === 'lower') return s.toLowerCase();
+  if (mode === 'title') return s.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+  if (mode === 'url') return encodeURIComponent(s);
+  if (mode === 'binary') return [...new TextEncoder().encode(s)]
+    .map((b) => b.toString(2).padStart(8, '0')).join(' ');
+  if (mode === 'hex') return [...new TextEncoder().encode(s)]
+    .map((b) => b.toString(16).padStart(2, '0')).join(' ');
+  return s;
+}
+export function estimateTokens(text) {
+  const s = String(text || '');
+  const words = textStats(s).words;
+  // Estimación honesta: ~4 caracteres/token en español/inglés, rango amplio.
+  return { chars: s.length, words,
+    estimate: s ? Math.max(1, Math.round(s.length / 4)) : 0,
+    low: s ? Math.max(1, Math.round(s.length / 5)) : 0,
+    high: s ? Math.max(1, Math.round(s.length / 3)) : 0 };
+}
+export function systemHealth(stats) {
+  const parts = [];
+  const add = (label, value, warn, bad, invert = false) => {
+    if (value == null || !Number.isFinite(Number(value))) return;
+    const v = Number(value);
+    const state = invert ? (v <= bad ? 'bad' : v <= warn ? 'warn' : 'ok')
+      : (v >= bad ? 'bad' : v >= warn ? 'warn' : 'ok');
+    parts.push({ label, value: v, state });
+  };
+  add('CPU', stats?.cpu?.percent, 75, 92);
+  add('RAM', stats?.ram?.usedPercent, 80, 95);
+  add('Disco', stats?.disk?.usedPercent, 85, 95);
+  add('Temperatura', stats?.temperature?.celsius, 75, 90);
+  add('Batería PC', stats?.pcBattery?.percent, 25, 10, true);
+  if (!parts.length) return { score: null, label: 'Sin datos', parts };
+  const penalty = parts.reduce((acc, p) => acc + (p.state === 'bad' ? 30 : p.state === 'warn' ? 12 : 0), 0);
+  const score = Math.max(0, 100 - penalty);
+  return { score, label: score >= 85 ? 'Bien' : score >= 60 ? 'Atención' : 'Crítico', parts };
+}
+export function decodeEntities(text) {
+  return String(text || '')
+    .replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+function progressWidget(icon, title, kind) {
+  return { mount(el) {
+    const draw = () => {
+      const p = periodProgress(kind);
+      const left = kind === 'day' ? dur(Math.round(p.remainingMs / 1000))
+        : t('{n} días', { n: Math.ceil(p.remainingMs / 86400000) });
+      meter(el, icon, title, p.percent, t('Quedan {tiempo}', { tiempo: left }));
+    };
+    draw();
+    const unsub = subscribeTick((n) => { if (n % 30 === 0) draw(); });
+    return Object.assign(draw, { stop: unsub });
+  } };
+}
+function localListWidget(icon, title, placeholder, keyPrefix) {
+  return { mount(el, ctx) {
+    const key = `${keyPrefix}-${ctx.id}`;
+    let items = storeGet(key, []);
+    if (!Array.isArray(items)) items = [];
+    const save = () => storeSet(key, items);
+    const draw = () => {
+      el.innerHTML = `${head(icon, title)}<div class="check-list">${items.map((it, i) =>
+        `<label class="check-item ${it.done ? 'done' : ''}"><input type="checkbox" data-i="${i}" ${it.done ? 'checked' : ''}><span>${esc(it.text)}</span></label>`).join('')
+        || `<div class="sub">${t('Lista vacía: agregá el primer ítem.')}</div>`}</div>
+        <div class="check-add"><input placeholder="${esc(t(placeholder))}" aria-label="${esc(t(placeholder))}"><button data-add aria-label="${t('Agregar')}">+</button></div>
+        ${items.some((it) => it.done) ? `<div class="btn-row"><button data-clear>${t('Borrar tildados')}</button></div>` : ''}`;
+      el.querySelectorAll('input[type=checkbox]').forEach((c) => c.addEventListener('change', () => {
+        items[Number(c.dataset.i)].done = c.checked; save(); draw();
+      }));
+      const input = el.querySelector('.check-add input');
+      const add = () => {
+        if (!input.value.trim()) return;
+        items.push({ text: input.value.trim().slice(0, 120), done: false });
+        save(); draw();
+      };
+      el.querySelector('[data-add]').addEventListener('click', add);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+      const clear = el.querySelector('[data-clear]');
+      if (clear) clear.onclick = () => { items = items.filter((it) => !it.done); save(); draw(); };
+    };
+    draw();
+  } };
+}
+function snippetWidget(icon, title, ctx, rawItems, { saveKey = null } = {}) {
+  let items = String(rawItems || '').split('|').map((x) => x.trim()).filter(Boolean);
+  if (saveKey) {
+    const saved = storeGet(saveKey, null);
+    if (Array.isArray(saved) && saved.length) items = saved;
+  }
+  return { items, html: `${head(icon, title)}<div class="ai-list">${items.length
+    ? items.map((item, i) => `<button class="ai-item" data-snippet="${i}" style="text-align:left;width:100%">
+      <span class="ai-item-main"><b>${esc(item)}</b><small>${t('Tocá para copiar')}</small></span></button>`).join('')
+    : `<div class="sub">${t('Configurá los textos en el editor.')}</div>`}</div>` };
+}
+function bindSnippets(el, ctx, items) {
+  el.querySelectorAll('[data-snippet]').forEach((b) => b.onclick = () =>
+    copyText(ctx, items[Number(b.dataset.snippet)]));
+}
+const latLon = (ctx) => ({ lat: num(ctx.props.lat, -30.9053), lon: num(ctx.props.lon, -55.5508),
+  label: ctx.props.label || 'Rivera' });
+const cleanDomain = (value, fallback = 'knjpro.site') =>
+  String(value || fallback).trim().toLowerCase()
+    .replace(/^https?:\/\//, '').split('/')[0].replace(/[^a-z0-9.-]/g, '') || fallback;
+
 export const RENDERERS = {
   clock: {
     mount(el) {
@@ -2088,4 +2454,1094 @@ export const RENDERERS = {
         : `<div class="sub">${t('Tu JSON respondió, pero sin valores para resumir.')}</div>`}
       <div class="sub">${esc(knj.host || '')}</div>`;
   }, 60),
+  // ---- v0.17.0: 65 widgets nuevos ----
+  compass: orientationWidget('◎', 'Brújula', (el, s) => {
+    if (s.heading == null) {
+      el.innerHTML = emptyWidget('◎', 'Brújula', t('Este navegador no expone el rumbo absoluto.'));
+      return;
+    }
+    const deg = Math.round(s.heading);
+    el.innerHTML = `${head('◎', 'Brújula')}<div class="big mid">${compassPoint(deg)} ${deg}°</div>
+      <div class="sub">${s.absolute ? t('Rumbo absoluto del sensor') : t('Rumbo relativo del sensor')}</div>`;
+  }),
+  'bubble-level': orientationWidget('◍', 'Nivel burbuja', (el, s) => {
+    if (s.beta == null && s.gamma == null) {
+      el.innerHTML = emptyWidget('◍', 'Nivel burbuja', t('Este navegador no expone inclinación.'));
+      return;
+    }
+    const x = Math.round(s.gamma || 0), y = Math.round(s.beta || 0);
+    const level = Math.abs(x) <= 2 && Math.abs(y) <= 2;
+    el.innerHTML = `${head('◍', 'Nivel burbuja')}
+      <div class="big mid ${level ? 'ok-text' : ''}">${level ? t('Nivel') : `${x}° / ${y}°`}</div>
+      <div class="sub">X ${x}° · Y ${y}° · ${t('inclinación de este dispositivo')}</div>`;
+  }),
+  'gps-speed': gpsWidget('➤', 'Velocímetro GPS', (el, c) => {
+    if (c.speed == null) {
+      el.innerHTML = emptyWidget('➤', 'Velocímetro GPS', t('El GPS no expone velocidad en este dispositivo.'));
+      return;
+    }
+    const kmh = Math.round(c.speed * 3.6);
+    el.innerHTML = `${head('➤', 'Velocímetro GPS')}<div class="big mid">${kmh}<small> km/h</small></div>
+      <div class="sub">${c.heading != null ? `${compassPoint(c.heading)} ${Math.round(c.heading)}° · ` : ''}${t('Precisión ±{n} m', { n: Math.round(c.accuracy) })}</div>`;
+  }),
+  'gps-altitude': gpsWidget('▲', 'Altímetro GPS', (el, c) => {
+    if (c.altitude == null) {
+      el.innerHTML = emptyWidget('▲', 'Altímetro GPS', t('El GPS no expone altitud en este dispositivo.'));
+      return;
+    }
+    el.innerHTML = `${head('▲', 'Altímetro GPS')}<div class="big mid">${Math.round(c.altitude)}<small> m</small></div>
+      <div class="sub">${c.altitudeAccuracy != null
+        ? t('Precisión vertical ±{n} m', { n: Math.round(c.altitudeAccuracy) })
+        : t('Sin precisión vertical expuesta')}</div>`;
+  }),
+  coordinates: gpsWidget('⌖', 'Coordenadas', (el, c, ctx) => {
+    const text = `${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}`;
+    el.innerHTML = `${head('⌖', 'Coordenadas')}<div class="big mid">${esc(text)}</div>
+      <div class="sub">${t('Precisión ±{n} m', { n: Math.round(c.accuracy) })}</div>
+      <div class="btn-row"><button data-copy>${t('Copiar')}</button><button data-map>${t('Abrir mapa')}</button></div>`;
+    el.querySelector('[data-copy]').onclick = () => copyText(ctx, text);
+    el.querySelector('[data-map]').onclick = () =>
+      window.open(`https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=16/${c.latitude}/${c.longitude}`, '_blank');
+  }),
+  'network-quality': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const d = await sharedDeviceSnapshot();
+        const t0 = performance.now();
+        let ping = null;
+        try { await fetch('/api/health', { cache: 'no-store' }); ping = Math.round(performance.now() - t0); }
+        catch { /* sin agente */ }
+        if (!alive) return;
+        const c = d.connection;
+        el.innerHTML = `${head('⇅', 'Calidad de red')}
+          <div class="big mid">${ping != null ? `${ping}<small> ms</small>` : '—'}</div>
+          ${rowsHtml([
+            [t('Estado'), d.online === false ? t('Sin conexión') : t('En línea')],
+            [t('Tipo'), c?.type || c?.effectiveType?.toUpperCase() || t('No expuesto')],
+            [t('Bajada aprox.'), c?.downlink != null ? `${c.downlink} Mb/s` : t('No expuesto')],
+            ['RTT', c?.rtt != null ? `${c.rtt} ms` : t('No expuesto')],
+          ])}<div class="sub">${t('Ping real hasta el agente; el resto lo estima el navegador.')}</div>`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 10 === 0) draw(); });
+      return Object.assign(draw, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'device-capabilities': {
+    mount(el) {
+      const nav = globalThis.navigator || {};
+      const caps = [
+        [t('Compartir'), Boolean(nav.share)], [t('Vibración'), Boolean(nav.vibrate)],
+        [t('Portapapeles'), Boolean(nav.clipboard)], ['Wake Lock', 'wakeLock' in nav],
+        ['GPS', Boolean(nav.geolocation)], [t('Cámara/micrófono'), Boolean(nav.mediaDevices?.getUserMedia)],
+        [t('Pantalla completa'), Boolean(document.documentElement?.requestFullscreen)],
+        [t('Batería'), Boolean(nav.getBattery)], [t('Orientación'), 'DeviceOrientationEvent' in globalThis],
+        [t('Notificaciones'), 'Notification' in globalThis],
+      ];
+      const yes = caps.filter(([, v]) => v).length;
+      el.innerHTML = `${head('⬢', 'Capacidades')}<div class="big mid">${yes}<small>/${caps.length}</small></div>
+        ${rowsHtml(caps.map(([name, ok]) => [name, ok ? '✓' : '—']))}
+        <div class="sub">${t('Lo que este navegador expone de verdad; el resto no se inventa.')}</div>`;
+    },
+  },
+  'input-devices': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        if (!navigator.mediaDevices?.enumerateDevices) {
+          el.innerHTML = emptyWidget('🎙', 'Cámaras y micrófonos', t('Este navegador no enumera dispositivos.'));
+          return;
+        }
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          if (!alive) return;
+          const count = (kind) => devices.filter((d) => d.kind === kind).length;
+          const labeled = devices.some((d) => d.label);
+          el.innerHTML = `${head('🎙', 'Cámaras y micrófonos')}
+            ${rowsHtml([[t('Cámaras'), count('videoinput')], [t('Micrófonos'), count('audioinput')],
+              [t('Salidas de audio'), count('audiooutput')]])}
+            <div class="sub">${labeled ? t('Nombres visibles con permiso concedido.')
+              : t('Sin permiso, el navegador oculta los nombres pero cuenta los dispositivos.')}</div>
+            <div class="btn-row"><button data-refresh>${t('Actualizar')}</button></div>`;
+          el.querySelector('[data-refresh]').onclick = draw;
+        } catch {
+          if (alive) el.innerHTML = emptyWidget('🎙', 'Cámaras y micrófonos', t('No se pudieron enumerar dispositivos.'));
+        }
+      };
+      draw();
+      return Object.assign(draw, { stop: () => { alive = false; } });
+    },
+  },
+  'network-interfaces': statWidget((el, s, src) => {
+    const list = s?.extras?.interfaces || [];
+    el.innerHTML = `${head('⇅', `${t('Interfaces')} · ${src}`)}
+      ${list.length ? rowsHtml(list.slice(0, 8).map((i) =>
+        [`${i.name} ${i.family}`, i.address])) : `<div class="sub">${t('Sin interfaces expuestas.')}</div>`}`;
+  }),
+  'disk-detail': statWidget((el, s, src) => {
+    const list = s?.extras?.disks || (s?.disk ? [s.disk] : []);
+    el.innerHTML = `${head('◉', `${t('Discos')} · ${src}`)}
+      ${list.length ? list.slice(0, 6).map((d) => `<div class="sub"><b>${esc(d.path)}</b>
+        ${d.usedPercent ?? '—'}% · ${t('Libre {libre} de {total}', { libre: gb(d.free), total: gb(d.total) })}</div>
+        <div class="bar ${d.usedPercent >= 90 ? 'hot' : ''}"><i style="width:${Math.min(100, d.usedPercent || 0)}%"></i></div>`).join('')
+        : `<div class="sub">${t('Sin discos expuestos por el SO.')}</div>`}`;
+  }),
+  'agent-process': statWidget((el, s, src) => {
+    const a = s?.extras?.agent;
+    if (!a) { el.innerHTML = emptyWidget('⬢', 'Proceso del agente', t('Sin datos del agente.')); return; }
+    el.innerHTML = `${head('⬢', `${t('Agente')} · ${src}`)}<div class="big mid">PID ${a.pid}</div>
+      ${rowsHtml([[t('Memoria'), gb(a.rss)], ['Heap', gb(a.heapUsed)],
+        [t('Activo'), dur(a.uptimeSec)], ['Node', a.node]])}`;
+  }),
+  'logged-users': statWidget((el, s, src) => {
+    const users = s?.extras?.users;
+    if (!users) {
+      el.innerHTML = emptyWidget('☰', 'Usuarios conectados', t('Este SO no expuso sesiones de usuario.'));
+      return;
+    }
+    el.innerHTML = `${head('☰', `${t('Usuarios')} · ${src}`)}<div class="big mid">${users.length}</div>
+      <div class="sub">${esc(users.slice(0, 6).map((u) => u.name + (u.tty ? ` (${u.tty})` : '')).join(' · ') || t('Sin sesiones visibles'))}</div>`;
+  }),
+  'services-status': statWidget((el, s, src) => {
+    const services = s?.extras?.services;
+    if (!services) {
+      el.innerHTML = emptyWidget('⚙', 'Servicios activos', t('Este SO no expuso servicios en ejecución.'));
+      return;
+    }
+    el.innerHTML = `${head('⚙', `${t('Servicios')} · ${src}`)}<div class="big mid">${services.count}</div>
+      <div class="sub">${esc((services.names || []).slice(0, 8).join(' · ') || t('Sin nombres expuestos'))}</div>`;
+  }),
+  'listening-ports': statWidget((el, s, src) => {
+    const ports = s?.extras?.ports;
+    if (!ports) {
+      el.innerHTML = emptyWidget('◎', 'Puertos en escucha', t('Este SO no expuso puertos en escucha.'));
+      return;
+    }
+    el.innerHTML = `${head('◎', `${t('Puertos')} · ${src}`)}
+      ${ports.length ? rowsHtml(ports.slice(0, 8).map((p) =>
+        [`${p.protocol} ${p.port}`, p.process || p.address || ''])) : `<div class="sub">${t('Sin puertos visibles.')}</div>`}
+      <div class="sub">${t('{n} puertos en escucha visibles', { n: ports.length })}</div>`;
+  }),
+  'fan-speed': statWidget((el, s, src) => {
+    const fans = s?.extras?.fans;
+    if (!fans?.length) {
+      el.innerHTML = emptyWidget('✦', 'Ventiladores', t('Este equipo no expone RPM de ventiladores.'));
+      return;
+    }
+    el.innerHTML = `${head('✦', `${t('Ventiladores')} · ${src}`)}
+      ${rowsHtml(fans.slice(0, 6).map((f) => [f.label, `${f.rpm} RPM`]))}`;
+  }),
+  'system-health': statWidget((el, s, src) => {
+    const h = systemHealth(s);
+    if (h.score == null) {
+      el.innerHTML = emptyWidget('♥', 'Salud del sistema', t('Sin métricas suficientes.'));
+      return;
+    }
+    meter(el, '♥', `${t('Salud')} · ${src}`, h.score,
+      `${t(h.label)} · ${h.parts.map((p) => `${t(p.label)} ${Math.round(p.value)}${p.label === 'Temperatura' ? '°C' : '%'}`).join(' · ')}`);
+  }),
+  'sun-times': {
+    mount(el, ctx) {
+      const { lat, lon, label } = latLon(ctx);
+      const draw = () => {
+        const sun = sunTimes(new Date(), lat, lon);
+        if (!sun) {
+          el.innerHTML = emptyWidget('☀', 'Sol hoy', t('Día o noche polar en estas coordenadas.'));
+          return;
+        }
+        el.innerHTML = `${head('☀', `${t('Sol')} · ${label}`)}
+          <div class="big mid">${sun.sunrise} → ${sun.sunset}</div>
+          ${rowsHtml([[t('Mediodía solar'), sun.solarNoon],
+            [t('Duración del día'), dur(sun.daylightMin * 60)]])}
+          <div class="sub">${t('Calculado localmente para estas coordenadas.')}</div>`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 300 === 0) draw(); });
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  'moon-phase': {
+    mount(el) {
+      const draw = () => {
+        const moon = moonPhase();
+        el.innerHTML = `${head('◐', 'Fase lunar')}<div class="big mid">${t(moon.name)}</div>
+          <div class="sub">${t('{n}% iluminada · edad {edad} días', { n: moon.illumination, edad: moon.ageDays })}</div>`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 3600 === 0) draw(); });
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  'day-progress': progressWidget('▰', 'Progreso del día', 'day'),
+  'week-progress': progressWidget('▰', 'Progreso de la semana', 'week'),
+  'month-progress': progressWidget('▰', 'Progreso del mes', 'month'),
+  'age-calculator': {
+    mount(el, ctx) {
+      const age = exactAge(ctx.props.birth || '1990-01-01');
+      if (!age) {
+        el.innerHTML = emptyWidget('◷', 'Edad exacta', t('Fecha inválida: usá AAAA-MM-DD'));
+        return;
+      }
+      el.innerHTML = `${head('◷', 'Edad exacta')}<div class="big mid">${age.years}<small> ${t('años')}</small></div>
+        <div class="sub">${t('{meses} meses y {dias} días · {total} días en total',
+          { meses: age.months, dias: age.days, total: age.totalDays.toLocaleString(locale()) })}</div>`;
+    },
+  },
+  'date-difference': {
+    mount(el, ctx) {
+      const diff = daysBetweenDates(ctx.props.from, ctx.props.to);
+      if (!diff) {
+        el.innerHTML = emptyWidget('⇄', 'Días entre fechas', t('Fecha inválida: usá AAAA-MM-DD'));
+        return;
+      }
+      el.innerHTML = `${head('⇄', 'Días entre fechas')}<div class="big mid">${diff.total}<small> ${t('días')}</small></div>
+        <div class="sub">${t('{n} días laborables (lun–vie)', { n: diff.business })}<br>
+        ${esc(ctx.props.from)} → ${esc(ctx.props.to)}</div>`;
+    },
+  },
+  workweek: {
+    mount(el) {
+      const now = new Date();
+      const day = (now.getDay() + 6) % 7; // lunes=0
+      const remaining = day <= 4 ? 5 - day : 0;
+      const toWeekend = day <= 4 ? 5 - day : 0;
+      el.innerHTML = `${head('▦', 'Semana laboral')}
+        <div class="big mid">${day >= 5 ? t('Fin de semana') : t('{n} días', { n: remaining })}</div>
+        <div class="sub">${day >= 5 ? t('A descansar: la semana laboral terminó.')
+          : t('Laborables contando hoy · fin de semana en {n} días', { n: toWeekend })}</div>`;
+    },
+  },
+  'shopping-list': localListWidget('✓', 'Lista de compras', 'Agregar producto…', 'deck-shopping'),
+  'expenses-today': {
+    mount(el, ctx) {
+      const key = `deck-expenses-${ctx.id}-${todayKey()}`;
+      let items = storeGet(key, []);
+      if (!Array.isArray(items)) items = [];
+      const currency = ctx.props.currency || '$U';
+      const draw = () => {
+        const total = items.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
+        el.innerHTML = `${head('＄', 'Gastos de hoy')}
+          <div class="big mid">${esc(currency)} ${total.toLocaleString(locale(), { maximumFractionDigits: 2 })}</div>
+          <div class="ai-list">${items.slice(-5).map((it) => `<div class="ai-item">
+            <span class="ai-item-main"><b>${esc(it.label)}</b></span>
+            <span>${esc(currency)} ${Number(it.amount).toLocaleString(locale())}</span></div>`).join('')
+            || `<div class="sub">${t('Sin gastos cargados hoy.')}</div>`}</div>
+          <div class="check-add"><input data-label placeholder="${t('Concepto')}" aria-label="${t('Concepto')}">
+          <input data-amount inputmode="decimal" placeholder="0" aria-label="${t('Monto')}" style="max-width:76px">
+          <button data-add aria-label="${t('Agregar')}">+</button></div>`;
+        const add = () => {
+          const label = el.querySelector('[data-label]').value.trim();
+          const amount = num(el.querySelector('[data-amount]').value, NaN);
+          if (!label || !(amount > 0)) return ctx.toast(`✗ ${t('Cargá concepto y monto válido')}`);
+          items.push({ label: label.slice(0, 80), amount });
+          storeSet(key, items); draw();
+        };
+        el.querySelector('[data-add]').onclick = add;
+      };
+      draw();
+    },
+  },
+  'water-intake': {
+    mount(el, ctx) {
+      const goal = Math.max(1, Math.round(num(ctx.props.goal, 8)) || 8);
+      const key = `deck-water-${ctx.id}-${todayKey()}`;
+      let value = Math.max(0, Number(storeGet(key, 0)) || 0);
+      const draw = () => {
+        el.innerHTML = `${head('◍', 'Agua diaria')}<div class="big mid">${value}<small>/${goal}</small></div>
+          <div class="bar"><i style="width:${Math.min(100, value / goal * 100)}%"></i></div>
+          <div class="sub">${value >= goal ? t('Meta cumplida hoy') : t('Vasos de hoy')}</div>
+          <div class="btn-row"><button data-w="-1">−</button><button data-w="1">+ ${t('vaso')}</button></div>`;
+        el.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => {
+          value = Math.max(0, value + Number(b.dataset.w));
+          storeSet(key, value); draw();
+        });
+      };
+      draw();
+    },
+  },
+  'steps-manual': {
+    mount(el, ctx) {
+      const goal = Math.max(1, Math.round(num(ctx.props.goal, 8000)) || 8000);
+      const key = `deck-steps-${ctx.id}-${todayKey()}`;
+      let value = Math.max(0, Number(storeGet(key, 0)) || 0);
+      const draw = () => {
+        el.innerHTML = `${head('➤', 'Pasos manuales')}
+          <div class="big mid">${value.toLocaleString(locale())}</div>
+          <div class="bar"><i style="width:${Math.min(100, value / goal * 100)}%"></i></div>
+          <div class="sub">${t('Meta {n} · cargados a mano, el navegador no los mide', { n: goal.toLocaleString(locale()) })}</div>
+          <div class="btn-row"><button data-s="100">+100</button><button data-s="500">+500</button><button data-s="1000">+1000</button></div>`;
+        el.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => {
+          value += Number(b.dataset.s); storeSet(key, value); draw();
+        });
+      };
+      draw();
+    },
+  },
+  bmi: {
+    mount(el, ctx) {
+      let weight = num(ctx.props.weight, 75), height = num(ctx.props.height, 175);
+      const draw = () => {
+        const result = bmiValue(weight, height);
+        el.innerHTML = `${head('♥', 'IMC')}
+          <div class="big mid">${result ? result.bmi : '—'}</div>
+          <div class="sub">${result ? t(result.label) : t('Cargá peso y altura válidos')}</div>
+          <div class="conv-row"><input data-w inputmode="decimal" value="${weight}" aria-label="${t('Peso (kg)')}">
+          <input data-h inputmode="decimal" value="${height}" aria-label="${t('Altura (cm)')}"></div>
+          <div class="sub">${t('Peso kg · altura cm. No reemplaza consejo médico.')}</div>`;
+        el.querySelector('[data-w]').onchange = (e) => { weight = num(e.target.value, weight); draw(); };
+        el.querySelector('[data-h]').onchange = (e) => { height = num(e.target.value, height); draw(); };
+      };
+      draw();
+    },
+  },
+  breathing: {
+    mount(el, ctx) {
+      const phaseSec = Math.max(2, Math.min(12, Math.round(num(ctx.props.seconds, 4)) || 4));
+      const phases = ['Inhalá', 'Sostener', 'Exhalá', 'Sostener'];
+      let running = false, elapsed = 0;
+      const draw = () => {
+        const phase = phases[Math.floor(elapsed / phaseSec) % 4];
+        const left = phaseSec - (elapsed % phaseSec);
+        el.innerHTML = `${head('◌', 'Respiración guiada')}
+          <div class="big mid">${running ? `${t(phase)} ${left}` : t('Listo')}</div>
+          <div class="sub">${t('{n} s por fase', { n: phaseSec })}</div>
+          <div class="btn-row"><button data-toggle>${running ? t('Pausar') : t('Iniciar')}</button>
+          <button data-reset>${t('Reiniciar')}</button></div>`;
+        el.querySelector('[data-toggle]').onclick = () => { running = !running; draw(); };
+        el.querySelector('[data-reset]').onclick = () => { running = false; elapsed = 0; draw(); };
+      };
+      const unsub = subscribeTick(() => {
+        if (!running) return;
+        elapsed += 1;
+        if (elapsed % phaseSec === 0) navigator.vibrate?.(60);
+        draw();
+      });
+      draw();
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'meditation-timer': {
+    mount(el, ctx) {
+      const total = Math.max(60, Math.round(num(ctx.props.minutes, 10) * 60));
+      let left = total, running = false;
+      const draw = () => {
+        el.innerHTML = `${head('◐', 'Meditación')}<div class="big mid">${mmss(left)}</div>
+          <div class="bar"><i style="width:${Math.round((total - left) / total * 100)}%"></i></div>
+          <div class="btn-row"><button data-toggle>${running ? t('Pausar') : t('Iniciar')}</button>
+          <button data-reset>${t('Reiniciar')}</button></div>`;
+        el.querySelector('[data-toggle]').onclick = () => { running = !running; draw(); };
+        el.querySelector('[data-reset]').onclick = () => { running = false; left = total; draw(); };
+      };
+      const unsub = subscribeTick(() => {
+        if (!running) return;
+        if (--left <= 0) {
+          left = 0; running = false;
+          navigator.vibrate?.([250, 120, 250]);
+          ctx.toast(`◐ ${t('Meditación terminada')}`);
+        }
+        draw();
+      });
+      draw();
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'decision-wheel': {
+    mount(el, ctx) {
+      const options = String(ctx.props.options || 'Sí,No,Tal vez')
+        .split(',').map((x) => x.trim()).filter(Boolean);
+      let picked = null;
+      const draw = () => {
+        el.innerHTML = `${head('◎', 'Ruleta de decisiones')}
+          <button class="big-btn">${esc(picked || t('Girar'))}</button>
+          <div class="sub">${options.length
+            ? t('{n} opciones: {lista}', { n: options.length, lista: options.join(' · ') })
+            : t('Configurá opciones separadas por coma en el editor.')}</div>`;
+        el.querySelector('button').onclick = () => {
+          if (!options.length) return;
+          const byte = crypto.getRandomValues(new Uint32Array(1))[0];
+          picked = options[byte % options.length];
+          navigator.vibrate?.(50); draw();
+        };
+      };
+      draw();
+    },
+  },
+  'name-generator': {
+    mount(el, ctx) {
+      const starts = ['ka', 'lo', 'mi', 'na', 'ra', 'se', 'ta', 'vi', 'zu', 'bre', 'cla', 'dro', 'fla', 'gre', 'pra', 'tri'];
+      const middles = ['a', 'e', 'i', 'o', 'ia', 'io', 'au', 'ei'];
+      const ends = ['bel', 'dan', 'fer', 'gon', 'lia', 'mar', 'nor', 'ra', 'sol', 'ter', 'val', 'x'];
+      let names = [];
+      const generate = () => {
+        const pick = (arr) => arr[crypto.getRandomValues(new Uint32Array(1))[0] % arr.length];
+        names = Array.from({ length: 5 }, () => {
+          const raw = `${ctx.props.prefix || ''}${pick(starts)}${pick(middles)}${pick(ends)}`;
+          return raw.charAt(0).toUpperCase() + raw.slice(1);
+        });
+      };
+      const draw = () => {
+        el.innerHTML = `${head('✎', 'Generador de nombres')}
+          <div class="ai-list">${names.map((name, i) => `<button class="ai-item" data-name="${i}" style="text-align:left;width:100%">
+            <span class="ai-item-main"><b>${esc(name)}</b><small>${t('Tocá para copiar')}</small></span></button>`).join('')
+            || `<div class="sub">${t('Tocá generar para crear nombres locales.')}</div>`}</div>
+          <div class="btn-row"><button data-gen>${t('Generar')}</button></div>`;
+        el.querySelector('[data-gen]').onclick = () => { generate(); draw(); };
+        el.querySelectorAll('[data-name]').forEach((b) => b.onclick = () =>
+          copyText(ctx, names[Number(b.dataset.name)]));
+      };
+      generate(); draw();
+    },
+  },
+  'morse-code': {
+    mount(el, ctx) {
+      let mode = 'text', value = '';
+      const draw = () => {
+        const output = mode === 'text' ? textToMorse(value) : morseToText(value);
+        el.innerHTML = `${head('≋', 'Código Morse')}
+          <textarea placeholder="${mode === 'text' ? t('Escribí texto…') : t('Escribí Morse con espacios y / entre palabras…')}">${esc(value)}</textarea>
+          <div class="mono-box">${esc(output || '—')}</div>
+          <div class="btn-row"><button data-mode>${mode === 'text' ? t('Morse → texto') : t('Texto → Morse')}</button>
+          <button data-copy ${output ? '' : 'disabled'}>${t('Copiar')}</button></div>`;
+        const area = el.querySelector('textarea');
+        area.oninput = () => { value = area.value; const pos = area.selectionStart; draw();
+          const next = el.querySelector('textarea'); next.focus(); next.setSelectionRange(pos, pos); };
+        el.querySelector('[data-mode]').onclick = () => { mode = mode === 'text' ? 'morse' : 'text'; draw(); };
+        const copy = el.querySelector('[data-copy]');
+        if (copy) copy.onclick = () => copyText(ctx, output);
+      };
+      draw();
+    },
+  },
+  'text-transform': {
+    mount(el, ctx) {
+      let value = '', mode = 'upper';
+      const modes = [['upper', 'MAYÚSCULAS'], ['lower', 'minúsculas'], ['title', 'Título'],
+        ['url', 'URL'], ['binary', 'Binario'], ['hex', 'Hex']];
+      const draw = () => {
+        const output = transformText(value, mode);
+        const stats = textStats(value);
+        el.innerHTML = `${head('T', 'Transformar texto')}
+          <textarea placeholder="${t('Escribí acá…')}">${esc(value)}</textarea>
+          <div class="conv-row"><select aria-label="${t('Transformación')}">${modes.map(([id, label]) =>
+            `<option value="${id}" ${id === mode ? 'selected' : ''}>${esc(t(label))}</option>`).join('')}</select>
+          <button data-copy ${output ? '' : 'disabled'}>${t('Copiar')}</button></div>
+          <div class="mono-box">${esc(output || '—')}</div>
+          <div class="sub">${t('{palabras} palabras · {caracteres} caracteres · {lineas} líneas',
+            { palabras: stats.words, caracteres: stats.chars, lineas: stats.lines })}</div>`;
+        const area = el.querySelector('textarea');
+        area.oninput = () => { value = area.value; const pos = area.selectionStart; draw();
+          const next = el.querySelector('textarea'); next.focus(); next.setSelectionRange(pos, pos); };
+        el.querySelector('select').onchange = (e) => { mode = e.target.value; draw(); };
+        const copy = el.querySelector('[data-copy]');
+        if (copy) copy.onclick = () => copyText(ctx, output);
+      };
+      draw();
+    },
+  },
+  'json-formatter': {
+    mount(el, ctx) {
+      let value = '', output = '', error = '';
+      const draw = () => {
+        el.innerHTML = `${head('▦', 'Formatear JSON')}
+          <textarea placeholder='{"hola":"mundo"}'>${esc(value)}</textarea>
+          <div class="btn-row"><button data-format>${t('Formatear')}</button>
+          <button data-copy ${output ? '' : 'disabled'}>${t('Copiar')}</button></div>
+          ${error ? `<div class="sub bad-text">${esc(error)}</div>` : ''}
+          <div class="mono-box">${esc(output || '—')}</div>`;
+        const area = el.querySelector('textarea');
+        area.oninput = () => { value = area.value; };
+        el.querySelector('[data-format]').onclick = () => {
+          try {
+            output = JSON.stringify(JSON.parse(value), null, 2);
+            error = '';
+          } catch (e) {
+            output = '';
+            error = t('JSON inválido: {error}', { error: e.message });
+          }
+          draw();
+        };
+        const copy = el.querySelector('[data-copy]');
+        if (copy) copy.onclick = () => copyText(ctx, output);
+      };
+      draw();
+    },
+  },
+  'weather-hourly': asyncWidget('☁', 'Clima por horas', async (ctx) => {
+    const { lat, lon, label } = latLon(ctx);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+      + '&hourly=temperature_2m,precipitation_probability,weather_code&timezone=auto&forecast_days=2';
+    const d = await proxyJson(ctx, url, 15 * 60000);
+    const times = d.hourly?.time || [];
+    const now = Date.now();
+    const start = Math.max(0, times.findIndex((time) => new Date(time).getTime() >= now - 3600000));
+    const rows = times.slice(start, start + 6).map((time, i) => {
+      const idx = start + i;
+      return [new Date(time).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
+        `${Math.round(d.hourly.temperature_2m[idx])}°C · ${t('lluvia')} ${d.hourly.precipitation_probability?.[idx] ?? '—'}%`];
+    });
+    if (!rows.length) throw new Error(t('Open-Meteo no trajo horas'));
+    return `${head('☁', `${t('Clima por horas')} · ${label}`)}${rowsHtml(rows)}
+      <div class="sub">Open-Meteo · ${esc(d.timezone || '')}</div>`;
+  }, 900),
+  'air-quality': asyncWidget('◌', 'Calidad del aire', async (ctx) => {
+    const { lat, lon, label } = latLon(ctx);
+    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}`
+      + '&current=european_aqi,pm2_5,pm10,ozone,nitrogen_dioxide&timezone=auto';
+    const d = await proxyJson(ctx, url, 30 * 60000);
+    const c = d.current || {};
+    if (c.european_aqi == null) throw new Error(t('Open-Meteo no trajo AQI'));
+    const labelAqi = c.european_aqi <= 20 ? 'Buena' : c.european_aqi <= 40 ? 'Aceptable'
+      : c.european_aqi <= 60 ? 'Moderada' : c.european_aqi <= 80 ? 'Mala' : 'Muy mala';
+    return `${head('◌', `${t('Aire')} · ${label}`)}
+      <div class="big mid">${Math.round(c.european_aqi)}<small> AQI</small></div>
+      <div class="sub">${t(labelAqi)} · PM2.5 ${c.pm2_5 ?? '—'} · PM10 ${c.pm10 ?? '—'} µg/m³</div>`;
+  }, 1800),
+  earthquakes: asyncWidget('≋', 'Terremotos recientes', async (ctx) => {
+    const { lat, lon } = latLon(ctx);
+    const d = await proxyJson(ctx,
+      'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson', 10 * 60000);
+    const features = (d.features || []).map((f) => {
+      const [elon, elat, depth] = f.geometry?.coordinates || [];
+      const rad = Math.PI / 180;
+      const dLat = (elat - lat) * rad, dLon = (elon - lon) * rad;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat * rad) * Math.cos(elat * rad)
+        * Math.sin(dLon / 2) ** 2;
+      return { mag: f.properties?.mag, place: f.properties?.place, time: f.properties?.time,
+        depth, km: Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))) };
+    }).filter((f) => f.mag != null).sort((a, b) => a.km - b.km);
+    if (!features.length) {
+      return `${head('≋', 'Terremotos recientes')}<div class="big mid">0</div>
+        <div class="sub">${t('Sin sismos M2.5+ en las últimas 24 h según USGS.')}</div>`;
+    }
+    const nearest = features[0];
+    const strongest = [...features].sort((a, b) => b.mag - a.mag)[0];
+    return `${head('≋', 'Terremotos recientes')}
+      <div class="big mid">M${nearest.mag.toFixed(1)}<small> · ${nearest.km.toLocaleString(locale())} km</small></div>
+      <div class="sub">${esc(nearest.place || '')}<br>${new Date(nearest.time).toLocaleString(locale())}
+      · ${t('profundidad {n} km', { n: Math.round(nearest.depth || 0) })}<br>
+      ${t('Más fuerte 24 h: M{mag} en {lugar}', { mag: strongest.mag.toFixed(1), lugar: strongest.place || '' })} · USGS</div>`;
+  }, 600),
+  holidays: asyncWidget('▦', 'Próximo feriado', async (ctx) => {
+    const country = String(ctx.props.country || 'UY').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+    const year = new Date().getFullYear();
+    let list = await proxyJson(ctx,
+      `https://date.nager.at/api/v3/PublicHolidays/${year}/${country}`, 24 * 3600000);
+    let next = (Array.isArray(list) ? list : []).find((h) => h.date >= todayKey());
+    if (!next) {
+      list = await proxyJson(ctx,
+        `https://date.nager.at/api/v3/PublicHolidays/${year + 1}/${country}`, 24 * 3600000);
+      next = (Array.isArray(list) ? list : [])[0];
+    }
+    if (!next) throw new Error(t('Nager.Date no trajo feriados para {pais}', { pais: country }));
+    const days = daysBetweenDates(todayKey(), next.date)?.total;
+    return `${head('▦', `${t('Feriado')} · ${country}`)}
+      <div class="big mid">${esc(next.localName || next.name)}</div>
+      <div class="sub">${parseDateOnly(next.date)?.toLocaleDateString(locale(),
+        { weekday: 'long', day: 'numeric', month: 'long' })} · ${days === 0 ? t('hoy') : t('en {n} días', { n: days })}</div>`;
+  }, 21600),
+  'public-ip': asyncWidget('◎', 'IP pública', async (ctx) => {
+    const d = await proxyJson(ctx, 'https://api.ipify.org?format=json', 10 * 60000);
+    if (!d.ip) throw new Error(t('ipify no trajo IP'));
+    return `${head('◎', 'IP pública')}<div class="big mid">${esc(d.ip)}</div>
+      <div class="sub">${t('IP que internet ve para el agente · ipify')}</div>`;
+  }, 600),
+  'dns-lookup': asyncWidget('⇄', 'Consulta DNS', async (ctx) => {
+    const name = cleanDomain(ctx.props.name);
+    const type = String(ctx.props.type || 'A').toUpperCase().replace(/[^A-Z]/g, '') || 'A';
+    const d = await proxyJson(ctx,
+      `https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`,
+      5 * 60000);
+    const answers = d.Answer || [];
+    if (!answers.length) {
+      return `${head('⇄', `DNS ${type}`)}<div class="big mid">—</div>
+        <div class="sub">${t('Sin registros {tipo} para {dominio}', { tipo: type, dominio: name })}</div>`;
+    }
+    return `${head('⇄', `DNS ${type} · ${name}`)}
+      ${rowsHtml(answers.slice(0, 6).map((a) => [a.name, `${a.data} · TTL ${a.TTL}`]))}
+      <div class="sub">Google Public DNS</div>`;
+  }, 300),
+  'domain-rdap': asyncWidget('⬢', 'Dominio RDAP', async (ctx) => {
+    const domain = cleanDomain(ctx.props.domain);
+    const d = await proxyJson(ctx, `https://rdap.org/domain/${encodeURIComponent(domain)}`, 3600000);
+    const events = Object.fromEntries((d.events || []).map((e) => [e.eventAction, e.eventDate]));
+    const expiry = events.expiration ? new Date(events.expiration) : null;
+    const days = expiry ? Math.ceil((expiry - Date.now()) / 86400000) : null;
+    return `${head('⬢', domain)}
+      <div class="big mid">${days == null ? '—' : t('{n} días', { n: days })}</div>
+      <div class="sub">${expiry ? t('Vence {fecha}', { fecha: expiry.toLocaleDateString(locale()) }) : t('RDAP no expuso vencimiento')}
+      ${events.registration ? `<br>${t('Registrado {fecha}', { fecha: new Date(events.registration).toLocaleDateString(locale()) })}` : ''}
+      <br>${esc((d.status || []).slice(0, 3).join(' · '))}</div>`;
+  }, 3600),
+  'certificate-expiry': asyncWidget('⚿', 'Certificado SSL', async (ctx) => {
+    const domain = cleanDomain(ctx.props.domain);
+    const list = await proxyJson(ctx,
+      `https://crt.sh/?q=${encodeURIComponent(domain)}&output=json`, 3600000);
+    const certs = (Array.isArray(list) ? list : [])
+      .filter((c) => c.not_after && new Date(c.not_after) > new Date())
+      .sort((a, b) => new Date(b.not_before) - new Date(a.not_before));
+    if (!certs.length) throw new Error(t('crt.sh no trajo certificados vigentes'));
+    const cert = certs[0];
+    const days = Math.ceil((new Date(cert.not_after) - Date.now()) / 86400000);
+    return `${head('⚿', `SSL · ${domain}`)}
+      <div class="big mid ${days <= 14 ? 'bad-text' : ''}">${t('{n} días', { n: days })}</div>
+      <div class="sub">${t('Vence {fecha}', { fecha: new Date(cert.not_after).toLocaleDateString(locale()) })}
+      <br>${esc(cert.issuer_name || '')} · crt.sh</div>`;
+  }, 3600),
+  'currency-converter': asyncWidget('＄', 'Conversor de moneda', async (ctx) => {
+    const amount = num(ctx.props.amount, 100);
+    const from = String(ctx.props.from || 'USD').toUpperCase().replace(/[^A-Z]/g, '');
+    const to = String(ctx.props.to || 'UYU').toUpperCase().replace(/[^A-Z]/g, '');
+    const d = await proxyJson(ctx, `https://open.er-api.com/v6/latest/${from}`, 3600000);
+    const rateValue = d.rates?.[to];
+    if (!rateValue) throw new Error(t('moneda desconocida: {coin}', { coin: to }));
+    return `${head('＄', `${from} → ${to}`)}
+      <div class="big mid">${(amount * rateValue).toLocaleString(locale(), { maximumFractionDigits: 2 })}<small> ${to}</small></div>
+      <div class="sub">${amount.toLocaleString(locale())} ${from} · 1 ${from} = ${rateValue} ${to}</div>`;
+  }, 1800),
+  'crypto-market': asyncWidget('₿', 'Mercado cripto', async (ctx) => {
+    const list = await proxyJson(ctx,
+      'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=5&page=1&price_change_percentage=24h',
+      5 * 60000);
+    if (!Array.isArray(list) || !list.length) throw new Error(t('CoinGecko no trajo mercado'));
+    return `${head('₿', 'Mercado cripto')}
+      ${rowsHtml(list.map((c) => [`${c.symbol.toUpperCase()} · ${c.name}`,
+        `US$ ${c.current_price.toLocaleString(locale(), { maximumFractionDigits: c.current_price < 1 ? 4 : 0 })} ${c.price_change_percentage_24h >= 0 ? '▲' : '▼'}${Math.abs(c.price_change_percentage_24h || 0).toFixed(1)}%`]))}
+      <div class="sub">CoinGecko · 24 h</div>`;
+  }, 300),
+  'market-index': asyncWidget('▰', 'Índice de mercado', async (ctx) => {
+    const symbol = String(ctx.props.symbol || '^spx').trim().toLowerCase().replace(/[^a-z0-9.^=_-]/g, '');
+    const r = await proxyGet(ctx,
+      `https://stooq.com/q/l/?s=${encodeURIComponent(symbol)}&f=sd2t2ohlcv&h&e=csv`);
+    const lines = String(r.body || '').trim().split('\n');
+    const cols = lines[1]?.split(',') || [];
+    const close = Number(cols[6]);
+    if (!Number.isFinite(close)) throw new Error(t('Stooq no trajo cotización para {simbolo}', { simbolo: symbol }));
+    const open = Number(cols[3]);
+    const change = Number.isFinite(open) && open ? (close - open) / open * 100 : null;
+    return `${head('▰', symbol.toUpperCase())}
+      <div class="big mid">${close.toLocaleString(locale(), { maximumFractionDigits: 2 })}</div>
+      <div class="sub">${change == null ? '' : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)}% · `}
+      ${esc(cols[1] || '')} ${esc(cols[2] || '')} · Stooq</div>`;
+  }, 900),
+  trivia: {
+    mount(el, ctx) {
+      let alive = true, question = null, answered = null;
+      const load = async () => {
+        el.innerHTML = `${head('?', 'Trivia')}<div class="sub">${t('Cargando…')}</div>`;
+        try {
+          const d = await proxyJson(ctx,
+            'https://opentdb.com/api.php?amount=1&type=multiple', 0);
+          const item = d.results?.[0];
+          if (!item) throw new Error(t('Open Trivia DB no trajo pregunta'));
+          const answers = [item.correct_answer, ...(item.incorrect_answers || [])]
+            .map(decodeEntities);
+          for (let i = answers.length - 1; i > 0; i--) {
+            const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+            [answers[i], answers[j]] = [answers[j], answers[i]];
+          }
+          question = { text: decodeEntities(item.question),
+            correct: decodeEntities(item.correct_answer), answers,
+            category: decodeEntities(item.category) };
+          answered = null;
+          if (alive) draw();
+        } catch (e) {
+          if (alive) el.innerHTML = emptyWidget('?', 'Trivia',
+            t('Sin datos: {error}', { error: e.message || t('error de red') }));
+        }
+      };
+      const draw = () => {
+        el.innerHTML = `${head('?', `Trivia · ${question.category}`)}
+          <div class="sub"><b>${esc(question.text)}</b></div>
+          <div class="ai-list">${question.answers.map((answer) => `<button class="ai-item" data-answer="${esc(answer)}" style="text-align:left;width:100%">
+            <span class="ai-item-main"><b>${esc(answer)}</b>
+            ${answered ? `<small>${answer === question.correct ? `✓ ${t('Correcta')}` : answer === answered ? `✗ ${t('Tu respuesta')}` : ''}</small>` : ''}</span></button>`).join('')}</div>
+          <div class="btn-row"><button data-next>${t('Otra pregunta')}</button></div>`;
+        el.querySelectorAll('[data-answer]').forEach((b) => b.onclick = () => {
+          answered = b.dataset.answer;
+          ctx.toast(answered === question.correct ? `✓ ${t('Correcta')}` : `✗ ${t('Era: {respuesta}', { respuesta: question.correct })}`);
+          draw();
+        });
+        el.querySelector('[data-next]').onclick = load;
+      };
+      load();
+      return Object.assign(() => {}, { stop: () => { alive = false; } });
+    },
+  },
+  'volume-presets': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const r = await ctx.api('/api/audio/status');
+        if (!alive) return;
+        const a = r.audio || r;
+        if (!a.ok || !a.canSetVolume) {
+          el.innerHTML = emptyWidget('♪', 'Volumen rápido',
+            a.error || t('Este SO no expone volumen exacto; usá Volumen PC.'));
+          return;
+        }
+        el.innerHTML = `${head('♪', 'Volumen rápido')}
+          <div class="big mid">${a.volume ?? '—'}<small>%</small></div>
+          <div class="media-row vol-row">${[0, 25, 50, 75, 100].map((v) =>
+            `<button data-volume="${v}">${v}%</button>`).join('')}</div>
+          <div class="sub">${t('Volumen exacto de la PC local')}</div>`;
+        el.querySelectorAll('[data-volume]').forEach((b) => b.onclick = async () => {
+          const out = await ctx.api('/api/audio/action', { method: 'POST',
+            body: JSON.stringify({ action: 'vol-set', value: Number(b.dataset.volume) }) });
+          if (!out.ok) ctx.toast(`✗ ${out.error || t('No se pudo')}`);
+          draw();
+        });
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 10 === 0) draw(); });
+      return Object.assign(draw, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'text-snippets': {
+    mount(el, ctx) {
+      const { items, html } = snippetWidget('✎', 'Atajos de texto', ctx, ctx.props.items);
+      el.innerHTML = html;
+      bindSnippets(el, ctx, items);
+    },
+  },
+  'panel-clipboard': {
+    mount(el, ctx) {
+      const key = `deck-panel-clipboard-${ctx.id}`;
+      let items = storeGet(key, []);
+      if (!Array.isArray(items)) items = [];
+      const save = () => storeSet(key, items.slice(0, 12));
+      const draw = () => {
+        el.innerHTML = `${head('▤', 'Portapapeles del panel')}
+          <div class="ai-list">${items.length ? items.map((item, i) =>
+            `<button class="ai-item" data-item="${i}" style="text-align:left;width:100%">
+              <span class="ai-item-main"><b>${esc(item)}</b><small>${t('Tocá para copiar')}</small></span></button>`).join('')
+            : `<div class="sub">${t('Pegá un texto y queda guardado solo en este panel.')}</div>`}</div>
+          <div class="btn-row"><button data-paste>${t('Pegar y guardar')}</button>
+          ${items.length ? `<button data-clear>${t('Borrar historial')}</button>` : ''}</div>`;
+        el.querySelectorAll('[data-item]').forEach((b) => b.onclick = () =>
+          copyText(ctx, items[Number(b.dataset.item)]));
+        el.querySelector('[data-paste]').onclick = async () => {
+          try {
+            const text = (await navigator.clipboard.readText()).trim().slice(0, 500);
+            if (!text) return ctx.toast(`✗ ${t('Portapapeles vacío')}`);
+            items = [text, ...items.filter((item) => item !== text)].slice(0, 12);
+            save(); draw();
+          } catch { ctx.toast(`✗ ${t('Portapapeles no disponible: revisá el permiso')}`); }
+        };
+        const clear = el.querySelector('[data-clear]');
+        if (clear) clear.onclick = () => { items = []; save(); draw(); };
+      };
+      draw();
+    },
+  },
+  'do-not-disturb': {
+    mount(el, ctx) {
+      const key = `deck-dnd-${ctx.id}`;
+      let until = Number(storeGet(key, 0)) || 0;
+      const draw = () => {
+        const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+        el.innerHTML = `${head('◐', 'No molestar')}
+          <div class="big mid">${left ? mmss(left) : t('Apagado')}</div>
+          <div class="sub">${left ? t('Foco local del panel activo')
+            : t('Estado local: no cambia el no molestar del sistema.')}</div>
+          <div class="btn-row"><button data-toggle>${left ? t('Desactivar') : t('Activar {n} min', { n: Math.round(num(ctx.props.minutes, 30)) || 30 })}</button></div>`;
+        el.querySelector('[data-toggle]').onclick = () => {
+          until = left ? 0 : Date.now() + Math.max(1, num(ctx.props.minutes, 30)) * 60000;
+          storeSet(key, until); draw();
+        };
+      };
+      draw();
+      const unsub = subscribeTick(draw);
+      return Object.assign(draw, { stop: unsub });
+    },
+  },
+  'quick-timers': {
+    mount(el, ctx) {
+      let left = 0, running = false;
+      const draw = () => {
+        el.innerHTML = `${head('◷', 'Temporizadores rápidos')}
+          <div class="big mid">${left ? mmss(left) : '—'}</div>
+          <div class="media-row vol-row">${[1, 5, 10, 25].map((m) =>
+            `<button data-min="${m}">${m} min</button>`).join('')}</div>
+          <div class="btn-row"><button data-toggle ${left ? '' : 'disabled'}>${running ? t('Pausar') : t('Seguir')}</button>
+          <button data-reset>${t('Reiniciar')}</button></div>`;
+        el.querySelectorAll('[data-min]').forEach((b) => b.onclick = () => {
+          left = Number(b.dataset.min) * 60; running = true; draw();
+        });
+        const toggle = el.querySelector('[data-toggle]');
+        if (toggle) toggle.onclick = () => { running = !running; draw(); };
+        el.querySelector('[data-reset]').onclick = () => { left = 0; running = false; draw(); };
+      };
+      const unsub = subscribeTick(() => {
+        if (!running) return;
+        if (--left <= 0) {
+          left = 0; running = false;
+          navigator.vibrate?.([300, 100, 300]);
+          ctx.toast(`⏰ ${t('Temporizador terminado')}`);
+        }
+        draw();
+      });
+      draw();
+      return Object.assign(() => {}, { stop: unsub });
+    },
+  },
+  'ai-prompt-library': {
+    mount(el, ctx) {
+      const { items, html } = snippetWidget('✦', 'Prompts IA', ctx, ctx.props.items);
+      el.innerHTML = html;
+      bindSnippets(el, ctx, items);
+    },
+  },
+  'ai-token-estimator': {
+    mount(el, ctx) {
+      let value = '';
+      const draw = () => {
+        const est = estimateTokens(value);
+        el.innerHTML = `${head('▰', 'Estimador de tokens')}
+          <textarea placeholder="${t('Pegá el texto a estimar…')}">${esc(value)}</textarea>
+          <div class="big mid">≈ ${est.estimate.toLocaleString(locale())}<small> tokens</small></div>
+          <div class="sub">${t('Rango probable {min}–{max} · {palabras} palabras · {caracteres} caracteres',
+            { min: est.low, max: est.high, palabras: est.words, caracteres: est.chars })}<br>
+          ${t('Estimación local: cada modelo tokeniza distinto.')}</div>`;
+        const area = el.querySelector('textarea');
+        area.oninput = () => { value = area.value; const pos = area.selectionStart; draw();
+          const next = el.querySelector('textarea'); next.focus(); next.setSelectionRange(pos, pos); };
+      };
+      draw();
+    },
+  },
+  'mqtt-toggle': {
+    mount(el, ctx) {
+      let alive = true;
+      const topic = ctx.props.topic || '';
+      const onPayload = ctx.props.onPayload ?? 'ON';
+      const offPayload = ctx.props.offPayload ?? 'OFF';
+      const draw = async () => {
+        if (!topic) {
+          el.innerHTML = emptyWidget('⏻', ctx.props.label || 'MQTT', t('Configurá el topic en el editor'));
+          return;
+        }
+        const r = await ctx.api(`/api/mqtt/value?topic=${encodeURIComponent(topic)}`);
+        if (!alive) return;
+        if (!r.configured) {
+          el.innerHTML = emptyWidget('⏻', ctx.props.label || topic,
+            t('Sin broker MQTT en el agente (DECK_MQTT_URL).'));
+          return;
+        }
+        const value = r.value?.payload;
+        const on = String(value) === String(onPayload);
+        el.innerHTML = `${head('⏻', ctx.props.label || topic)}
+          <button class="big-btn ${on ? 'on-state' : ''}">${on ? `● ${t('Encendido')}` : `○ ${t('Apagado')}`}</button>
+          <div class="sub">${esc(topic)} · ${value == null ? t('esperando mensajes') : esc(value)}
+          ${r.connected ? '' : ` · ${t('sin conexión')}`}</div>`;
+        el.querySelector('button').onclick = async () => {
+          const out = await ctx.api('/api/mqtt/publish', { method: 'POST',
+            body: JSON.stringify({ topic, payload: on ? offPayload : onPayload }) });
+          ctx.toast(out.ok ? `✓ ${t('Publicado en {topic}', { topic })}`
+            : `✗ ${out.error || t('No se pudo publicar')}`);
+          draw();
+        };
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 10 === 0) draw(); });
+      return Object.assign(draw, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'ha-dashboard': asyncWidget('⌂', 'Resumen de la casa', async (ctx) => {
+    const r = await ctx.api('/api/ha/entities');
+    if (!r.ok) {
+      return emptyWidget('⌂', 'Resumen de la casa',
+        r.error || t('Sin Home Assistant configurado en el agente.'));
+    }
+    const entities = r.entities || [];
+    const byDomain = {};
+    for (const e of entities) byDomain[e.domain] = (byDomain[e.domain] || 0) + 1;
+    const on = entities.filter((e) => e.state === 'on').length;
+    const unavailable = entities.filter((e) => ['unavailable', 'unknown'].includes(e.state)).length;
+    return `${head('⌂', 'Resumen de la casa')}
+      <div class="big mid">${entities.length}<small> ${t('entidades')}</small></div>
+      ${rowsHtml(Object.entries(byDomain).sort((a, b) => b[1] - a[1]).slice(0, 6)
+        .map(([domain, count]) => [domain, count]))}
+      <div class="sub">${t('{n} encendidas · {m} no disponibles', { n: on, m: unavailable })}</div>`;
+  }, 60),
+  'webhook-values': {
+    mount(el, ctx) {
+      const draw = (c) => {
+        const entries = Object.entries(c.webhooks || {})
+          .sort((a, b) => new Date(b[1]?.at || 0) - new Date(a[1]?.at || 0));
+        el.innerHTML = `${head('⇥', 'Valores webhook')}
+          ${entries.length ? rowsHtml(entries.slice(0, 8).map(([name, entry]) => [name,
+            typeof entry?.value === 'object' ? JSON.stringify(entry.value) : String(entry?.value ?? '—')]))
+            : `<div class="sub">${t('Esperando datos…')}</div>`}
+          <div class="sub">${t('{n} webhooks con valor', { n: entries.length })}</div>`;
+      };
+      draw(ctx);
+      return draw;
+    },
+  },
+  'rules-overview': asyncWidget('⚙', 'Reglas resumen', async (ctx) => {
+    const [status, rulesRes] = await Promise.all([
+      ctx.api('/api/automation/status'), ctx.api('/api/automation/rules')]);
+    const rules = rulesRes.rules || [];
+    const active = rules.filter((r) => r.enabled !== false);
+    const last = (status.automation?.history || [])[0];
+    return `${head('⚙', 'Reglas resumen')}
+      <div class="big mid">${active.length}<small>/${rules.length} ${t('activas')}</small></div>
+      ${rowsHtml([[t('Pausadas'), rules.length - active.length],
+        [t('Último disparo'), last ? `${last.ruleName} ${last.ok ? '✓' : '✗'}` : '—']])}
+      <div class="ai-list">${rules.slice(0, 5).map((r) => `<div class="ai-item">
+        <span class="${r.enabled === false ? '' : 'ok-text'}">●</span>
+        <span class="ai-item-main"><b>${esc(r.name)}</b>
+        <small>${r.enabled === false ? t('Pausada') : t('Activa')}</small></span></div>`).join('')
+        || `<div class="sub">${t('Sin reglas todavía: crealas en el editor → Automatización y casa')}</div>`}</div>`;
+  }, 30),
+  'obs-status': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async (force = false) => {
+        const r = await obsState(ctx, force);
+        if (!alive) return;
+        const obs = r.obs || r;
+        if (!obs.ok) {
+          el.innerHTML = emptyWidget('●', 'Estado OBS', obsErrorText(obs));
+          return;
+        }
+        el.innerHTML = `${head('●', 'Estado OBS')}
+          <div class="big mid ok-text">● ${t('Conectado')}</div>
+          ${rowsHtml([[t('Escena'), obs.currentScene || '—'],
+            [t('Grabación'), obs.recording ? `${t('Activo')} ${obs.recordTimecode || ''}` : t('Detenido')],
+            ['Stream', obs.streaming ? `${t('Activo')} ${obs.streamTimecode || ''}` : t('Detenido')]])}`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'obs-transition': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async (force = false) => {
+        const r = await obsState(ctx, force);
+        if (!alive) return;
+        const obs = r.obs || r;
+        if (!obs.ok) {
+          el.innerHTML = emptyWidget('⇄', 'Transición OBS', obsErrorText(obs));
+          return;
+        }
+        const transitions = obs.transitions || [];
+        if (!transitions.length) {
+          el.innerHTML = emptyWidget('⇄', 'Transición OBS', t('OBS no expuso transiciones.'));
+          return;
+        }
+        el.innerHTML = `${head('⇄', 'Transición OBS')}
+          <div class="sub">${t('Actual')}: <b>${esc(obs.currentTransition || '—')}</b></div>
+          <div class="obs-scenes">${transitions.map((name) =>
+            `<button data-transition="${esc(name)}" class="${name === obs.currentTransition ? 'on' : ''}">${esc(name)}</button>`).join('')}</div>
+          <div class="btn-row"><button data-trigger>${t('Disparar transición')}</button></div>
+          <div class="sub">${t('Disparar requiere modo estudio en OBS.')}</div>`;
+        el.querySelectorAll('[data-transition]').forEach((b) => b.onclick = async () => {
+          const out = await ctx.api('/api/obs/action', { method: 'POST',
+            body: JSON.stringify({ action: 'transition', transition: b.dataset.transition }) });
+          ctx.toast(out.ok ? out.label : (out.error || t('No se pudo')));
+          draw(true);
+        });
+        el.querySelector('[data-trigger]').onclick = async () => {
+          const out = await ctx.api('/api/obs/action', { method: 'POST',
+            body: JSON.stringify({ action: 'transition-trigger' }) });
+          ctx.toast(out.ok ? out.label : (out.error || t('No se pudo')));
+          draw(true);
+        };
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'obs-source-mute': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async (force = false) => {
+        const r = await obsState(ctx, force);
+        if (!alive) return;
+        const obs = r.obs || r;
+        if (!obs.ok) {
+          el.innerHTML = emptyWidget('🎙', 'Fuentes OBS', obsErrorText(obs));
+          return;
+        }
+        const sources = obs.sources || obs.mics || [];
+        if (!sources.length) {
+          el.innerHTML = emptyWidget('🎙', 'Fuentes OBS', t('OBS no expone fuentes de audio.'));
+          return;
+        }
+        el.innerHTML = `${head('🎙', 'Fuentes OBS')}
+          <div class="ai-list">${sources.map((source) => `<div class="ai-item">
+            <span class="ai-item-main"><b>${esc(source.name)}</b>
+            <small>${source.muted ? t('silenciado') : t('activo')}</small></span>
+            <button data-source="${esc(source.name)}">${source.muted ? '🔇' : '🎙'}</button></div>`).join('')}</div>`;
+        el.querySelectorAll('[data-source]').forEach((b) => b.onclick = async () => {
+          const out = await ctx.api('/api/obs/action', { method: 'POST',
+            body: JSON.stringify({ action: 'mute-toggle', input: b.dataset.source }) });
+          ctx.toast(out.ok ? out.label : (out.error || t('No se pudo')));
+          draw(true);
+        });
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'obs-stats': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const r = await obsState(ctx);
+        if (!alive) return;
+        const obs = r.obs || r;
+        if (!obs.ok) {
+          el.innerHTML = emptyWidget('▰', 'Rendimiento OBS', obsErrorText(obs));
+          return;
+        }
+        const s = obs.stats;
+        if (!s) {
+          el.innerHTML = emptyWidget('▰', 'Rendimiento OBS', t('OBS no expuso estadísticas.'));
+          return;
+        }
+        el.innerHTML = `${head('▰', 'Rendimiento OBS')}
+          <div class="big mid">${s.activeFps != null ? Math.round(s.activeFps) : '—'}<small> FPS</small></div>
+          ${rowsHtml([['CPU OBS', s.cpuUsage != null ? `${s.cpuUsage.toFixed(1)}%` : '—'],
+            [t('Memoria'), s.memoryUsage != null ? `${Math.round(s.memoryUsage)} MB` : '—'],
+            [t('Render promedio'), s.averageFrameRenderTime != null ? `${s.averageFrameRenderTime.toFixed(1)} ms` : '—'],
+            [t('Frames perdidos'), s.outputSkippedFrames ?? s.renderSkippedFrames ?? '—']])}`;
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 5 === 0) draw(); });
+      return Object.assign(() => {}, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'knj-sites-health': asyncWidget('●', 'Sitios KNJ', async (ctx) => {
+    const urls = String(ctx.props.urls || 'https://tuweb.knjpro.site,https://bots.knjpro.site')
+      .split(',').map((x) => x.trim()).filter((x) => /^https?:\/\//.test(x)).slice(0, 6);
+    if (!urls.length) return emptyWidget('●', 'Sitios KNJ', t('Configurá URLs en el editor.'));
+    const results = await Promise.all(urls.map(async (url) => {
+      const r = await ctx.api(`/api/proxy?url=${encodeURIComponent(url)}`);
+      return { url, up: r && r.status != null && r.status < 500,
+        status: r?.status, ms: r?.ms };
+    }));
+    const up = results.filter((r) => r.up).length;
+    return `${head('●', 'Sitios KNJ')}
+      <div class="big mid ${up === results.length ? 'ok-text' : 'bad-text'}">${up}<small>/${results.length} ${t('en línea')}</small></div>
+      ${rowsHtml(results.map((r) => [r.url.replace(/^https?:\/\//, ''),
+        `${r.up ? '●' : '○'} ${r.status ? `HTTP ${r.status}` : t('sin respuesta')}${r.ms != null ? ` · ${r.ms} ms` : ''}`]))}`;
+  }, 120),
+  'knj-release': asyncWidget('⬢', 'Versión Deck KNJ', async (ctx) => {
+    const r = await ctx.api('/api/update');
+    const current = r.current || r.actual || '—';
+    const latest = r.latest || r.ultima || null;
+    const available = Boolean(r.updateAvailable || r.hayActualizacion);
+    return `${head('⬢', 'Versión Deck KNJ')}
+      <div class="big mid">v${esc(current)}</div>
+      <div class="sub">${latest ? t('Última release: v{version}', { version: latest }) : t('Sin chequeo de release todavía')}
+      ${available ? `<br><b>${t('Actualización disponible')}</b>` : latest ? `<br>${t('Estás al día')}` : ''}
+      ${r.url ? `<br><a href="${esc(r.url)}" target="_blank" rel="noopener">${t('Ver release')}</a>` : ''}</div>`;
+  }, 3600),
 };

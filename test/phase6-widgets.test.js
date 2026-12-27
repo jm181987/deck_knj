@@ -1,6 +1,6 @@
 // Fase 6 (v0.9.0) frente widgets/Android: registro+render pareados,
 // validación smart-stack/appearance, i18n-widgets pt/en completo
-// (105 widgets, 36 plantillas, categorías, props, frases internas),
+// (170 widgets, 40 plantillas, categorías, props, frases internas),
 // sparklines, parsers puros y multi-PC/firma Android.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,8 +22,8 @@ const NEW_WIDGETS = ['smart-stack', 'radio', 'now-playing', 'external-ping',
   'github-ci', 'github-reviews', 'prayer-times', 'notification-center',
   'process-control', 'key-combo', 'history-chart'];
 
-test('registro y render pareados: 105 widgets, 11 nuevos de fase 6', () => {
-  assert.equal(WIDGETS.length, 105);
+test('registro y render pareados: 170 widgets, 11 nuevos de fase 6', () => {
+  assert.equal(WIDGETS.length, 170);
   assert.equal(Object.keys(RENDERERS).length, WIDGETS.length);
   for (const w of WIDGETS) {
     assert.equal(typeof RENDERERS[w.id]?.mount, 'function', `falta render de ${w.id}`);
@@ -72,7 +72,7 @@ test('isValidWidget: smart-stack recursivo sin anidados + appearance objeto', ()
 });
 
 test('i18n-widgets: pt/en completos para widgets, plantillas, categorías y props', () => {
-  assert.equal(TEMPLATE_META.length, 36);
+  assert.equal(TEMPLATE_META.length, 40);
   for (const lang of ['pt', 'en']) {
     for (const w of WIDGETS) {
       const entry = WIDGET_I18N[lang][w.id];
@@ -135,7 +135,7 @@ test('frases internas de widgets.js: toda clave t()/título tiene pt y en', () =
     assert.ok(WIDGET_PHRASES.en[key], `en sin frase «${key}»`);
   }
   // Importa t/locale del contrato y fechas con locale(), no 'es' fijo.
-  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.10\.0'/);
+  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.17\.0'/);
   assert.ok(!/toLocale\w+\('es'/.test(src), 'queda una fecha con locale fijo es');
 });
 
@@ -213,7 +213,7 @@ test('parsers puros: CI, PRs, oración, pila y no leídas', () => {
   assert.equal(unreadCount([]), 0);
 });
 
-test('Android multi-PC: lista, activo, migración y versión 0.16.0', () => {
+test('Android multi-PC: lista, activo, migración y versión 0.17.0', () => {
   const java = readFileSync(new URL(
     '../android/app/src/main/java/site/knjpro/deck/MainActivity.java', import.meta.url), 'utf8');
   assert.match(java, /KEY_AGENTS = "agents"/);
@@ -223,8 +223,8 @@ test('Android multi-PC: lista, activo, migración y versión 0.16.0', () => {
   assert.match(java, /removeAgent\(/);
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode 13/);
-  assert.match(gradle, /versionName "0\.16\.0"/);
+  assert.match(gradle, /versionCode 14/);
+  assert.match(gradle, /versionName "0\.17\.0"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });

@@ -36,7 +36,7 @@ import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.16.0';
+export const VERSION = '0.17.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',

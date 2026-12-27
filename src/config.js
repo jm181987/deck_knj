@@ -69,7 +69,7 @@ export function sanitizePages(pages) {
   });
 }
 
-// 36 plantillas listas. Aplicar una plantilla agrega una página nueva;
+// 40 plantillas listas. Aplicar una plantilla agrega una página nueva;
 // si ya existe una con ese nombre, el editor avisa antes de reemplazar.
 export const TEMPLATES = {
   inicio: () => ({ name: 'Inicio', widgets: [
@@ -290,6 +290,30 @@ export const TEMPLATES = {
     ] }),
     W('battery', '2x1'),
   ] }),
+  'vida-diaria': () => ({ name: 'Vida diaria', widgets: [
+    W('sun-times', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+    W('water-intake'), W('steps-manual'), W('breathing'),
+    W('shopping-list', '2x2'), W('expenses-today', '2x2'),
+    W('moon-phase'), W('day-progress', '2x1'),
+  ] }),
+  'herramientas-pro': () => ({ name: 'Herramientas pro', widgets: [
+    W('text-transform', '2x2'), W('json-formatter', '2x2'),
+    W('morse-code', '2x2'), W('ai-token-estimator', '2x2'),
+    W('text-snippets', '2x2'), W('panel-clipboard', '2x2'),
+  ] }),
+  'red-y-datos': () => ({ name: 'Red y datos', widgets: [
+    W('public-ip'), W('network-quality', '2x1'),
+    W('dns-lookup', '2x2', { name: 'knjpro.site', type: 'A' }),
+    W('domain-rdap', '2x1', { domain: 'knjpro.site' }),
+    W('certificate-expiry', '2x1', { domain: 'knjpro.site' }),
+    W('listening-ports', '2x2'), W('network-interfaces', '2x2'),
+  ] }),
+  'obs-pro': () => ({ name: 'OBS pro', widgets: [
+    W('obs-status', '2x1'), W('obs-scene', '2x2'),
+    W('obs-transition', '2x1'), W('obs-source-mute', '2x2'),
+    W('obs-stats', '2x2'), W('obs-record'), W('obs-stream'),
+  ] }),
+
 };
 
 export const TEMPLATE_META = [
@@ -329,6 +353,10 @@ export const TEMPLATE_META = [
   ['viaje-pro', 'Viaje pro', 'Ubicación, clima, horarios del sol y cotización.'],
   ['familia', 'Familia', 'Pila con reloj y clima, tareas, notas y avisos.'],
   ['minimal-pro', 'Minimal pro', 'Una pila inteligente y batería, nada más.'],
+  ['vida-diaria', 'Vida diaria', 'Agua, pasos, respiración, compras y gastos.'],
+  ['herramientas-pro', 'Herramientas pro', 'Texto, JSON, Morse, tokens y atajos.'],
+  ['red-y-datos', 'Red y datos', 'IP, DNS, dominio, certificado y puertos.'],
+  ['obs-pro', 'OBS pro', 'Estado, escenas, transición, fuentes y rendimiento OBS.'],
 ].map(([id, name, description]) => ({ id, name, description }));
 
 export function defaultConfig() {

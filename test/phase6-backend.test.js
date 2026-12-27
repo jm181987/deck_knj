@@ -363,7 +363,7 @@ test('notificaciones: persistentes con leído/no leído y migración', async () 
 });
 
 test('semver y actualización: comparación, sin releases, sin red, caché', async () => {
-  assert.equal(VERSION, '0.16.0');
+  assert.equal(VERSION, '0.17.0');
   assert.deepEqual(parseSemver('v1.2.3'), { major: 1, minor: 2, patch: 3, prerelease: [] });
   assert.equal(parseSemver('basura'), null);
   assert.equal(compareSemver('0.10.0', '0.9.0'), 1);
@@ -415,7 +415,7 @@ test('semver y actualización: comparación, sin releases, sin red, caché', asy
   });
   try {
     const res = await call('/api/update');
-    assert.equal(res.body.current, '0.16.0');
+    assert.equal(res.body.current, '0.17.0');
     assert.equal(res.body.latest, '1.0.0');
     assert.equal(res.body.updateAvailable, true);
   } finally { close(); }
@@ -608,8 +608,8 @@ test('stats: procesos individuales con pid (ps y tasklist)', () => {
 });
 
 test('plantillas v0.9: 36 completas y válidas contra el registro', () => {
-  assert.equal(Object.keys(TEMPLATES).length, 36);
-  assert.equal(TEMPLATE_META.length, 36);
+  assert.equal(Object.keys(TEMPLATES).length, 40);
+  assert.equal(TEMPLATE_META.length, 40);
   const usedTypes = new Set();
   for (const meta of TEMPLATE_META) {
     assert.ok(TEMPLATES[meta.id], `meta sin plantilla ${meta.id}`);

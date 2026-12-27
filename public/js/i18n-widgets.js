@@ -1,4 +1,4 @@
-// i18n de widgets y plantillas de Deck KNJ (v0.10.0).
+// i18n de widgets y plantillas de Deck KNJ (v0.17.0: 170 widgets).
 //
 // Español es el original (registro en src/widgets.js y plantillas en
 // src/config.js); acá viven pt/en por id, listos para sumar idiomas
@@ -2064,6 +2064,1070 @@ export const WIDGET_PHRASES = {
   "⛶ Alternar": "⛶ Toggle"
  }
 };
+
+// v0.17.0: 65 widgets nuevos en pt/en (fallback es para el resto).
+Object.assign(WIDGET_I18N.pt, {
+ "compass": {
+  "name": "Bússola",
+  "description": "Rumo com o sensor de orientação, se o navegador expõe."
+ },
+ "bubble-level": {
+  "name": "Nível bolha",
+  "description": "Inclinação X/Y com o sensor de orientação."
+ },
+ "gps-speed": {
+  "name": "Velocímetro GPS",
+  "description": "Velocidade e rumo GPS deste dispositivo, com sua permissão."
+ },
+ "gps-altitude": {
+  "name": "Altímetro GPS",
+  "description": "Altitude GPS e precisão vertical, se o dispositivo expõe."
+ },
+ "coordinates": {
+  "name": "Coordenadas",
+  "description": "Coordenadas GPS para copiar ou abrir em mapas."
+ },
+ "network-quality": {
+  "name": "Qualidade de rede",
+  "description": "Tipo de rede, latência estimada e ping real ao agente."
+ },
+ "device-capabilities": {
+  "name": "Capacidades",
+  "description": "Quais APIs reais este navegador expõe: compartilhar, vibração, área de transferência e mais."
+ },
+ "input-devices": {
+  "name": "Câmeras e microfones",
+  "description": "Quantidade de câmeras, microfones e saídas que o navegador enumera."
+ },
+ "network-interfaces": {
+  "name": "Interfaces de rede",
+  "description": "Interfaces e IPs do PC/servidor do agente."
+ },
+ "disk-detail": {
+  "name": "Detalhe dos discos",
+  "description": "Uso e espaço livre dos discos montados que o SO expõe."
+ },
+ "agent-process": {
+  "name": "Processo do agente",
+  "description": "PID, memória e tempo ativo do agente Deck KNJ."
+ },
+ "logged-users": {
+  "name": "Usuários conectados",
+  "description": "Sessões de usuário que o sistema operacional expõe."
+ },
+ "services-status": {
+  "name": "Serviços ativos",
+  "description": "Serviços em execução segundo systemd, Windows ou launchd."
+ },
+ "listening-ports": {
+  "name": "Portas em escuta",
+  "description": "Portas TCP/UDP em escuta que o SO permite ver."
+ },
+ "fan-speed": {
+  "name": "Ventiladores",
+  "description": "RPM dos ventiladores se o hardware/SO expõe."
+ },
+ "system-health": {
+  "name": "Saúde do sistema",
+  "description": "Resumo calculado de CPU, RAM, disco, temperatura e bateria."
+ },
+ "sun-times": {
+  "name": "Sol hoje",
+  "description": "Nascer do sol, meio-dia solar, pôr do sol e duração do dia calculados."
+ },
+ "moon-phase": {
+  "name": "Fase da lua",
+  "description": "Fase e iluminação aproximada da Lua calculadas localmente."
+ },
+ "day-progress": {
+  "name": "Progresso do dia",
+  "description": "Quanto do dia passou e quanto resta."
+ },
+ "week-progress": {
+  "name": "Progresso da semana",
+  "description": "Avanço da semana de segunda a domingo."
+ },
+ "month-progress": {
+  "name": "Progresso do mês",
+  "description": "Avanço do mês e dias restantes."
+ },
+ "age-calculator": {
+  "name": "Idade exata",
+  "description": "Idade em anos, meses e dias desde uma data de nascimento."
+ },
+ "date-difference": {
+  "name": "Dias entre datas",
+  "description": "Diferença total e dias úteis entre duas datas."
+ },
+ "workweek": {
+  "name": "Semana de trabalho",
+  "description": "Dias úteis restantes e próximo fim de semana."
+ },
+ "shopping-list": {
+  "name": "Lista de compras",
+  "description": "Lista marcável persistente neste dispositivo."
+ },
+ "expenses-today": {
+  "name": "Gastos de hoje",
+  "description": "Registre gastos do dia e veja o total salvo localmente."
+ },
+ "water-intake": {
+  "name": "Água diária",
+  "description": "Copos de água de hoje contra uma meta configurável."
+ },
+ "steps-manual": {
+  "name": "Passos manuais",
+  "description": "Passos inseridos manualmente contra uma meta diária; o navegador não os mede."
+ },
+ "bmi": {
+  "name": "IMC",
+  "description": "Índice de massa corporal a partir de peso e altura."
+ },
+ "breathing": {
+  "name": "Respiração guiada",
+  "description": "Ciclo guiado de inspirar, segurar e expirar com vibração opcional."
+ },
+ "meditation-timer": {
+  "name": "Meditação",
+  "description": "Temporizador de meditação com vibração ao terminar."
+ },
+ "decision-wheel": {
+  "name": "Roleta de decisões",
+  "description": "Escolha ao acaso entre opções separadas por vírgula."
+ },
+ "name-generator": {
+  "name": "Gerador de nomes",
+  "description": "Nomes curtos e pronunciáveis gerados localmente."
+ },
+ "morse-code": {
+  "name": "Código Morse",
+  "description": "Texto para Morse e Morse para texto, localmente."
+ },
+ "text-transform": {
+  "name": "Transformar texto",
+  "description": "Maiúsculas, título, URL, binário, hex e contagem de palavras."
+ },
+ "json-formatter": {
+  "name": "Formatar JSON",
+  "description": "Valida e organiza JSON localmente, com erro exato se não parsear."
+ },
+ "weather-hourly": {
+  "name": "Clima por horas",
+  "description": "Próximas horas de temperatura e chuva, Open-Meteo sem chave."
+ },
+ "air-quality": {
+  "name": "Qualidade do ar",
+  "description": "AQI europeu e partículas PM2.5/PM10, Open-Meteo sem chave."
+ },
+ "earthquakes": {
+  "name": "Terremotos recentes",
+  "description": "Sismos recentes da USGS e o mais próximo das suas coordenadas."
+ },
+ "holidays": {
+  "name": "Próximo feriado",
+  "description": "Próximo feriado público segundo Nager.Date, sem chave."
+ },
+ "public-ip": {
+  "name": "IP público",
+  "description": "IP público que a internet vê para o agente, via ipify."
+ },
+ "dns-lookup": {
+  "name": "Consulta DNS",
+  "description": "Registros DNS públicos via Google Public DNS."
+ },
+ "domain-rdap": {
+  "name": "Domínio RDAP",
+  "description": "Registro e vencimento públicos de um domínio via RDAP."
+ },
+ "certificate-expiry": {
+  "name": "Certificado SSL",
+  "description": "Vencimento do certificado público mais recente segundo crt.sh."
+ },
+ "currency-converter": {
+  "name": "Conversor de moeda",
+  "description": "Converta um valor entre moedas com cotação pública."
+ },
+ "crypto-market": {
+  "name": "Mercado cripto",
+  "description": "Principais criptomoedas por capitalização, CoinGecko sem chave."
+ },
+ "market-index": {
+  "name": "Índice de mercado",
+  "description": "Cotação pública de um símbolo via Stooq, sem chave."
+ },
+ "trivia": {
+  "name": "Trivia",
+  "description": "Pergunta de trivia da Open Trivia DB, sem chave."
+ },
+ "volume-presets": {
+  "name": "Volume rápido",
+  "description": "Presets de volume exato do PC local quando o SO expõe."
+ },
+ "text-snippets": {
+  "name": "Atalhos de texto",
+  "description": "Textos frequentes salvos localmente para copiar."
+ },
+ "panel-clipboard": {
+  "name": "Área de transferência do painel",
+  "description": "Histórico local de textos que você cola ou salva no painel."
+ },
+ "do-not-disturb": {
+  "name": "Não perturbe",
+  "description": "Estado local de foco do painel com temporizador opcional."
+ },
+ "quick-timers": {
+  "name": "Temporizadores rápidos",
+  "description": "Presets de 1, 5, 10 e 25 minutos com aviso por vibração."
+ },
+ "ai-prompt-library": {
+  "name": "Prompts IA",
+  "description": "Biblioteca local de prompts para copiar ao chat com IA."
+ },
+ "ai-token-estimator": {
+  "name": "Estimador de tokens",
+  "description": "Estimativa local e honesta de tokens a partir de caracteres e palavras."
+ },
+ "mqtt-toggle": {
+  "name": "Interruptor MQTT",
+  "description": "Publica ON/OFF em um topic e mostra o último valor recebido."
+ },
+ "ha-dashboard": {
+  "name": "Resumo da casa",
+  "description": "Entidades Home Assistant por domínio e ligadas agora."
+ },
+ "webhook-values": {
+  "name": "Valores webhook",
+  "description": "Últimos valores recebidos por webhooks do agente."
+ },
+ "rules-overview": {
+  "name": "Resumo de regras",
+  "description": "Regras ativas, pausadas e último disparo em uma vista."
+ },
+ "obs-status": {
+  "name": "Estado OBS",
+  "description": "Conexão, cena, gravação e stream do OBS em uma vista."
+ },
+ "obs-transition": {
+  "name": "Transição OBS",
+  "description": "Escolha a transição atual e dispare no modo estúdio."
+ },
+ "obs-source-mute": {
+  "name": "Fontes OBS",
+  "description": "Silenciar ou ativar qualquer fonte de áudio que o OBS expõe."
+ },
+ "obs-stats": {
+  "name": "Desempenho OBS",
+  "description": "FPS, CPU, memória e frames perdidos que o OBS reporta."
+ },
+ "knj-sites-health": {
+  "name": "Sites KNJ",
+  "description": "Estado e latência de sites KNJ configurados."
+ },
+ "knj-release": {
+  "name": "Versão Deck KNJ",
+  "description": "Versão instalada, última release e atualização disponível."
+ }
+});
+Object.assign(WIDGET_I18N.en, {
+ "compass": {
+  "name": "Compass",
+  "description": "Heading from the orientation sensor, if the browser exposes it."
+ },
+ "bubble-level": {
+  "name": "Bubble level",
+  "description": "X/Y tilt from the orientation sensor."
+ },
+ "gps-speed": {
+  "name": "GPS speedometer",
+  "description": "GPS speed and heading for this device, with your permission."
+ },
+ "gps-altitude": {
+  "name": "GPS altimeter",
+  "description": "GPS altitude and vertical accuracy, if the device exposes it."
+ },
+ "coordinates": {
+  "name": "Coordinates",
+  "description": "GPS coordinates to copy or open in maps."
+ },
+ "network-quality": {
+  "name": "Network quality",
+  "description": "Network type, estimated latency and real ping to the agent."
+ },
+ "device-capabilities": {
+  "name": "Capabilities",
+  "description": "Which real APIs this browser exposes: share, vibration, clipboard and more."
+ },
+ "input-devices": {
+  "name": "Cameras and microphones",
+  "description": "How many cameras, microphones and outputs the browser enumerates."
+ },
+ "network-interfaces": {
+  "name": "Network interfaces",
+  "description": "Interfaces and IPs of the agent PC/server."
+ },
+ "disk-detail": {
+  "name": "Disk details",
+  "description": "Usage and free space for mounted disks the OS exposes."
+ },
+ "agent-process": {
+  "name": "Agent process",
+  "description": "PID, memory and uptime of the Deck KNJ agent."
+ },
+ "logged-users": {
+  "name": "Logged-in users",
+  "description": "User sessions the operating system exposes."
+ },
+ "services-status": {
+  "name": "Running services",
+  "description": "Running services according to systemd, Windows or launchd."
+ },
+ "listening-ports": {
+  "name": "Listening ports",
+  "description": "TCP/UDP listening ports the OS lets us see."
+ },
+ "fan-speed": {
+  "name": "Fans",
+  "description": "Fan RPM if the hardware/OS exposes it."
+ },
+ "system-health": {
+  "name": "System health",
+  "description": "Calculated summary of CPU, RAM, disk, temperature and battery."
+ },
+ "sun-times": {
+  "name": "Sun today",
+  "description": "Calculated sunrise, solar noon, sunset and day length."
+ },
+ "moon-phase": {
+  "name": "Moon phase",
+  "description": "Locally calculated Moon phase and approximate illumination."
+ },
+ "day-progress": {
+  "name": "Day progress",
+  "description": "How much of the day has passed and how much remains."
+ },
+ "week-progress": {
+  "name": "Week progress",
+  "description": "Progress through the Monday-to-Sunday week."
+ },
+ "month-progress": {
+  "name": "Month progress",
+  "description": "Progress through the month and days remaining."
+ },
+ "age-calculator": {
+  "name": "Exact age",
+  "description": "Age in years, months and days from a birth date."
+ },
+ "date-difference": {
+  "name": "Days between dates",
+  "description": "Total difference and business days between two dates."
+ },
+ "workweek": {
+  "name": "Work week",
+  "description": "Business days remaining and next weekend."
+ },
+ "shopping-list": {
+  "name": "Shopping list",
+  "description": "Persistent checkable list on this device."
+ },
+ "expenses-today": {
+  "name": "Today expenses",
+  "description": "Record today expenses and see the locally saved total."
+ },
+ "water-intake": {
+  "name": "Daily water",
+  "description": "Glasses of water today against a configurable goal."
+ },
+ "steps-manual": {
+  "name": "Manual steps",
+  "description": "Manually entered steps against a daily goal; the browser does not measure them."
+ },
+ "bmi": {
+  "name": "BMI",
+  "description": "Body mass index from weight and height."
+ },
+ "breathing": {
+  "name": "Guided breathing",
+  "description": "Guided inhale, hold and exhale cycle with optional vibration."
+ },
+ "meditation-timer": {
+  "name": "Meditation",
+  "description": "Meditation timer with vibration when it finishes."
+ },
+ "decision-wheel": {
+  "name": "Decision wheel",
+  "description": "Pick at random from comma-separated options."
+ },
+ "name-generator": {
+  "name": "Name generator",
+  "description": "Short pronounceable names generated locally."
+ },
+ "morse-code": {
+  "name": "Morse code",
+  "description": "Text to Morse and Morse to text, locally."
+ },
+ "text-transform": {
+  "name": "Transform text",
+  "description": "Uppercase, title case, URL, binary, hex and word count."
+ },
+ "json-formatter": {
+  "name": "Format JSON",
+  "description": "Validate and pretty-print JSON locally, with the exact parse error."
+ },
+ "weather-hourly": {
+  "name": "Hourly weather",
+  "description": "Next hours of temperature and rain, Open-Meteo without a key."
+ },
+ "air-quality": {
+  "name": "Air quality",
+  "description": "European AQI and PM2.5/PM10 particles, Open-Meteo without a key."
+ },
+ "earthquakes": {
+  "name": "Recent earthquakes",
+  "description": "Recent USGS earthquakes and the closest to your coordinates."
+ },
+ "holidays": {
+  "name": "Next holiday",
+  "description": "Next public holiday according to Nager.Date, without a key."
+ },
+ "public-ip": {
+  "name": "Public IP",
+  "description": "Public IP the internet sees for the agent, via ipify."
+ },
+ "dns-lookup": {
+  "name": "DNS lookup",
+  "description": "Public DNS records via Google Public DNS."
+ },
+ "domain-rdap": {
+  "name": "Domain RDAP",
+  "description": "Public registration and expiry for a domain via RDAP."
+ },
+ "certificate-expiry": {
+  "name": "SSL certificate",
+  "description": "Expiry of the newest public certificate according to crt.sh."
+ },
+ "currency-converter": {
+  "name": "Currency converter",
+  "description": "Convert an amount between currencies with a public rate."
+ },
+ "crypto-market": {
+  "name": "Crypto market",
+  "description": "Top cryptocurrencies by market cap, CoinGecko without a key."
+ },
+ "market-index": {
+  "name": "Market index",
+  "description": "Public quote for a symbol via Stooq, without a key."
+ },
+ "trivia": {
+  "name": "Trivia",
+  "description": "Trivia question from Open Trivia DB, without a key."
+ },
+ "volume-presets": {
+  "name": "Quick volume",
+  "description": "Exact local PC volume presets when the OS exposes them."
+ },
+ "text-snippets": {
+  "name": "Text snippets",
+  "description": "Frequent texts saved locally for copying."
+ },
+ "panel-clipboard": {
+  "name": "Panel clipboard",
+  "description": "Local history of texts you paste or save in the panel."
+ },
+ "do-not-disturb": {
+  "name": "Do not disturb",
+  "description": "Local panel focus state with an optional timer."
+ },
+ "quick-timers": {
+  "name": "Quick timers",
+  "description": "1, 5, 10 and 25 minute presets with vibration alert."
+ },
+ "ai-prompt-library": {
+  "name": "AI prompts",
+  "description": "Local prompt library to copy into the AI chat."
+ },
+ "ai-token-estimator": {
+  "name": "Token estimator",
+  "description": "Honest local token estimate from characters and words."
+ },
+ "mqtt-toggle": {
+  "name": "MQTT switch",
+  "description": "Publish ON/OFF to a topic and show the last received value."
+ },
+ "ha-dashboard": {
+  "name": "Home summary",
+  "description": "Home Assistant entities by domain and currently on."
+ },
+ "webhook-values": {
+  "name": "Webhook values",
+  "description": "Latest values received by agent webhooks."
+ },
+ "rules-overview": {
+  "name": "Rules overview",
+  "description": "Active and paused rules and last run in one view."
+ },
+ "obs-status": {
+  "name": "OBS status",
+  "description": "OBS connection, scene, recording and stream in one view."
+ },
+ "obs-transition": {
+  "name": "OBS transition",
+  "description": "Choose the current transition and trigger it in studio mode."
+ },
+ "obs-source-mute": {
+  "name": "OBS sources",
+  "description": "Mute or unmute any audio source OBS exposes."
+ },
+ "obs-stats": {
+  "name": "OBS performance",
+  "description": "FPS, CPU, memory and dropped frames reported by OBS."
+ },
+ "knj-sites-health": {
+  "name": "KNJ sites",
+  "description": "Status and latency for configured KNJ sites."
+ },
+ "knj-release": {
+  "name": "Deck KNJ version",
+  "description": "Installed version, latest release and available update."
+ }
+});
+Object.assign(PROP_LABEL_I18N.pt, {
+ "Fecha de nacimiento (AAAA-MM-DD)": "Data de nascimento (AAAA-MM-DD)",
+ "Desde (AAAA-MM-DD)": "De (AAAA-MM-DD)",
+ "Hasta (AAAA-MM-DD)": "Até (AAAA-MM-DD)",
+ "Moneda": "Moeda",
+ "Meta de vasos": "Meta de copos",
+ "Meta de pasos": "Meta de passos",
+ "Peso (kg)": "Peso (kg)",
+ "Altura (cm)": "Altura (cm)",
+ "Segundos por fase": "Segundos por fase",
+ "Opciones separadas por coma": "Opções separadas por vírgula",
+ "Prefijo (opcional)": "Prefixo (opcional)",
+ "País (UY, BR, AR…)": "País (UY, BR, AR…)",
+ "Dominio": "Domínio",
+ "Tipo (A, AAAA, MX, TXT…)": "Tipo (A, AAAA, MX, TXT…)",
+ "Monto": "Valor",
+ "Símbolo Stooq (ej. ^spx)": "Símbolo Stooq (ex. ^spx)",
+ "Textos separados por |": "Textos separados por |",
+ "Prompts separados por |": "Prompts separados por |",
+ "Payload encendido": "Payload ligado",
+ "Payload apagado": "Payload desligado",
+ "URLs separadas por coma": "URLs separadas por vírgula"
+});
+Object.assign(PROP_LABEL_I18N.en, {
+ "Fecha de nacimiento (AAAA-MM-DD)": "Birth date (YYYY-MM-DD)",
+ "Desde (AAAA-MM-DD)": "From (YYYY-MM-DD)",
+ "Hasta (AAAA-MM-DD)": "To (YYYY-MM-DD)",
+ "Moneda": "Currency",
+ "Meta de vasos": "Glass goal",
+ "Meta de pasos": "Step goal",
+ "Peso (kg)": "Weight (kg)",
+ "Altura (cm)": "Height (cm)",
+ "Segundos por fase": "Seconds per phase",
+ "Opciones separadas por coma": "Comma-separated options",
+ "Prefijo (opcional)": "Prefix (optional)",
+ "País (UY, BR, AR…)": "Country (UY, BR, AR…)",
+ "Dominio": "Domain",
+ "Tipo (A, AAAA, MX, TXT…)": "Type (A, AAAA, MX, TXT…)",
+ "Monto": "Amount",
+ "Símbolo Stooq (ej. ^spx)": "Stooq symbol (e.g. ^spx)",
+ "Textos separados por |": "Texts separated by |",
+ "Prompts separados por |": "Prompts separated by |",
+ "Payload encendido": "On payload",
+ "Payload apagado": "Off payload",
+ "URLs separadas por coma": "Comma-separated URLs"
+});
+Object.assign(TEMPLATE_I18N.pt, {
+ "vida-diaria": {
+  "name": "Vida diária",
+  "description": "Água, passos, respiração, compras e gastos."
+ },
+ "herramientas-pro": {
+  "name": "Ferramentas pro",
+  "description": "Texto, JSON, Morse, tokens e atalhos."
+ },
+ "red-y-datos": {
+  "name": "Rede e dados",
+  "description": "IP, DNS, domínio, certificado e portas."
+ },
+ "obs-pro": {
+  "name": "OBS pro",
+  "description": "Estado, cenas, transição, fontes e desempenho OBS."
+ }
+});
+Object.assign(TEMPLATE_I18N.en, {
+ "vida-diaria": {
+  "name": "Daily life",
+  "description": "Water, steps, breathing, shopping and expenses."
+ },
+ "herramientas-pro": {
+  "name": "Pro tools",
+  "description": "Text, JSON, Morse, tokens and snippets."
+ },
+ "red-y-datos": {
+  "name": "Network and data",
+  "description": "IP, DNS, domain, certificate and ports."
+ },
+ "obs-pro": {
+  "name": "OBS pro",
+  "description": "OBS status, scenes, transition, sources and performance."
+ }
+});
+WIDGET_PHRASES.pt = { ...(WIDGET_PHRASES.pt || {}), ...{
+ "Brújula": "Bússola",
+ "Nivel burbuja": "Nível bolha",
+ "Velocímetro GPS": "Velocímetro GPS",
+ "Altímetro GPS": "Altímetro GPS",
+ "Coordenadas": "Coordenadas",
+ "Calidad de red": "Qualidade de rede",
+ "Capacidades": "Capacidades",
+ "Cámaras y micrófonos": "Câmeras e microfones",
+ "Interfaces": "Interfaces",
+ "Discos": "Discos",
+ "Agente": "Agente",
+ "Usuarios": "Usuários",
+ "Servicios": "Serviços",
+ "Puertos": "Portas",
+ "Ventiladores": "Ventiladores",
+ "Salud": "Saúde",
+ "Sol": "Sol",
+ "Fase lunar": "Fase da lua",
+ "Progreso del día": "Progresso do dia",
+ "Progreso de la semana": "Progresso da semana",
+ "Progreso del mes": "Progresso do mês",
+ "Edad exacta": "Idade exata",
+ "Días entre fechas": "Dias entre datas",
+ "Semana laboral": "Semana de trabalho",
+ "Lista de compras": "Lista de compras",
+ "Gastos de hoy": "Gastos de hoje",
+ "Agua diaria": "Água diária",
+ "Pasos manuales": "Passos manuais",
+ "Respiración guiada": "Respiração guiada",
+ "Meditación": "Meditação",
+ "Ruleta de decisiones": "Roleta de decisões",
+ "Generador de nombres": "Gerador de nomes",
+ "Código Morse": "Código Morse",
+ "Transformar texto": "Transformar texto",
+ "Formatear JSON": "Formatar JSON",
+ "Clima por horas": "Clima por horas",
+ "Aire": "Ar",
+ "Terremotos recientes": "Terremotos recentes",
+ "Feriado": "Feriado",
+ "IP pública": "IP público",
+ "Consulta DNS": "Consulta DNS",
+ "Conversor de moneda": "Conversor de moeda",
+ "Mercado cripto": "Mercado cripto",
+ "Volumen rápido": "Volume rápido",
+ "Atajos de texto": "Atalhos de texto",
+ "Portapapeles del panel": "Área de transferência do painel",
+ "No molestar": "Não perturbe",
+ "Temporizadores rápidos": "Temporizadores rápidos",
+ "Prompts IA": "Prompts IA",
+ "Estimador de tokens": "Estimador de tokens",
+ "Resumen de la casa": "Resumo da casa",
+ "Valores webhook": "Valores webhook",
+ "Reglas resumen": "Resumo de regras",
+ "Estado OBS": "Estado OBS",
+ "Transición OBS": "Transição OBS",
+ "Fuentes OBS": "Fontes OBS",
+ "Rendimiento OBS": "Desempenho OBS",
+ "Sitios KNJ": "Sites KNJ",
+ "Versión Deck KNJ": "Versão Deck KNJ",
+ "Activar sensor": "Ativar sensor",
+ "Copiar": "Copiar",
+ "Abrir mapa": "Abrir mapa",
+ "Sin datos": "Sem dados",
+ "Actualizar": "Atualizar",
+ "Agregar": "Adicionar",
+ "Borrar tildados": "Apagar marcados",
+ "Iniciar": "Iniciar",
+ "Pausar": "Pausar",
+ "Reiniciar": "Reiniciar",
+ "Generar": "Gerar",
+ "Formatear": "Formatar",
+ "Correcta": "Correta",
+ "Otra pregunta": "Outra pergunta",
+ "Encendido": "Ligado",
+ "Apagado": "Desligado",
+ "Conectado": "Conectado",
+ "Actual": "Atual",
+ "Disparar transición": "Disparar transição",
+ "Estás al día": "Você está em dia",
+ "Actualización disponible": "Atualização disponível",
+ "Ver release": "Ver release"
+} };
+WIDGET_PHRASES.en = { ...(WIDGET_PHRASES.en || {}), ...{
+ "Brújula": "Compass",
+ "Nivel burbuja": "Bubble level",
+ "Velocímetro GPS": "GPS speedometer",
+ "Altímetro GPS": "GPS altimeter",
+ "Coordenadas": "Coordinates",
+ "Calidad de red": "Network quality",
+ "Capacidades": "Capabilities",
+ "Cámaras y micrófonos": "Cameras and microphones",
+ "Interfaces": "Interfaces",
+ "Discos": "Disks",
+ "Agente": "Agent",
+ "Usuarios": "Users",
+ "Servicios": "Services",
+ "Puertos": "Ports",
+ "Ventiladores": "Fans",
+ "Salud": "Health",
+ "Sol": "Sun",
+ "Fase lunar": "Moon phase",
+ "Progreso del día": "Day progress",
+ "Progreso de la semana": "Week progress",
+ "Progreso del mes": "Month progress",
+ "Edad exacta": "Exact age",
+ "Días entre fechas": "Days between dates",
+ "Semana laboral": "Work week",
+ "Lista de compras": "Shopping list",
+ "Gastos de hoy": "Today expenses",
+ "Agua diaria": "Daily water",
+ "Pasos manuales": "Manual steps",
+ "Respiración guiada": "Guided breathing",
+ "Meditación": "Meditation",
+ "Ruleta de decisiones": "Decision wheel",
+ "Generador de nombres": "Name generator",
+ "Código Morse": "Morse code",
+ "Transformar texto": "Transform text",
+ "Formatear JSON": "Format JSON",
+ "Clima por horas": "Hourly weather",
+ "Aire": "Air",
+ "Terremotos recientes": "Recent earthquakes",
+ "Feriado": "Holiday",
+ "IP pública": "Public IP",
+ "Consulta DNS": "DNS lookup",
+ "Conversor de moneda": "Currency converter",
+ "Mercado cripto": "Crypto market",
+ "Volumen rápido": "Quick volume",
+ "Atajos de texto": "Text snippets",
+ "Portapapeles del panel": "Panel clipboard",
+ "No molestar": "Do not disturb",
+ "Temporizadores rápidos": "Quick timers",
+ "Prompts IA": "AI prompts",
+ "Estimador de tokens": "Token estimator",
+ "Resumen de la casa": "Home summary",
+ "Valores webhook": "Webhook values",
+ "Reglas resumen": "Rules overview",
+ "Estado OBS": "OBS status",
+ "Transición OBS": "OBS transition",
+ "Fuentes OBS": "OBS sources",
+ "Rendimiento OBS": "OBS performance",
+ "Sitios KNJ": "KNJ sites",
+ "Versión Deck KNJ": "Deck KNJ version",
+ "Activar sensor": "Enable sensor",
+ "Copiar": "Copy",
+ "Abrir mapa": "Open map",
+ "Sin datos": "No data",
+ "Actualizar": "Refresh",
+ "Agregar": "Add",
+ "Borrar tildados": "Delete checked",
+ "Iniciar": "Start",
+ "Pausar": "Pause",
+ "Reiniciar": "Reset",
+ "Generar": "Generate",
+ "Formatear": "Format",
+ "Correcta": "Correct",
+ "Otra pregunta": "Another question",
+ "Encendido": "On",
+ "Apagado": "Off",
+ "Conectado": "Connected",
+ "Actual": "Current",
+ "Disparar transición": "Trigger transition",
+ "Estás al día": "You are up to date",
+ "Actualización disponible": "Update available",
+ "Ver release": "View release"
+} };
+
+// v0.17.0: frases internas nuevas pt/en.
+Object.assign(WIDGET_PHRASES.pt, {
+ "Este navegador pide permiso para el sensor de orientación.": "Este navegador pede permissão para o sensor de orientação.",
+ "Sensor no disponible en este navegador": "Sensor não disponível neste navegador",
+ "Mové el dispositivo para leer el sensor.": "Mova o dispositivo para ler o sensor.",
+ "{n} días": "{n} dias",
+ "Quedan {tiempo}": "Restam {tiempo}",
+ "Lista vacía: agregá el primer ítem.": "Lista vazia: adicione o primeiro item.",
+ "Tocá para copiar": "Toque para copiar",
+ "Configurá los textos en el editor.": "Configure os textos no editor.",
+ "Este navegador no expone el rumbo absoluto.": "Este navegador não expõe o rumo absoluto.",
+ "Rumbo absoluto del sensor": "Rumo absoluto do sensor",
+ "Rumbo relativo del sensor": "Rumo relativo do sensor",
+ "Este navegador no expone inclinación.": "Este navegador não expõe inclinação.",
+ "Nivel": "Nível",
+ "inclinación de este dispositivo": "inclinação deste dispositivo",
+ "El GPS no expone velocidad en este dispositivo.": "O GPS não expõe velocidade neste dispositivo.",
+ "El GPS no expone altitud en este dispositivo.": "O GPS não expõe altitude neste dispositivo.",
+ "Precisión vertical ±{n} m": "Precisão vertical ±{n} m",
+ "Sin precisión vertical expuesta": "Sem precisão vertical exposta",
+ "Tipo": "Tipo",
+ "No expuesto": "Não exposto",
+ "Bajada aprox.": "Download aprox.",
+ "Ping real hasta el agente; el resto lo estima el navegador.": "Ping real até o agente; o resto o navegador estima.",
+ "Vibración": "Vibração",
+ "Cámara/micrófono": "Câmera/microfone",
+ "Lo que este navegador expone de verdad; el resto no se inventa.": "O que este navegador expõe de verdade; o resto não é inventado.",
+ "Este navegador no enumera dispositivos.": "Este navegador não enumera dispositivos.",
+ "Cámaras": "Câmeras",
+ "Micrófonos": "Microfones",
+ "Salidas de audio": "Saídas de áudio",
+ "Nombres visibles con permiso concedido.": "Nomes visíveis com permissão concedida.",
+ "Sin permiso, el navegador oculta los nombres pero cuenta los dispositivos.": "Sem permissão, o navegador oculta os nomes mas conta os dispositivos.",
+ "No se pudieron enumerar dispositivos.": "Não foi possível enumerar dispositivos.",
+ "Sin interfaces expuestas.": "Sem interfaces expostas.",
+ "Sin discos expuestos por el SO.": "Sem discos expostos pelo SO.",
+ "Sin datos del agente.": "Sem dados do agente.",
+ "Este SO no expuso sesiones de usuario.": "Este SO não expôs sessões de usuário.",
+ "Sin sesiones visibles": "Sem sessões visíveis",
+ "Este SO no expuso servicios en ejecución.": "Este SO não expôs serviços em execução.",
+ "Sin nombres expuestos": "Sem nomes expostos",
+ "Este SO no expuso puertos en escucha.": "Este SO não expôs portas em escuta.",
+ "Sin puertos visibles.": "Sem portas visíveis.",
+ "{n} puertos en escucha visibles": "{n} portas em escuta visíveis",
+ "Este equipo no expone RPM de ventiladores.": "Este equipamento não expõe RPM dos ventiladores.",
+ "Sin métricas suficientes.": "Sem métricas suficientes.",
+ "Día o noche polar en estas coordenadas.": "Dia ou noite polar nestas coordenadas.",
+ "Mediodía solar": "Meio-dia solar",
+ "Duración del día": "Duração do dia",
+ "Calculado localmente para estas coordenadas.": "Calculado localmente para estas coordenadas.",
+ "{n}% iluminada · edad {edad} días": "{n}% iluminada · idade {edad} dias",
+ "años": "anos",
+ "{meses} meses y {dias} días · {total} días en total": "{meses} meses e {dias} dias · {total} dias no total",
+ "{n} días laborables (lun–vie)": "{n} dias úteis (seg–sex)",
+ "Fin de semana": "Fim de semana",
+ "A descansar: la semana laboral terminó.": "A descansar: a semana de trabalho terminou.",
+ "Laborables contando hoy · fin de semana en {n} días": "Úteis contando hoje · fim de semana em {n} dias",
+ "Sin gastos cargados hoy.": "Sem gastos registrados hoje.",
+ "Concepto": "Descrição",
+ "Monto": "Valor",
+ "Cargá concepto y monto válido": "Informe descrição e valor válido",
+ "Meta cumplida hoy": "Meta cumprida hoje",
+ "Vasos de hoy": "Copos de hoje",
+ "vaso": "copo",
+ "Meta {n} · cargados a mano, el navegador no los mide": "Meta {n} · inseridos manualmente, o navegador não os mede",
+ "Cargá peso y altura válidos": "Informe peso e altura válidos",
+ "Peso (kg)": "Peso (kg)",
+ "Altura (cm)": "Altura (cm)",
+ "Peso kg · altura cm. No reemplaza consejo médico.": "Peso kg · altura cm. Não substitui conselho médico.",
+ "{n} s por fase": "{n} s por fase",
+ "Meditación terminada": "Meditação terminada",
+ "Girar": "Girar",
+ "{n} opciones: {lista}": "{n} opções: {lista}",
+ "Configurá opciones separadas por coma en el editor.": "Configure opções separadas por vírgula no editor.",
+ "Tocá generar para crear nombres locales.": "Toque em gerar para criar nomes locais.",
+ "Escribí texto…": "Escreva texto…",
+ "Escribí Morse con espacios y / entre palabras…": "Escreva Morse com espaços e / entre palavras…",
+ "Morse → texto": "Morse → texto",
+ "Texto → Morse": "Texto → Morse",
+ "Transformación": "Transformação",
+ "{palabras} palabras · {caracteres} caracteres · {lineas} líneas": "{palabras} palavras · {caracteres} caracteres · {lineas} linhas",
+ "JSON inválido: {error}": "JSON inválido: {error}",
+ "Open-Meteo no trajo horas": "Open-Meteo não trouxe horas",
+ "Open-Meteo no trajo AQI": "Open-Meteo não trouxe AQI",
+ "Sin sismos M2.5+ en las últimas 24 h según USGS.": "Sem sismos M2.5+ nas últimas 24 h segundo a USGS.",
+ "profundidad {n} km": "profundidade {n} km",
+ "Más fuerte 24 h: M{mag} en {lugar}": "Mais forte 24 h: M{mag} em {lugar}",
+ "Nager.Date no trajo feriados para {pais}": "Nager.Date não trouxe feriados para {pais}",
+ "hoy": "hoje",
+ "en {n} días": "em {n} dias",
+ "ipify no trajo IP": "ipify não trouxe IP",
+ "IP que internet ve para el agente · ipify": "IP que a internet vê para o agente · ipify",
+ "Sin registros {tipo} para {dominio}": "Sem registros {tipo} para {dominio}",
+ "Vence {fecha}": "Vence {fecha}",
+ "RDAP no expuso vencimiento": "RDAP não expôs vencimento",
+ "Registrado {fecha}": "Registrado {fecha}",
+ "crt.sh no trajo certificados vigentes": "crt.sh não trouxe certificados vigentes",
+ "CoinGecko no trajo mercado": "CoinGecko não trouxe mercado",
+ "Stooq no trajo cotización para {simbolo}": "Stooq não trouxe cotação para {simbolo}",
+ "Open Trivia DB no trajo pregunta": "Open Trivia DB não trouxe pergunta",
+ "Tu respuesta": "Sua resposta",
+ "Era: {respuesta}": "Era: {respuesta}",
+ "Este SO no expone volumen exacto; usá Volumen PC.": "Este SO não expõe volume exato; use Volume PC.",
+ "Volumen exacto de la PC local": "Volume exato do PC local",
+ "Pegá un texto y queda guardado solo en este panel.": "Cole um texto e ele fica salvo só neste painel.",
+ "Pegar y guardar": "Colar e salvar",
+ "Borrar historial": "Apagar histórico",
+ "Portapapeles vacío": "Área de transferência vazia",
+ "Foco local del panel activo": "Foco local do painel ativo",
+ "Estado local: no cambia el no molestar del sistema.": "Estado local: não muda o não perturbe do sistema.",
+ "Desactivar": "Desativar",
+ "Activar {n} min": "Ativar {n} min",
+ "Seguir": "Continuar",
+ "Pegá el texto a estimar…": "Cole o texto a estimar…",
+ "Rango probable {min}–{max} · {palabras} palabras · {caracteres} caracteres": "Faixa provável {min}–{max} · {palabras} palavras · {caracteres} caracteres",
+ "Estimación local: cada modelo tokeniza distinto.": "Estimativa local: cada modelo tokeniza diferente.",
+ "Sin Home Assistant configurado en el agente.": "Sem Home Assistant configurado no agente.",
+ "entidades": "entidades",
+ "{n} encendidas · {m} no disponibles": "{n} ligadas · {m} indisponíveis",
+ "{n} webhooks con valor": "{n} webhooks com valor",
+ "activas": "ativas",
+ "Pausadas": "Pausadas",
+ "Último disparo": "Último disparo",
+ "Pausada": "Pausada",
+ "Activa": "Ativa",
+ "Escena": "Cena",
+ "Grabación": "Gravação",
+ "OBS no expuso transiciones.": "OBS não expôs transições.",
+ "Disparar requiere modo estudio en OBS.": "Disparar requer modo estúdio no OBS.",
+ "OBS no expone fuentes de audio.": "OBS não expõe fontes de áudio.",
+ "OBS no expuso estadísticas.": "OBS não expôs estatísticas.",
+ "Render promedio": "Render médio",
+ "Frames perdidos": "Frames perdidos",
+ "Configurá URLs en el editor.": "Configure URLs no editor.",
+ "en línea": "online",
+ "Última release: v{version}": "Última release: v{version}",
+ "Sin chequeo de release todavía": "Sem verificação de release ainda",
+ "IMC": "IMC",
+ "Trivia": "Trivia",
+ "Calidad del aire": "Qualidade do ar",
+ "Próximo feriado": "Próximo feriado",
+ "Dominio RDAP": "Domínio RDAP",
+ "Certificado SSL": "Certificado SSL",
+ "Índice de mercado": "Índice de mercado"
+});
+Object.assign(WIDGET_PHRASES.en, {
+ "Este navegador pide permiso para el sensor de orientación.": "This browser asks permission for the orientation sensor.",
+ "Sensor no disponible en este navegador": "Sensor not available in this browser",
+ "Mové el dispositivo para leer el sensor.": "Move the device to read the sensor.",
+ "{n} días": "{n} days",
+ "Quedan {tiempo}": "{tiempo} left",
+ "Lista vacía: agregá el primer ítem.": "Empty list: add the first item.",
+ "Tocá para copiar": "Tap to copy",
+ "Configurá los textos en el editor.": "Configure the texts in the editor.",
+ "Este navegador no expone el rumbo absoluto.": "This browser does not expose absolute heading.",
+ "Rumbo absoluto del sensor": "Absolute sensor heading",
+ "Rumbo relativo del sensor": "Relative sensor heading",
+ "Este navegador no expone inclinación.": "This browser does not expose tilt.",
+ "Nivel": "Level",
+ "inclinación de este dispositivo": "tilt of this device",
+ "El GPS no expone velocidad en este dispositivo.": "GPS does not expose speed on this device.",
+ "El GPS no expone altitud en este dispositivo.": "GPS does not expose altitude on this device.",
+ "Precisión vertical ±{n} m": "Vertical accuracy ±{n} m",
+ "Sin precisión vertical expuesta": "No vertical accuracy exposed",
+ "Tipo": "Type",
+ "No expuesto": "Not exposed",
+ "Bajada aprox.": "Approx. download",
+ "Ping real hasta el agente; el resto lo estima el navegador.": "Real ping to the agent; the browser estimates the rest.",
+ "Vibración": "Vibration",
+ "Cámara/micrófono": "Camera/microphone",
+ "Lo que este navegador expone de verdad; el resto no se inventa.": "What this browser really exposes; the rest is not invented.",
+ "Este navegador no enumera dispositivos.": "This browser does not enumerate devices.",
+ "Cámaras": "Cameras",
+ "Micrófonos": "Microphones",
+ "Salidas de audio": "Audio outputs",
+ "Nombres visibles con permiso concedido.": "Names visible with permission granted.",
+ "Sin permiso, el navegador oculta los nombres pero cuenta los dispositivos.": "Without permission, the browser hides names but counts devices.",
+ "No se pudieron enumerar dispositivos.": "Could not enumerate devices.",
+ "Sin interfaces expuestas.": "No interfaces exposed.",
+ "Sin discos expuestos por el SO.": "No disks exposed by the OS.",
+ "Sin datos del agente.": "No agent data.",
+ "Este SO no expuso sesiones de usuario.": "This OS did not expose user sessions.",
+ "Sin sesiones visibles": "No visible sessions",
+ "Este SO no expuso servicios en ejecución.": "This OS did not expose running services.",
+ "Sin nombres expuestos": "No names exposed",
+ "Este SO no expuso puertos en escucha.": "This OS did not expose listening ports.",
+ "Sin puertos visibles.": "No visible ports.",
+ "{n} puertos en escucha visibles": "{n} visible listening ports",
+ "Este equipo no expone RPM de ventiladores.": "This computer does not expose fan RPM.",
+ "Sin métricas suficientes.": "Not enough metrics.",
+ "Día o noche polar en estas coordenadas.": "Polar day or night at these coordinates.",
+ "Mediodía solar": "Solar noon",
+ "Duración del día": "Day length",
+ "Calculado localmente para estas coordenadas.": "Calculated locally for these coordinates.",
+ "{n}% iluminada · edad {edad} días": "{n}% illuminated · age {edad} days",
+ "años": "years",
+ "{meses} meses y {dias} días · {total} días en total": "{meses} months and {dias} days · {total} days total",
+ "{n} días laborables (lun–vie)": "{n} business days (Mon–Fri)",
+ "Fin de semana": "Weekend",
+ "A descansar: la semana laboral terminó.": "Rest: the work week is over.",
+ "Laborables contando hoy · fin de semana en {n} días": "Business days counting today · weekend in {n} days",
+ "Sin gastos cargados hoy.": "No expenses recorded today.",
+ "Concepto": "Description",
+ "Monto": "Amount",
+ "Cargá concepto y monto válido": "Enter a description and valid amount",
+ "Meta cumplida hoy": "Goal met today",
+ "Vasos de hoy": "Glasses today",
+ "vaso": "glass",
+ "Meta {n} · cargados a mano, el navegador no los mide": "Goal {n} · entered manually, the browser does not measure them",
+ "Cargá peso y altura válidos": "Enter valid weight and height",
+ "Peso (kg)": "Weight (kg)",
+ "Altura (cm)": "Height (cm)",
+ "Peso kg · altura cm. No reemplaza consejo médico.": "Weight kg · height cm. Not medical advice.",
+ "{n} s por fase": "{n} s per phase",
+ "Meditación terminada": "Meditation finished",
+ "Girar": "Spin",
+ "{n} opciones: {lista}": "{n} options: {lista}",
+ "Configurá opciones separadas por coma en el editor.": "Configure comma-separated options in the editor.",
+ "Tocá generar para crear nombres locales.": "Tap generate to create local names.",
+ "Escribí texto…": "Write text…",
+ "Escribí Morse con espacios y / entre palabras…": "Write Morse with spaces and / between words…",
+ "Morse → texto": "Morse → text",
+ "Texto → Morse": "Text → Morse",
+ "Transformación": "Transform",
+ "{palabras} palabras · {caracteres} caracteres · {lineas} líneas": "{palabras} words · {caracteres} characters · {lineas} lines",
+ "JSON inválido: {error}": "Invalid JSON: {error}",
+ "Open-Meteo no trajo horas": "Open-Meteo returned no hours",
+ "Open-Meteo no trajo AQI": "Open-Meteo returned no AQI",
+ "Sin sismos M2.5+ en las últimas 24 h según USGS.": "No M2.5+ earthquakes in the last 24 h according to USGS.",
+ "profundidad {n} km": "depth {n} km",
+ "Más fuerte 24 h: M{mag} en {lugar}": "Strongest 24 h: M{mag} in {lugar}",
+ "Nager.Date no trajo feriados para {pais}": "Nager.Date returned no holidays for {pais}",
+ "hoy": "today",
+ "en {n} días": "in {n} days",
+ "ipify no trajo IP": "ipify returned no IP",
+ "IP que internet ve para el agente · ipify": "IP the internet sees for the agent · ipify",
+ "Sin registros {tipo} para {dominio}": "No {tipo} records for {dominio}",
+ "Vence {fecha}": "Expires {fecha}",
+ "RDAP no expuso vencimiento": "RDAP did not expose expiry",
+ "Registrado {fecha}": "Registered {fecha}",
+ "crt.sh no trajo certificados vigentes": "crt.sh returned no current certificates",
+ "CoinGecko no trajo mercado": "CoinGecko returned no market",
+ "Stooq no trajo cotización para {simbolo}": "Stooq returned no quote for {simbolo}",
+ "Open Trivia DB no trajo pregunta": "Open Trivia DB returned no question",
+ "Tu respuesta": "Your answer",
+ "Era: {respuesta}": "It was: {respuesta}",
+ "Este SO no expone volumen exacto; usá Volumen PC.": "This OS does not expose exact volume; use PC Volume.",
+ "Volumen exacto de la PC local": "Exact local PC volume",
+ "Pegá un texto y queda guardado solo en este panel.": "Paste text and it stays saved only in this panel.",
+ "Pegar y guardar": "Paste and save",
+ "Borrar historial": "Delete history",
+ "Portapapeles vacío": "Clipboard empty",
+ "Foco local del panel activo": "Local panel focus active",
+ "Estado local: no cambia el no molestar del sistema.": "Local state: does not change system do not disturb.",
+ "Desactivar": "Turn off",
+ "Activar {n} min": "Turn on {n} min",
+ "Seguir": "Resume",
+ "Pegá el texto a estimar…": "Paste the text to estimate…",
+ "Rango probable {min}–{max} · {palabras} palabras · {caracteres} caracteres": "Likely range {min}–{max} · {palabras} words · {caracteres} characters",
+ "Estimación local: cada modelo tokeniza distinto.": "Local estimate: every model tokenizes differently.",
+ "Sin Home Assistant configurado en el agente.": "No Home Assistant configured in the agent.",
+ "entidades": "entities",
+ "{n} encendidas · {m} no disponibles": "{n} on · {m} unavailable",
+ "{n} webhooks con valor": "{n} webhooks with values",
+ "activas": "active",
+ "Pausadas": "Paused",
+ "Último disparo": "Last run",
+ "Pausada": "Paused",
+ "Activa": "Active",
+ "Escena": "Scene",
+ "Grabación": "Recording",
+ "OBS no expuso transiciones.": "OBS did not expose transitions.",
+ "Disparar requiere modo estudio en OBS.": "Triggering requires OBS studio mode.",
+ "OBS no expone fuentes de audio.": "OBS does not expose audio sources.",
+ "OBS no expuso estadísticas.": "OBS did not expose stats.",
+ "Render promedio": "Average render",
+ "Frames perdidos": "Dropped frames",
+ "Configurá URLs en el editor.": "Configure URLs in the editor.",
+ "en línea": "online",
+ "Última release: v{version}": "Latest release: v{version}",
+ "Sin chequeo de release todavía": "No release check yet",
+ "IMC": "BMI",
+ "Trivia": "Trivia",
+ "Calidad del aire": "Air quality",
+ "Próximo feriado": "Next holiday",
+ "Dominio RDAP": "Domain RDAP",
+ "Certificado SSL": "SSL certificate",
+ "Índice de mercado": "Market index"
+});
 
 const normalizeLang = (lang) => String(lang || 'es').toLowerCase().slice(0, 2);
 

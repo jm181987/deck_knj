@@ -1,7 +1,7 @@
-import { RENDERERS } from './widgets.js?v=0.10.0';
-import { applyGrid, applySpan } from './grid.js?v=0.10.0';
+import { RENDERERS } from './widgets.js?v=0.17.0';
+import { applyGrid, applySpan } from './grid.js?v=0.17.0';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner,
-  mountLangSelector, t } from './i18n.js?v=0.10.0';
+  mountLangSelector, t } from './i18n.js?v=0.17.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');

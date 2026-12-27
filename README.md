@@ -24,10 +24,8 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   siempre encendida (wake lock), páginas con swipe y puntos, grilla
   responsive vertical/horizontal, tema oscuro KNJ, datos en vivo cada 2 s.
 - **Editor visual**: páginas CRUD, agregar/quitar/reordenar widgets, tamaño libre (ancho×alto, ej. 4x2) y grilla fina por página y orientación (presets 4×6, 6×8, 12×6 o columnas/filas a mano), paleta con buscador y categorías colapsables,
-  **36 plantillas** listas (las 21 anteriores más Radio y música, Noticias,
-  Casa avanzada, Oficina Pro, Gaming, Estudio, Salud y hábitos, Finanzas,
-  Desarrollador Pro, KNJ Ventas, KNJ Soporte, Servidor Pro, Viaje Pro,
-  Familia y Minimal Pro; aplicar una nunca pisa una página sin avisar), vista previa en
+  **40 plantillas** listas (incluye Vida diaria, Herramientas pro,
+  Red y datos y OBS pro de v0.17.0; aplicar una nunca pisa una página sin avisar), vista previa en
   vivo en un teléfono realista (vertical/horizontal, se escala al alto de
   la ventana), pairing y dispositivos.
 - **Datos de sistema = este dispositivo**: batería, conexión, memoria y
@@ -37,46 +35,55 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
   del teléfono) no se inventa: el widget lo dice. Los widgets del agente
   quedan como opción separada y etiquetada «Servidor» (en Coolify) o
   «Esta PC» (agente local): CPU, RAM, disco, red, sistema y procesos.
-- **105 widgets reales** en 10 categorías, sin relleno falso (lo que no se
+- **170 widgets reales** en 10 categorías, sin relleno falso (lo que no se
   puede medir se declara en el widget):
-  - *Este dispositivo* (15): reloj, batería, conexión, memoria/núcleos,
-    almacenamiento, pantalla, sistema, ping al agente, orientación, GPS,
-    pantalla encendida, pantalla completa, vibrar, linterna, sesión.
-  - *Esta PC / Servidor* (14): CPU, RAM, disco, red, sistema, procesos,
-    temperatura, GPU NVIDIA (nvidia-smi), batería de la PC, carga, uptime,
-    proceso principal, tráfico y modelo de procesador.
-  - *Tiempo* (8): fecha, cronómetro, temporizador, cuenta regresiva,
-    hora mundial, calendario del mes, progreso del año, pomodoro.
-  - *Productividad* (13): notas, checklist, hábitos semanales, contador,
-    dado, moneda, calculadora, conversor, generador de contraseñas y de
-    UUID, código QR, imagen y texto libre.
-  - *Web y datos* (7, APIs públicas sin clave vía proxy del agente):
-    clima Open-Meteo, cripto CoinGecko, cotización de monedas, titulares
-    RSS, estado de un sitio, repo de GitHub y valor webhook.
-  - *Control* (9): atajo web, botón de acción, macro de acciones,
-    media/volumen, play/pausa, volumen, botón webhook POST, portapapeles
-    y compartir.
-  - *IA* (6): chat con IA, cuota y uso, estado de proveedores, sesiones,
-    aprobaciones y sesiones locales Claude Code/Codex (solo metadatos).
-  - *Automatización / Casa* (14): estado e historial de reglas, ejecutar
-    regla, notificaciones, centro de notificaciones, estado/valor/publicar MQTT, estado Home
-    Assistant, entidad, interruptor, luz con brillo, escena/script y
-    clima HA (ver «Automatización y casa» abajo).
-  - *Streaming / OBS* (4): escenas, grabar, stream y micrófono de OBS vía
-    obs-websocket v5 (`DECK_OBS_URL`/`DECK_OBS_PASSWORD`, clave solo en el
-    agente).
-  - *KNJ* (4): estado de KNJ BOT CLOUD, IA de KNJ BOT CLOUD, accesos KNJ y
-    estado KNJ/CRM desde tu JSON propio (`DECK_KNJ_STATUS_URL`/`_TOKEN`,
-    token solo en el agente).
-  - *Audio de la PC* (en Control): volumen de salida y mute de micrófono
-    del agente local con comandos fijos por SO.
-  - *Fase 6* (11 nuevos repartidos en las categorías): Smart Stack, radio
-    por internet, ahora suena, ping externo, GitHub CI, GitHub reviews,
-    horarios de oración, centro de notificaciones, control de procesos,
-    combinaciones de teclas y gráfico histórico.
+  - *Este dispositivo* (23): reloj, batería, conexión, memoria/núcleos,
+    almacenamiento, pantalla, sistema, ping, orientación, GPS, pantalla
+    encendida, pantalla completa, vibrar, linterna, sesión, brújula,
+    nivel burbuja, velocímetro/altímetro GPS, coordenadas, calidad de red,
+    capacidades del navegador y cámaras/micrófonos enumerados.
+  - *Esta PC / Servidor* (23): CPU, RAM, disco, red, sistema, procesos,
+    temperatura, GPU NVIDIA, batería PC, carga, uptime, proceso principal,
+    tráfico, modelo CPU, gráfico histórico, interfaces, discos detalle,
+    proceso del agente, usuarios conectados, servicios activos, puertos en
+    escucha, ventiladores (si el SO los expone) y salud del sistema.
+  - *Tiempo* (17): fecha, cronómetro, temporizador, cuenta regresiva,
+    hora mundial, calendario, progreso del año, pomodoro, horarios de
+    oración, sol hoy calculado, fase lunar, progreso de día/semana/mes,
+    edad exacta, días entre fechas y semana laboral.
+  - *Productividad* (26): notas, checklist, hábitos, contador, dado,
+    moneda, calculadora, conversor, contraseñas, UUID, QR, imagen, texto,
+    pila inteligente, lista de compras, gastos de hoy, agua diaria, pasos
+    manuales, IMC, respiración guiada, meditación, ruleta de decisiones,
+    generador de nombres, Morse, transformar texto y formatear JSON.
+  - *Web y datos* (22, APIs públicas sin clave vía proxy anti-SSRF):
+    clima y clima por horas, calidad del aire, terremotos USGS, feriados,
+    IP pública, DNS, RDAP de dominio, vencimiento SSL vía crt.sh,
+    conversor de moneda, mercado cripto, índice Stooq, trivia, cripto,
+    cotización, RSS, estado de sitio, GitHub repo/CI/PRs, ping externo y
+    valor webhook.
+  - *Control* (19): atajo web, acción/macro PC, media/volumen, play/pausa,
+    volumen, webhook POST, portapapeles, compartir, radio, ahora suena,
+    control de procesos, atajos de teclado, audio PC, volumen rápido,
+    atajos de texto, portapapeles del panel, no molestar local y
+    temporizadores rápidos.
+  - *IA* (8): chat, cuota/uso, estado de proveedores, sesiones,
+    aprobaciones, sesiones locales Claude Code/Codex, biblioteca de
+    prompts y estimador honesto de tokens.
+  - *Automatización / Casa* (18): reglas e historial, ejecutar regla,
+    notificaciones y centro, MQTT estado/valor/publicar/interruptor,
+    Home Assistant estado/entidad/interruptor/luz/escena/clima/resumen,
+    valores webhook y resumen de reglas.
+  - *Streaming / OBS* (8): escenas, grabar, stream, micrófono, estado,
+    transición, fuentes de audio y rendimiento OBS vía obs-websocket v5
+    con una sola conexión persistente; configuración desde el editor y
+    contraseña solo en el agente.
+  - *KNJ* (6): bots, IA KNJ, accesos, estado KNJ/CRM, salud de sitios KNJ
+    y versión/release Deck KNJ.
   Los widgets web leen a través de `GET /api/proxy` del agente (evita CORS;
-  bloquea localhost y rangos privados, anti-SSRF) y comparten temporizadores
-  y caché: 105 widgets no son 105 intervalos.
+  bloquea localhost y rangos privados, anti-SSRF) y comparten
+  temporizadores, un solo watch GPS, un solo listener de orientación y
+  caché de APIs: 170 widgets no son 170 intervalos ni sockets.
 - **Seguridad**: pairing con código de un solo uso + token por teléfono;
   acciones solo desde una allowlist que define el dueño en un archivo;
   editor completo solo desde localhost o con token admin. En modo público
@@ -185,10 +192,10 @@ Abrí `http://127.0.0.1:8766/editor` en la PC. Desde ahí:
   touch). Los botones Antes/Después siguen como alternativa.
 - **Autoguardado en vivo**: cada cambio se guarda solo y el panel del
   teléfono se actualiza al instante por SSE, sin refresh.
-- Aplicás cualquiera de las **36 plantillas**; si ya existe una página con
+- Aplicás cualquiera de las **40 plantillas**; si ya existe una página con
   ese nombre, el editor pregunta si reemplazarla o agregarla como copia.
 - La paleta tiene **buscador** y categorías colapsables para encontrar
-  rápido entre los 105 widgets.
+  rápido entre los 170 widgets.
 - La vista previa es un teléfono realista: alterná **Vertical/Horizontal**;
   se renderiza a tamaño lógico real (390×844) y se escala solo lo
   necesario para caber: texto legible como en el panel real.
@@ -565,7 +572,7 @@ estado (hecho/parcial/falta) y fases ordenadas vive en
   (IA: v0.7.0. Automatización/MQTT/HA: v0.8.0. Distribución: v0.9.0.
   Cierre de huecos: v0.10.0 — grilla fina, OBS, audio, fallback
   USB/Wi-Fi, sesiones IA locales, estado KNJ, 13 idiomas e instaladores;
-  105 widgets/36 plantillas.)
+  170 widgets/40 plantillas en v0.17.0.)
 
 ## Licencia
 

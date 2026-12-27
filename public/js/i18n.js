@@ -3,16 +3,16 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.10.0';
-import frDict from './i18n-fr.js?v=0.10.0';
-import itDict from './i18n-it.js?v=0.10.0';
-import nlDict from './i18n-nl.js?v=0.10.0';
-import plDict from './i18n-pl.js?v=0.10.0';
-import ruDict from './i18n-ru.js?v=0.10.0';
-import jaDict from './i18n-ja.js?v=0.10.0';
-import zhDict from './i18n-zh.js?v=0.10.0';
-import arDict from './i18n-ar.js?v=0.10.0';
-import hiDict from './i18n-hi.js?v=0.10.0';
+import deDict from './i18n-de.js?v=0.17.0';
+import frDict from './i18n-fr.js?v=0.17.0';
+import itDict from './i18n-it.js?v=0.17.0';
+import nlDict from './i18n-nl.js?v=0.17.0';
+import plDict from './i18n-pl.js?v=0.17.0';
+import ruDict from './i18n-ru.js?v=0.17.0';
+import jaDict from './i18n-ja.js?v=0.17.0';
+import zhDict from './i18n-zh.js?v=0.17.0';
+import arDict from './i18n-ar.js?v=0.17.0';
+import hiDict from './i18n-hi.js?v=0.17.0';
 // 13 idiomas de UI principal (v0.10.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md). Arquitectura lista para 25: un archivo
