@@ -1,4 +1,4 @@
-# Deck KNJ v0.17.0
+# Deck KNJ v0.17.1
 
 Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
 
@@ -8,6 +8,7 @@ Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu tel�
 - **Linux / macOS**: paquetes del agente con instalador de un clic.
 
 ## Novedades
+- Versión siempre visible: el editor muestra «Deck KNJ vX» en el encabezado y «Versión instalada: X · Última: Y» en la sección Actualización; el panel del teléfono la muestra junto al logo y la bandeja de Windows en el tooltip y el menú.
 - Actualización automática desde GitHub Releases: el agente chequea al arrancar y cada 6 h (configurable con DECK_UPDATE_INTERVAL_HOURS, desactivable con DECK_UPDATE_CHECK=0); el editor/panel avisa con banner y botón «Actualizar ahora» (solo admin del agente local). Windows descarga DeckKNJ-Setup.exe, verifica SHA-256 contra SHA256SUMS.txt si la release lo trae e instala en silencio reiniciando agente y bandeja. Linux/macOS descarga el paquete, lo verifica, hace backup e instala sobre la carpeta actual. En servidor/Coolify no se actualiza desde el panel: manda el deploy. La app Android avisa si hay APK nueva y abre su descarga.
 - Agente local primero: instaladores Win/Linux/macOS y .exe de Windows.
 - **170 widgets reales** (65 nuevos) y **40 plantillas**: brújula, nivel, GPS velocidad/altitud/coordenadas, calidad de red, capacidades, cámaras/micrófonos; interfaces, discos detalle, agente, usuarios, servicios, puertos, ventiladores y salud del sistema; sol/luna, progresos, edad, fechas y semana laboral; compras, gastos, agua, pasos manuales, IMC, respiración, meditación, ruleta, nombres, Morse, texto y JSON; clima por horas, aire, terremotos, feriados, IP pública, DNS, RDAP, SSL, conversor de moneda, mercado cripto, índice y trivia; volumen rápido, atajos de texto, portapapeles del panel, no molestar local, temporizadores rápidos, prompts IA y estimador de tokens; interruptor MQTT, resumen HA, webhooks y reglas; OBS estado/transición/fuentes/rendimiento; sitios KNJ y versión Deck KNJ. Plantillas nuevas: Vida diaria, Herramientas pro, Red y datos y OBS pro.

@@ -1,10 +1,10 @@
-import { RENDERERS } from './widgets.js?v=0.17.0';
-import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.17.0';
+import { RENDERERS } from './widgets.js?v=0.17.1';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.17.1';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.17.0';
-import { iconSvg } from './icons.js?v=0.17.0';
+  widgetHasUserData } from './reorder.js?v=0.17.1';
+import { iconSvg } from './icons.js?v=0.17.1';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, locale, mountLangSelector, t } from './i18n.js?v=0.17.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.17.1';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -27,7 +27,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.17.0').then((m) => {
+import('./i18n-widgets.js?v=0.17.1').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -937,6 +937,7 @@ const langSelect = mountLangSelector($('#editor-lang'), () => {
   }
   tickStatus();
   initUpdateBanner({ api, mount: $('#update-slot') });
+  initVersionBadge({ api, badge: $('#app-version'), info: $('#update-info') });
   if (config) {
     drawAll();
     setDirty(dirty);
@@ -952,6 +953,7 @@ for (const id of ['#status', '#pairing-info', '#ai-config-info', '#obs-status', 
   if (el) el.textContent = t('Cargando…');
 }
 initUpdateBanner({ api, mount: $('#update-slot') });
+initVersionBadge({ api, badge: $('#app-version'), info: $('#update-info') });
 
 load();
 

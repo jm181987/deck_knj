@@ -248,6 +248,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "تم التحديث إلى {latest}. إعادة التحميل…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "بدأ التحديث؛ إذا لم يعد تلقائيًا، تحقق من الإصدار.",
   'Descartar': 'تجاهل',
+  'Actualización': 'التحديث',
+  'Versión instalada: {current} · Última: {latest}': 'الإصدار المثبت: {current} · الأحدث: {latest}',
   "Grilla de la página": "شبكة الصفحة",
   "Preset": "إعداد مسبق",
   "Personalizada": "مخصصة",

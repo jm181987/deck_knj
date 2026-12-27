@@ -286,6 +286,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "Bijgewerkt naar {latest}. Herladen…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "De update is gestart; als hij niet terugkomt, controleer de release.",
   'Descartar': 'Negeren',
+  'Actualización': 'Update',
+  'Versión instalada: {current} · Última: {latest}': 'Geïnstalleerde versie: {current} · Nieuwste: {latest}',
   "Grilla de la página": "Paginarooster",
   "Preset": "Preset",
   "Personalizada": "Aangepast",

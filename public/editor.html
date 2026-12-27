@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.17.0">
+<link rel="stylesheet" href="/css/app.css?v=0.17.1">
 </head>
 <body class="editor-body">
 <header class="editor-top">
-  <div class="brand">DECK <span>KNJ</span> <em data-i18n="Editor">Editor</em></div>
+  <div class="brand">DECK <span>KNJ</span> <em data-i18n="Editor">Editor</em> <span id="app-version" class="version-badge" title="Deck KNJ"></span></div>
   <div id="status" class="save-state">Cargando…</div>
   <div class="spacer"></div>
   <div id="editor-lang"></div>
@@ -52,6 +52,11 @@
       <h3 data-i18n="Acciones permitidas">Acciones permitidas</h3>
       <p class="muted small"><span data-i18n="Se definen en">Se definen en</span> <code>data/config.json</code><span data-i18n=", nunca desde el panel.">, nunca desde el panel.</span></p>
       <ul id="actions-list" class="plain-list"></ul>
+    </details>
+
+    <details class="panel-box update-box" open>
+      <summary data-i18n="Actualización">Actualización</summary>
+      <div id="update-info" class="muted small">Cargando…</div>
     </details>
 
     <details class="panel-box ai-box">
@@ -151,6 +156,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.17.0"></script>
+<script type="module" src="/js/editor.js?v=0.17.1"></script>
 </body>
 </html>

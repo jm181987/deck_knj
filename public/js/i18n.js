@@ -3,16 +3,16 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.17.0';
-import frDict from './i18n-fr.js?v=0.17.0';
-import itDict from './i18n-it.js?v=0.17.0';
-import nlDict from './i18n-nl.js?v=0.17.0';
-import plDict from './i18n-pl.js?v=0.17.0';
-import ruDict from './i18n-ru.js?v=0.17.0';
-import jaDict from './i18n-ja.js?v=0.17.0';
-import zhDict from './i18n-zh.js?v=0.17.0';
-import arDict from './i18n-ar.js?v=0.17.0';
-import hiDict from './i18n-hi.js?v=0.17.0';
+import deDict from './i18n-de.js?v=0.17.1';
+import frDict from './i18n-fr.js?v=0.17.1';
+import itDict from './i18n-it.js?v=0.17.1';
+import nlDict from './i18n-nl.js?v=0.17.1';
+import plDict from './i18n-pl.js?v=0.17.1';
+import ruDict from './i18n-ru.js?v=0.17.1';
+import jaDict from './i18n-ja.js?v=0.17.1';
+import zhDict from './i18n-zh.js?v=0.17.1';
+import arDict from './i18n-ar.js?v=0.17.1';
+import hiDict from './i18n-hi.js?v=0.17.1';
 // 13 idiomas de UI principal (v0.10.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md). Arquitectura lista para 25: un archivo
@@ -309,6 +309,8 @@ export const TRANSLATIONS = {
     "Actualizado a {latest}. Recargando…": "Atualizado para {latest}. Recarregando…",
     "La actualización se lanzó; si no vuelve solo, revisá la release.": "A atualização foi lançada; se não voltar sozinho, confira a release.",
     'Descartar': 'Dispensar',
+    'Actualización': 'Atualização',
+    'Versión instalada: {current} · Última: {latest}': 'Versão instalada: {current} · Última: {latest}',
     'Grilla de la página': 'Grade da página',
     'Preset': 'Predefinição',
     'Personalizada': 'Personalizada',
@@ -627,6 +629,8 @@ export const TRANSLATIONS = {
     "Actualizado a {latest}. Recargando…": "Updated to {latest}. Reloading…",
     "La actualización se lanzó; si no vuelve solo, revisá la release.": "The update was launched; if it does not come back, check the release.",
     'Descartar': 'Dismiss',
+    'Actualización': 'Update',
+    'Versión instalada: {current} · Última: {latest}': 'Installed version: {current} · Latest: {latest}',
     'Grilla de la página': 'Page grid',
     'Preset': 'Preset',
     'Personalizada': 'Custom',
@@ -864,6 +868,28 @@ export function applyAppearance(el, appearance) {
 // es admin del agente local, el botón «Actualizar ahora» dispara la
 // descarga verificada e instalación. En servidor/Coolify no hay botón:
 // ahí la actualización es por deploy.
+// Versión instalada siempre visible (editor y panel): se lee de
+// /api/update (trae instalada y última) con /api/health de respaldo.
+export function versionTexts(info) {
+  const current = info?.current || info?.version || null;
+  if (!current) return null;
+  const latest = info?.latest || current;
+  return { current, latest, badge: `v${current}`,
+    info: t('Versión instalada: {current} · Última: {latest}', { current, latest }) };
+}
+export async function initVersionBadge({ api, badge, info: infoEl }) {
+  let info = null;
+  try { info = await api('/api/update'); } catch { info = null; }
+  let texts = versionTexts(info);
+  if (!texts) {
+    try { texts = versionTexts(await api('/api/health')); } catch { texts = null; }
+  }
+  if (!texts) return null;
+  if (badge) { badge.textContent = texts.badge; badge.title = `Deck KNJ ${texts.badge}`; }
+  if (infoEl) infoEl.textContent = texts.info;
+  return texts;
+}
+
 export async function initUpdateBanner({ api, mount }) {
   if (!mount || typeof document === 'undefined') return null;
   let session = null;

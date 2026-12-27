@@ -21,7 +21,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Agente macOS | 🟡 | Zip con `start-deck.command` + LaunchAgent; falta app de barra de menú |
 | Icono bandeja/menú + ajustes en navegador | 🟡 | Editor en navegador sí; bandeja no (vía: app nativa Tauri/nativa por SO, parcial honesto) |
 | Instalador sin terminal / script de instalación | 🟡 | Paquetes por SO desde `scripts/package.sh`/CI + guía `docs/INSTALACION.md`; requiere Node ≥18 y falta firma |
-| Actualizaciones del agente | 🟡 | v0.16.0: chequeo al arrancar + periódico (ETag/caché, configurable/desactivable), banner con «Actualizar ahora» solo admin local; Windows instala el .exe en silencio verificando SHA-256 (SHA256SUMS.txt), Linux/macOS instala el paquete con backup; Coolify por deploy; falta verificar en Windows real y que la release traiga SHA256SUMS.txt |
+| Actualizaciones del agente | 🟡 | v0.16.0: chequeo al arrancar + periódico (ETag/caché, configurable/desactivable), banner con «Actualizar ahora» solo admin local; Windows instala el .exe en silencio verificando SHA-256 (SHA256SUMS.txt), Linux/macOS instala el paquete con backup; Coolify por deploy; v0.17.1 versión instalada visible en editor (encabezado + sección Actualización con instalada/última), panel y bandeja Windows; falta verificar en Windows real y que la release traiga SHA256SUMS.txt |
 | Sin cuenta, sin nube, sin root | ✅ | Pairing local + token por teléfono |
 | Deploy en servidor propio (Coolify) | ✅ | Extra de Deck KNJ, no está en la referencia |
 
@@ -57,7 +57,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Cambio automático de página por actividad | ⬜ | |
 | Notificaciones en el panel | ✅ | Toast + vibración por SSE y centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 170 en Deck KNJ v0.17.0)
+## Widgets (~170 en la referencia, 170 en Deck KNJ v0.17.1)
 
 | Familia | Estado | Nota |
 |---|---|---|

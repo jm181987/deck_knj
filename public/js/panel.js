@@ -1,7 +1,7 @@
-import { RENDERERS } from './widgets.js?v=0.17.0';
-import { applyGrid, applySpan } from './grid.js?v=0.17.0';
-import { applyAppearance, applyI18n, getLang, initUpdateBanner,
-  mountLangSelector, t } from './i18n.js?v=0.17.0';
+import { RENDERERS } from './widgets.js?v=0.17.1';
+import { applyGrid, applySpan } from './grid.js?v=0.17.1';
+import { applyAppearance, applyI18n, getLang, initUpdateBanner, initVersionBadge,
+  mountLangSelector, t } from './i18n.js?v=0.17.1';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
@@ -285,11 +285,13 @@ function onLangChange() {
   widgetCache.clear();
   if (lastCfg) loadPanel(false, lastCfg);
   initUpdateBanner({ api, mount: $('#update-slot') });
+  initVersionBadge({ api, badge: $('#app-version') });
 }
 langSelects.push(mountLangSelector($('#panel-lang'), onLangChange));
 langSelects.push(mountLangSelector($('#pair-lang'), onLangChange));
 applyI18n(document);
 initUpdateBanner({ api, mount: $('#update-slot') });
+initVersionBadge({ api, badge: $('#app-version') });
 
 // Mantener la pantalla encendida mientras el panel está abierto.
 async function wakeLock() {

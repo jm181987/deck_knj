@@ -286,6 +286,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "Обновлено до {latest}. Перезагрузка…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "Обновление запущено; если не вернётся само, проверьте релиз.",
   'Descartar': 'Скрыть',
+  'Actualización': 'Обновление',
+  'Versión instalada: {current} · Última: {latest}': 'Установленная версия: {current} · Последняя: {latest}',
   "Grilla de la página": "Сетка страницы",
   "Preset": "Пресет",
   "Personalizada": "Своя",

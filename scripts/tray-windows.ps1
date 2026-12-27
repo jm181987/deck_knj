@@ -28,9 +28,12 @@ Add-Type -AssemblyName System.Drawing
 $tray = New-Object System.Windows.Forms.NotifyIcon
 if (Test-Path "$root\deck-knj.ico") { $tray.Icon = New-Object System.Drawing.Icon("$root\deck-knj.ico") }
 else { $tray.Icon = [System.Drawing.SystemIcons]::Application }
-$tray.Text = 'Deck KNJ'
+$version = ''
+try { $version = (Get-Content "$root\package.json" -Raw | ConvertFrom-Json).version } catch {}
+$tray.Text = if ($version) { "Deck KNJ v$version" } else { 'Deck KNJ' }
 $tray.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
+if ($version) { $verItem = $menu.Items.Add("Deck KNJ v$version"); $verItem.Enabled = $false; [void]$menu.Items.Add('-') }
 $openEditor = $menu.Items.Add('Abrir editor')
 $openEditor.Add_Click({ Start-Process 'http://localhost:8766/editor' })
 $openPanel = $menu.Items.Add('Abrir panel')

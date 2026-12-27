@@ -24,6 +24,7 @@ a{color:var(--accent2)}
 .brand{font-weight:800;letter-spacing:.05em;font-size:.85rem;white-space:nowrap}
 .brand span{color:var(--accent)}
 .brand em{font-style:normal;color:var(--muted);font-weight:600}
+.version-badge{color:var(--muted);font-size:.72rem;font-weight:700;letter-spacing:.02em;white-space:nowrap}
 .spacer{flex:1}
 .muted{color:var(--muted)} .small{font-size:.8rem} .center{text-align:center}
 

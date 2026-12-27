@@ -256,6 +256,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "Auf {latest} aktualisiert. Neu laden…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "Das Update wurde gestartet; falls es nicht zurückkommt, Release prüfen.",
   'Descartar': 'Ausblenden',
+  'Actualización': 'Aktualisierung',
+  'Versión instalada: {current} · Última: {latest}': 'Installierte Version: {current} · Neueste: {latest}',
   "Grilla de la página": "Seitenraster",
   "Preset": "Preset",
   "Personalizada": "Benutzerdefiniert",

@@ -256,6 +256,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "Mis à jour vers {latest}. Rechargement…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "La mise à jour est lancée ; si elle ne revient pas, vérifiez la release.",
   'Descartar': 'Ignorer',
+  'Actualización': 'Mise à jour',
+  'Versión instalada: {current} · Última: {latest}': 'Version installée : {current} · Dernière : {latest}',
   "Grilla de la página": "Grille de la page",
   "Preset": "Préréglage",
   "Personalizada": "Personnalisée",

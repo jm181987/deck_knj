@@ -135,7 +135,7 @@ test('frases internas de widgets.js: toda clave t()/título tiene pt y en', () =
     assert.ok(WIDGET_PHRASES.en[key], `en sin frase «${key}»`);
   }
   // Importa t/locale del contrato y fechas con locale(), no 'es' fijo.
-  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.17\.0'/);
+  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.17\.1'/);
   assert.ok(!/toLocale\w+\('es'/.test(src), 'queda una fecha con locale fijo es');
 });
 
@@ -213,7 +213,7 @@ test('parsers puros: CI, PRs, oración, pila y no leídas', () => {
   assert.equal(unreadCount([]), 0);
 });
 
-test('Android multi-PC: lista, activo, migración y versión 0.17.0', () => {
+test('Android multi-PC: lista, activo, migración y versión 0.17.1', () => {
   const java = readFileSync(new URL(
     '../android/app/src/main/java/site/knjpro/deck/MainActivity.java', import.meta.url), 'utf8');
   assert.match(java, /KEY_AGENTS = "agents"/);
@@ -223,8 +223,8 @@ test('Android multi-PC: lista, activo, migración y versión 0.17.0', () => {
   assert.match(java, /removeAgent\(/);
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode 14/);
-  assert.match(gradle, /versionName "0\.17\.0"/);
+  assert.match(gradle, /versionCode 15/);
+  assert.match(gradle, /versionName "0\.17\.1"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });

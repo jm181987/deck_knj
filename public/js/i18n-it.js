@@ -286,6 +286,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "Aggiornato a {latest}. Ricaricamento…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "Aggiornamento avviato; se non torna da solo, controlla la release.",
   'Descartar': 'Ignora',
+  'Actualización': 'Aggiornamento',
+  'Versión instalada: {current} · Última: {latest}': 'Versione installata: {current} · Ultima: {latest}',
   "Grilla de la página": "Griglia della pagina",
   "Preset": "Preset",
   "Personalizada": "Personalizzata",

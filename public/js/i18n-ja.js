@@ -247,6 +247,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "{latest}に更新しました。再読み込み中…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "更新を開始しました。戻らない場合はリリースを確認してください。",
   "Descartar": "閉じる",
+  'Actualización': 'アップデート',
+  'Versión instalada: {current} · Última: {latest}': 'インストール済みバージョン：{current}・最新：{latest}',
   "Grilla de la página": "ページのグリッド",
   "Preset": "プリセット",
   "Personalizada": "カスタム",

@@ -248,6 +248,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "{latest} पर अपडेट हो गया। रीलोड…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "अपडेट शुरू हो गया; अगर खुद न लौटे तो रिलीज़ देखें।",
   'Descartar': 'खारिज करें',
+  'Actualización': 'अपडेट',
+  'Versión instalada: {current} · Última: {latest}': 'इंस्टॉल संस्करण: {current} · नवीनतम: {latest}',
   "Grilla de la página": "पेज ग्रिड",
   "Preset": "प्रीसेट",
   "Personalizada": "कस्टम",

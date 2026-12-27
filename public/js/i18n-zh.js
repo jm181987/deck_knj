@@ -247,6 +247,8 @@ export default {
   "Actualizado a {latest}. Recargando…": "已更新到 {latest}。重新加载中…",
   "La actualización se lanzó; si no vuelve solo, revisá la release.": "更新已启动；如果没有自动恢复，请查看发布页。",
   "Descartar": "忽略",
+  'Actualización': '更新',
+  'Versión instalada: {current} · Última: {latest}': '已安装版本：{current} · 最新版本：{latest}',
   "Grilla de la página": "页面网格",
   "Preset": "预设",
   "Personalizada": "自定义",

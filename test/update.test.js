@@ -277,7 +277,7 @@ test('API update: estado, apply solo admin local, público 403', async () => {
   } finally { pub.close(); }
 });
 
-test('update: banner con botón, Android chequea APK y versiones 0.17.0', () => {
+test('update: banner con botón, Android chequea APK y versiones 0.17.1', () => {
   const i18n = readFileSync('public/js/i18n.js', 'utf8');
   assert.match(i18n, /Actualizar ahora/);
   assert.match(i18n, /\/api\/update\/apply/);
@@ -288,11 +288,11 @@ test('update: banner con botón, Android chequea APK y versiones 0.17.0', () => 
   assert.match(main, /ReleaseUpdate\.parse/);
   assert.match(main, /ACTION_VIEW/);
   const gradle = readFileSync('android/app/build.gradle', 'utf8');
-  assert.match(gradle, /versionCode 14/);
-  assert.match(gradle, /versionName "0\.17\.0"/);
+  assert.match(gradle, /versionCode 15/);
+  assert.match(gradle, /versionName "0\.17\.1"/);
   assert.ok(existsSync('android/app/src/main/java/site/knjpro/deck/ReleaseUpdate.java'));
   assert.ok(existsSync('android/app/src/test/java/site/knjpro/deck/ReleaseUpdateTest.java'));
   const iss = readFileSync('installer/deck-knj.iss', 'utf8');
-  assert.match(iss, /AppVersion=0\.17\.0/);
+  assert.match(iss, /AppVersion=0\.17\.1/);
   assert.doesNotMatch(iss, /skipifsilent/);
 });

@@ -1,9 +1,9 @@
 // Service worker de Deck KNJ: cachea el cascarón para que la PWA abra
 // rápido e instalable. La API nunca se cachea (datos siempre en vivo).
-const CACHE = 'deck-knj-v17';
-const SHELL = ['/', '/index.html', '/css/app.css?v=0.17.0', '/js/panel.js?v=0.17.0',
-  '/js/widgets.js?v=0.17.0', '/js/i18n.js?v=0.17.0', '/js/i18n-widgets.js?v=0.17.0',
-  '/js/reorder.js?v=0.17.0', '/js/icons.js?v=0.17.0',
+const CACHE = 'deck-knj-v171';
+const SHELL = ['/', '/index.html', '/css/app.css?v=0.17.1', '/js/panel.js?v=0.17.1',
+  '/js/widgets.js?v=0.17.1', '/js/i18n.js?v=0.17.1', '/js/i18n-widgets.js?v=0.17.1',
+  '/js/reorder.js?v=0.17.1', '/js/icons.js?v=0.17.1',
   '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
