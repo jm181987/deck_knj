@@ -278,6 +278,13 @@ export default {
   'Hay una actualización disponible: {latest} (tenés {current}).':
     'Er is een update beschikbaar: {latest} (jij hebt {current}).',
   'Ver actualización': 'Update bekijken',
+  "Actualizar ahora": "Nu bijwerken",
+  "¿Actualizar Deck KNJ a {latest}? El agente se reinicia solo.": "Deck KNJ bijwerken naar {latest}? De agent herstart vanzelf.",
+  "Descargando y verificando…": "Downloaden en controleren…",
+  "No se pudo actualizar. Probá a mano desde la release.": "Bijwerken mislukt. Probeer handmatig via de release.",
+  "Actualizando… el agente se reinicia solo.": "Bijwerken… de agent herstart vanzelf.",
+  "Actualizado a {latest}. Recargando…": "Bijgewerkt naar {latest}. Herladen…",
+  "La actualización se lanzó; si no vuelve solo, revisá la release.": "De update is gestart; als hij niet terugkomt, controleer de release.",
   'Descartar': 'Negeren',
   "Grilla de la página": "Paginarooster",
   "Preset": "Preset",

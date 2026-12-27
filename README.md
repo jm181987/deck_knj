@@ -430,9 +430,15 @@ elegir entidades en los widgets sin tipear IDs a ciegas.
   local, con confirmación y allowlist del dueño en `data/config.json`
   (`processControl.allowNames`, `keyCombos`); comandos fijos por SO, sin
   shell. En modo público el widget dice «solo agente local».
-- **Actualizaciones**: panel y editor avisan si hay una release nueva de
-  GitHub del repo, con enlace e instrucciones; no se auto-instala nada en
-  el agente local. La APK firmada queda documentada en `android/README.md`
+- **Actualizaciones**: el agente chequea GitHub Releases al arrancar y
+  cada 6 h (`DECK_UPDATE_INTERVAL_HOURS`; `DECK_UPDATE_CHECK=0` lo apaga).
+  Panel y editor avisan con banner y, solo para el admin del agente
+  local, botón «Actualizar ahora»: descarga el instalador/paquete de la
+  release, verifica SHA-256 si la release trae `SHA256SUMS.txt` (si no,
+  tamaño + HTTPS) e instala reiniciando el agente. Solo URLs de
+  `github.com/jm181987/deck_knj/releases`; en servidor/Coolify la
+  actualización es por deploy. La app Android avisa si hay APK nueva y
+  abre su descarga. La APK firmada queda documentada en `android/README.md`
   (keystore del dueño como secretos de Actions; ninguna clave en el repo).
 
 ## Acciones: la allowlist (importante)

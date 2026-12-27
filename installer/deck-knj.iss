@@ -1,6 +1,6 @@
 [Setup]
 AppName=Deck KNJ
-AppVersion=0.15.1
+AppVersion=0.16.0
 AppPublisher=KNJ
 DefaultDirName={localappdata}\DeckKNJ
 DisableProgramGroupPage=yes
@@ -10,6 +10,8 @@ OutputBaseFilename=DeckKNJ-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 SetupIconFile=deck-knj.ico
 [Files]
 Source: "..\src\*"; DestDir: "{app}\src"; Flags: recursesubdirs
@@ -24,4 +26,4 @@ Source: "..\scripts\audio-windows.ps1"; DestDir: "{app}\scripts"
 Name: "{userdesktop}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
 Name: "{userstartup}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
 [Run]
-Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; Description: "Arrancar Deck KNJ"; Flags: postinstall nowait skipifsilent
+Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; Description: "Arrancar Deck KNJ"; Flags: postinstall nowait

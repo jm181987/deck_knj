@@ -363,7 +363,7 @@ test('notificaciones: persistentes con leído/no leído y migración', async () 
 });
 
 test('semver y actualización: comparación, sin releases, sin red, caché', async () => {
-  assert.equal(VERSION, '0.15.1');
+  assert.equal(VERSION, '0.16.0');
   assert.deepEqual(parseSemver('v1.2.3'), { major: 1, minor: 2, patch: 3, prerelease: [] });
   assert.equal(parseSemver('basura'), null);
   assert.equal(compareSemver('0.10.0', '0.9.0'), 1);
@@ -376,7 +376,7 @@ test('semver y actualización: comparación, sin releases, sin red, caché', asy
     { tag_name: 'v0.10.0', html_url: 'https://example.test/release' });
   assert.deepEqual(
     [evaluated.latest, evaluated.updateAvailable, evaluated.url],
-    ['0.10.0', true, 'https://example.test/release']);
+    ['0.10.0', true, 'https://github.com/jm181987/deck_knj/releases']);
   // Sin releases (404) y sin red: honesto, nunca rompe.
   let calls = 0;
   const noReleases = new UpdateChecker({
@@ -415,7 +415,7 @@ test('semver y actualización: comparación, sin releases, sin red, caché', asy
   });
   try {
     const res = await call('/api/update');
-    assert.equal(res.body.current, '0.15.1');
+    assert.equal(res.body.current, '0.16.0');
     assert.equal(res.body.latest, '1.0.0');
     assert.equal(res.body.updateAvailable, true);
   } finally { close(); }

@@ -278,6 +278,13 @@ export default {
   'Hay una actualización disponible: {latest} (tenés {current}).':
     'Доступно обновление: {latest} (у вас {current}).',
   'Ver actualización': 'Посмотреть обновление',
+  "Actualizar ahora": "Обновить сейчас",
+  "¿Actualizar Deck KNJ a {latest}? El agente se reinicia solo.": "Обновить Deck KNJ до {latest}? Агент перезапустится сам.",
+  "Descargando y verificando…": "Загрузка и проверка…",
+  "No se pudo actualizar. Probá a mano desde la release.": "Не удалось обновить. Попробуйте вручную из релиза.",
+  "Actualizando… el agente se reinicia solo.": "Обновление… агент перезапустится сам.",
+  "Actualizado a {latest}. Recargando…": "Обновлено до {latest}. Перезагрузка…",
+  "La actualización se lanzó; si no vuelve solo, revisá la release.": "Обновление запущено; если не вернётся само, проверьте релиз.",
   'Descartar': 'Скрыть',
   "Grilla de la página": "Сетка страницы",
   "Preset": "Пресет",

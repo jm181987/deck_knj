@@ -248,6 +248,13 @@ export default {
   // ---- Actualización ----
   'Hay una actualización disponible: {latest} (tenés {current}).': 'Ein Update ist verfügbar: {latest} (du hast {current}).',
   'Ver actualización': 'Update ansehen',
+  "Actualizar ahora": "Jetzt aktualisieren",
+  "¿Actualizar Deck KNJ a {latest}? El agente se reinicia solo.": "Deck KNJ auf {latest} aktualisieren? Der Agent startet selbst neu.",
+  "Descargando y verificando…": "Herunterladen und Prüfen…",
+  "No se pudo actualizar. Probá a mano desde la release.": "Aktualisierung fehlgeschlagen. Manuell über das Release versuchen.",
+  "Actualizando… el agente se reinicia solo.": "Aktualisieren… der Agent startet selbst neu.",
+  "Actualizado a {latest}. Recargando…": "Auf {latest} aktualisiert. Neu laden…",
+  "La actualización se lanzó; si no vuelve solo, revisá la release.": "Das Update wurde gestartet; falls es nicht zurückkommt, Release prüfen.",
   'Descartar': 'Ausblenden',
   "Grilla de la página": "Seitenraster",
   "Preset": "Preset",

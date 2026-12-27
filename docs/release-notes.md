@@ -1,4 +1,4 @@
-# Deck KNJ v0.15.1
+# Deck KNJ v0.16.0
 
 Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
 
@@ -8,6 +8,7 @@ Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu tel�
 - **Linux / macOS**: paquetes del agente con instalador de un clic.
 
 ## Novedades
+- Actualización automática desde GitHub Releases: el agente chequea al arrancar y cada 6 h (configurable con DECK_UPDATE_INTERVAL_HOURS, desactivable con DECK_UPDATE_CHECK=0); el editor/panel avisa con banner y botón «Actualizar ahora» (solo admin del agente local). Windows descarga DeckKNJ-Setup.exe, verifica SHA-256 contra SHA256SUMS.txt si la release lo trae e instala en silencio reiniciando agente y bandeja. Linux/macOS descarga el paquete, lo verifica, hace backup e instala sobre la carpeta actual. En servidor/Coolify no se actualiza desde el panel: manda el deploy. La app Android avisa si hay APK nueva y abre su descarga.
 - Agente local primero: instaladores Win/Linux/macOS y .exe de Windows.
 - 105 widgets, 36 plantillas, 13 idiomas, editor con drag and drop y actualización sin refresh.
 - Datos de sistema del dispositivo y de la PC, IA con cuotas y aprobaciones, automatización, MQTT, Home Assistant y OBS.

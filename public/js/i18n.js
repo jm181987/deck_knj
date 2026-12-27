@@ -301,6 +301,13 @@ export const TRANSLATIONS = {
     'Hay una actualización disponible: {latest} (tenés {current}).':
       'Há uma atualização disponível: {latest} (você tem {current}).',
     'Ver actualización': 'Ver atualização',
+    "Actualizar ahora": "Atualizar agora",
+    "¿Actualizar Deck KNJ a {latest}? El agente se reinicia solo.": "Atualizar o Deck KNJ para {latest}? O agente reinicia sozinho.",
+    "Descargando y verificando…": "Baixando e verificando…",
+    "No se pudo actualizar. Probá a mano desde la release.": "Não foi possível atualizar. Tente manualmente pela release.",
+    "Actualizando… el agente se reinicia solo.": "Atualizando… o agente reinicia sozinho.",
+    "Actualizado a {latest}. Recargando…": "Atualizado para {latest}. Recarregando…",
+    "La actualización se lanzó; si no vuelve solo, revisá la release.": "A atualização foi lançada; se não voltar sozinho, confira a release.",
     'Descartar': 'Dispensar',
     'Grilla de la página': 'Grade da página',
     'Preset': 'Predefinição',
@@ -612,6 +619,13 @@ export const TRANSLATIONS = {
     'Hay una actualización disponible: {latest} (tenés {current}).':
       'An update is available: {latest} (you have {current}).',
     'Ver actualización': 'View update',
+    "Actualizar ahora": "Update now",
+    "¿Actualizar Deck KNJ a {latest}? El agente se reinicia solo.": "Update Deck KNJ to {latest}? The agent restarts by itself.",
+    "Descargando y verificando…": "Downloading and verifying…",
+    "No se pudo actualizar. Probá a mano desde la release.": "Could not update. Try manually from the release.",
+    "Actualizando… el agente se reinicia solo.": "Updating… the agent restarts by itself.",
+    "Actualizado a {latest}. Recargando…": "Updated to {latest}. Reloading…",
+    "La actualización se lanzó; si no vuelve solo, revisá la release.": "The update was launched; if it does not come back, check the release.",
     'Descartar': 'Dismiss',
     'Grilla de la página': 'Page grid',
     'Preset': 'Preset',
@@ -845,39 +859,73 @@ export function applyAppearance(el, appearance) {
   }
 }
 
-// ---- Aviso de actualización (panel y editor) ----
-// Consulta /api/update como máximo una vez por sesión (resultado cacheado
-// en sessionStorage) y el banner es descartable por sesión. Sin auto-instalar.
+// ---- Actualización desde GitHub Releases (panel y editor) ----
+// El agente chequea solo; acá se muestra el banner y, si este cliente
+// es admin del agente local, el botón «Actualizar ahora» dispara la
+// descarga verificada e instalación. En servidor/Coolify no hay botón:
+// ahí la actualización es por deploy.
 export async function initUpdateBanner({ api, mount }) {
   if (!mount || typeof document === 'undefined') return null;
   let session = null;
   try { session = globalThis.sessionStorage; } catch { /* sin storage */ }
-  if (session?.getItem('deck-update-dismissed')) { mount.replaceChildren(); return null; }
   let info = null;
-  try { info = JSON.parse(session?.getItem('deck-update-info') || 'null'); } catch { info = null; }
-  if (!info) {
-    try { info = await api('/api/update'); } catch { info = null; }
-    if (info) {
-      try { session?.setItem('deck-update-info', JSON.stringify(info)); } catch { /* lleno */ }
-    }
-  }
+  try { info = await api('/api/update'); } catch { info = null; }
   if (!info?.ok || !info.updateAvailable) return null;
+  if (session?.getItem('deck-update-dismissed') === String(info.latest)) {
+    mount.replaceChildren(); return null;
+  }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const instructions = Array.isArray(info.instructions)
-    ? info.instructions.join(' · ') : info.instructions;
   const banner = document.createElement('div');
   banner.className = 'update-banner';
   banner.setAttribute('role', 'status');
+  const note = info.applyBlockedReason || '';
   banner.innerHTML = `<span>${esc(t('Hay una actualización disponible: {latest} (tenés {current}).',
     { latest: info.latest || '?', current: info.current || '?' }))}</span>`
-    + (instructions ? `<span class="update-how">${esc(instructions)}</span>` : '')
+    + (note ? `<span class="update-how">${esc(note)}</span>` : '')
+    + (info.canApply
+      ? `<button type="button" class="update-apply">${esc(t('Actualizar ahora'))}</button>` : '')
     + (info.url ? `<a href="${esc(info.url)}" target="_blank" rel="noopener">${esc(t('Ver actualización'))}</a>` : '')
+    + `<span class="update-status" aria-live="polite"></span>`
     + `<button type="button" class="update-dismiss" aria-label="${esc(t('Descartar'))}">✕</button>`;
   banner.querySelector('.update-dismiss').onclick = () => {
-    try { session?.setItem('deck-update-dismissed', '1'); } catch { /* sin storage */ }
+    try { session?.setItem('deck-update-dismissed', String(info.latest)); } catch { /* sin storage */ }
     banner.remove();
   };
+  const applyBtn = banner.querySelector('.update-apply');
+  if (applyBtn) {
+    applyBtn.onclick = async () => {
+      const status = banner.querySelector('.update-status');
+      if (!globalThis.confirm(t('¿Actualizar Deck KNJ a {latest}? El agente se reinicia solo.',
+        { latest: info.latest }))) return;
+      applyBtn.disabled = true;
+      status.textContent = t('Descargando y verificando…');
+      let r = null;
+      try { r = await api('/api/update/apply', { method: 'POST', body: '{}' }); }
+      catch { r = null; }
+      if (!r?.ok) {
+        applyBtn.disabled = false;
+        status.textContent = r?.error || t('No se pudo actualizar. Probá a mano desde la release.');
+        return;
+      }
+      status.textContent = r.message || t('Actualizando… el agente se reinicia solo.');
+      // Esperar a que el agente vuelva con la versión nueva y recargar.
+      const deadline = Date.now() + 180_000;
+      const poll = async () => {
+        try {
+          const h = await api('/api/health');
+          if (h?.version && h.version !== info.current) {
+            status.textContent = t('Actualizado a {latest}. Recargando…', { latest: h.version });
+            setTimeout(() => globalThis.location.reload(), 800);
+            return;
+          }
+        } catch { /* agente reiniciando */ }
+        if (Date.now() < deadline) setTimeout(poll, 3000);
+        else status.textContent = t('La actualización se lanzó; si no vuelve solo, revisá la release.');
+      };
+      setTimeout(poll, 3000);
+    };
+  }
   mount.replaceChildren(banner);
   return banner;
 }

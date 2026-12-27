@@ -2,6 +2,7 @@ package site.knjpro.deck;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.ConnectivityManager;
@@ -65,6 +66,9 @@ public class MainActivity extends Activity {
     private static final String KEY_AGENTS = "agents"; // JSON [{name,url}]
     private static final String KEY_ACTIVE = "activeAgentUrl";
     private static final String KEY_LAST_GOOD = "lastGoodEndpoint"; // fallback USB/Wi-Fi
+    private static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
+    private static final String KEY_UPDATE_DISMISSED = "updateDismissedVersion";
+    private static final long UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000;
 
     private static class Agent {
         final String name;
@@ -147,6 +151,7 @@ public class MainActivity extends Activity {
         watchNetwork();
         fullscreen();
 
+        checkForUpdate();
         migrateAgents();
         String saved = activeAgentUrl();
         if (saved == null) {
@@ -376,6 +381,70 @@ public class MainActivity extends Activity {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+
+    // Actualización desde GitHub Releases (v0.16.0): chequeo al abrir
+    // (máx. cada 6 h), aviso si hay APK más nuevo y apertura de la
+    // descarga. Instalar lo confirma Android; acá no se instala solo.
+    private void checkForUpdate() {
+        long last = prefs.getLong(KEY_UPDATE_CHECKED_AT, 0);
+        if (System.currentTimeMillis() - last < UPDATE_CHECK_INTERVAL_MS) return;
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(ReleaseUpdate.LATEST_URL).openConnection();
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                conn.setRequestProperty("User-Agent", "DeckKNJ-Android");
+                if (conn.getResponseCode() != 200) return;
+                StringBuilder body = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) body.append(line);
+                }
+                prefs.edit().putLong(KEY_UPDATE_CHECKED_AT,
+                    System.currentTimeMillis()).apply();
+                ReleaseUpdate update = ReleaseUpdate.parse(body.toString());
+                String current = currentVersionName();
+                if (update == null || current == null || !update.isNewerThan(current)) return;
+                if (update.latest.equals(prefs.getString(KEY_UPDATE_DISMISSED, null))) return;
+                handler.post(() -> showUpdateDialog(update, current));
+            } catch (Exception ignored) {
+                // Sin red o GitHub caído: se reintenta en el próximo arranque
+                // pasado el intervalo; nunca bloquea el panel.
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private String currentVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void showUpdateDialog(ReleaseUpdate update, String current) {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.update_title)
+            .setMessage(getString(R.string.update_message, update.latest, current))
+            .setPositiveButton(R.string.update_download, (dialog, which) -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(update.apkUrl)));
+                } catch (Exception ignored) {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse(ReleaseUpdate.RELEASES_URL)));
+                }
+            })
+            .setNegativeButton(R.string.update_later, (dialog, which) ->
+                prefs.edit().putString(KEY_UPDATE_DISMISSED, update.latest).apply())
+            .show();
     }
 
     private void onConnectionLost() {

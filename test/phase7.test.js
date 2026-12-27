@@ -109,8 +109,8 @@ function startObsMock({ password = 'secreto-obs' } = {}) {
   });
 }
 
-test('v0.15.1: 105 widgets y registro válido', () => {
-  assert.equal(VERSION, '0.15.1');
+test('v0.16.0: 105 widgets y registro válido', () => {
+  assert.equal(VERSION, '0.16.0');
   assert.equal(WIDGETS.length, 105);
   for (const id of ['obs-scene', 'obs-record', 'obs-stream', 'obs-mic',
     'audio-control', 'local-ai-sessions', 'knj-status']) {
@@ -331,11 +331,11 @@ test('API fase 7: rutas con token, estados honestos y config-info admin', async 
   } finally { close(); }
 });
 
-test('i18n: 13 idiomas, UI principal completa 270 claves, RTL árabe', async () => {
+test('i18n: 13 idiomas, UI principal completa 277 claves, RTL árabe', async () => {
   const i18n = await import('../public/js/i18n.js');
   assert.equal(i18n.LANGS.length, 13);
   const keys = Object.keys(i18n.TRANSLATIONS.en);
-  assert.equal(keys.length, 270);
+  assert.equal(keys.length, 277);
   for (const lang of i18n.LANGS.slice(1)) {
     const dict = i18n.TRANSLATIONS[lang];
     assert.deepEqual(Object.keys(dict).sort(), [...keys].sort(), lang);

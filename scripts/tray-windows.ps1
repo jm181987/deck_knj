@@ -4,6 +4,24 @@ $ErrorActionPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path "$root\src\agent.js")) { $root = $PSScriptRoot }
 $node = if (Test-Path "$root\node\node.exe") { "$root\node\node.exe" } else { 'node' }
+# Una sola bandeja: si hay otra (ej. tras actualizar en silencio), se
+# cierra la vieja verificando que sea este mismo script.
+$pidFile = "$root\data\tray.pid"
+try {
+  if (Test-Path $pidFile) {
+    $oldPid = [int](Get-Content $pidFile -ErrorAction Stop)
+    if ($oldPid -ne $PID) {
+      $old = Get-CimInstance Win32_Process -Filter "ProcessId=$oldPid" -ErrorAction SilentlyContinue
+      if ($old -and $old.CommandLine -like '*tray-windows.ps1*') {
+        Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+} catch {}
+try {
+  New-Item -ItemType Directory -Force "$root\data" | Out-Null
+  Set-Content -Path $pidFile -Value $PID
+} catch {}
 $proc = Start-Process -FilePath $node -ArgumentList 'src\agent.js' -WorkingDirectory $root -WindowStyle Hidden -PassThru
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing

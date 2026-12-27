@@ -18,7 +18,7 @@ import { AutomationStore, ruleView, AUTOMATION_ENV_VARS } from './automation.js'
 import { MqttClient, loadMqttConfig, MQTT_ENV_VARS } from './mqtt.js';
 import { HomeAssistant, loadHaConfig, HA_ENV_VARS } from './homeassistant.js';
 import { StatsHistory } from './history.js';
-import { UpdateChecker } from './update.js';
+import { AutoUpdater, UpdateChecker, updateConfigFromEnv } from './update.js';
 import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
 import { ObsClient, ObsConfigStore, loadObsConfig, normalizeObsSettings,
@@ -36,7 +36,7 @@ import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.15.1';
+export const VERSION = '0.16.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -68,7 +68,9 @@ export function isPrivateHost(hostname) {
 }
 
 export function createAgent({ dataDir = null, env = {}, publicMode = null, adminToken = undefined,
-  updateFetch = null, controlExec = null, processName = null,
+  updateFetch = null, updateSpawn = null, updateExec = null,
+  updateRestart = null, updateExit = null,
+  controlExec = null, processName = null,
   pingLookup = null, pingConnect = null, controlPlatform = process.platform } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
@@ -89,7 +91,19 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Histórico de stats (última hora) y aviso de actualización.
   const history = new StatsHistory(dir);
   history.start(() => collectStats());
-  const updateChecker = new UpdateChecker({ current: VERSION, fetchImpl: updateFetch });
+  const updateCfg = updateConfigFromEnv(env);
+  const updateChecker = new UpdateChecker({
+    current: VERSION, fetchImpl: updateFetch,
+    enabled: updateCfg.enabled, intervalMs: updateCfg.intervalMs,
+    cacheMs: updateCfg.intervalMs,
+  });
+  const autoUpdater = new AutoUpdater({
+    checker: updateChecker, current: VERSION,
+    platform: controlPlatform, publicMode: runtime.publicMode,
+    fetchImpl: updateFetch, downloadDir: join(dir, 'updates'),
+    rootDir: ROOT, spawnImpl: updateSpawn, execImpl: updateExec,
+    restartImpl: updateRestart, env,
+  });
   // Paneles conectados por SSE: al guardar config se les avisa al instante.
   // Cada cliente guarda su identidad para dirigir el evento config solo a
   // los paneles afectados por el layout que cambió (v0.9.0).
@@ -430,7 +444,30 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         stats, webhooks: auth.webhookValues(), history: history.view() });
     }
     if (path === '/api/update' && method === 'GET') {
-      return json(res, 200, await updateChecker.check());
+      return json(res, 200, await autoUpdater.status({ admin: isAdmin(req) }));
+    }
+    if (path === '/api/update/check' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      await updateChecker.check({ force: true });
+      return json(res, 200, await autoUpdater.status({ admin: true }));
+    }
+    // Actualizar desde la release: solo admin y nunca en público
+    // (AutoUpdater devuelve 403 en servidor/Coolify: ahí manda deploy).
+    if (path === '/api/update/apply' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin puede actualizar' });
+      const result = await autoUpdater.apply();
+      const { status, ...body } = result;
+      json(res, status || 200, body);
+      if (result.ok && result.restartAgent) {
+        // Dar tiempo a que la respuesta llegue y salir: el instalador
+        // (Windows) o el gestor de servicios/helper relanza el agente.
+        setTimeout(() => {
+          try { obs.close(); } catch { /* ya cerrado */ }
+          server.close(() => {});
+          (updateExit || (() => process.exit(0)))();
+        }, 600).unref?.();
+      }
+      return;
     }
     if (path === '/api/ping' && method === 'GET') {
       const result = await pingHost(
@@ -801,13 +838,14 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
-  server.on('close', () => obs.close()); // soltar la conexión OBS persistente
+  server.on('close', () => { obs.close(); updateChecker.stop(); });
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
-    ai, automation, mqtt, ha, history, updateChecker, obs, obsConfigStore, knjStatus };
+    ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { server, auth, runtime } = createAgent({ env: process.env });
+  const { server, auth, runtime, updateChecker } = createAgent({ env: process.env });
+  updateChecker.start(); // chequeo al arrancar + periódico (GitHub Releases)
   server.listen(runtime.port, runtime.host, () => {
     console.log(`Deck KNJ v${VERSION} — agente en marcha${runtime.publicMode ? ' (modo público)' : ''}`);
     if (runtime.publicMode) {

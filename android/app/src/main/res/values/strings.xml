@@ -19,4 +19,8 @@
     <string name="remove_agent">Quitar este agente</string>
     <string name="camera_denied">Sin permiso de cámara no se puede leer el QR. Aceptalo o escribí la URL y el código a mano.</string>
     <string name="scan_failed">No se pudo abrir el lector QR en este teléfono. Escribí la URL y el código a mano.</string>
+    <string name="update_title">Hay una actualización de Deck KNJ</string>
+    <string name="update_message">Versión %1$s disponible (tenés %2$s). Se abre la descarga del APK; Android te pide confirmar la instalación.</string>
+    <string name="update_download">Descargar APK</string>
+    <string name="update_later">Ahora no</string>
 </resources>

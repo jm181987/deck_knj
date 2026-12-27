@@ -21,7 +21,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Agente macOS | 🟡 | Zip con `start-deck.command` + LaunchAgent; falta app de barra de menú |
 | Icono bandeja/menú + ajustes en navegador | 🟡 | Editor en navegador sí; bandeja no (vía: app nativa Tauri/nativa por SO, parcial honesto) |
 | Instalador sin terminal / script de instalación | 🟡 | Paquetes por SO desde `scripts/package.sh`/CI + guía `docs/INSTALACION.md`; requiere Node ≥18 y falta firma |
-| Actualizaciones del agente | 🟡 | Coolify auto-despliega; panel/editor avisan release nueva de GitHub con instrucciones, sin auto-instalar en local |
+| Actualizaciones del agente | 🟡 | v0.16.0: chequeo al arrancar + periódico (ETag/caché, configurable/desactivable), banner con «Actualizar ahora» solo admin local; Windows instala el .exe en silencio verificando SHA-256 (SHA256SUMS.txt), Linux/macOS instala el paquete con backup; Coolify por deploy; falta verificar en Windows real y que la release traiga SHA256SUMS.txt |
 | Sin cuenta, sin nube, sin root | ✅ | Pairing local + token por teléfono |
 | Deploy en servidor propio (Coolify) | ✅ | Extra de Deck KNJ, no está en la referencia |
 
@@ -40,7 +40,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | App iOS nativa | ⬜ | |
 | Multi-teléfono, cada uno con su layout | ✅ | Layout propio por dispositivo o compartido, editor elige cuál edita, SSE dirigido sin refresh |
 | Un teléfono entre varias PC emparejadas | ✅ | App Android guarda varios agentes y cambia entre ellos (falta prueba en teléfono real) |
-| Actualización de la app desde el panel | 🟡 | PWA se actualiza sola y hay aviso de release nueva; APK no se auto-actualiza |
+| Actualización de la app desde el panel | 🟡 | PWA se actualiza sola; v0.16.0 la app Android chequea la release, avisa y abre la descarga del APK (instala Android con su permiso); falta verificar en teléfono real |
 | Teclas de volumen para cambiar página | ✅ | En la app Android (falta prueba en teléfono real) |
 
 ## Editor visual
