@@ -75,7 +75,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Router LLM local | 🟡 | Cualquier endpoint OpenAI-compatible local (Ollama/LM Studio) como proveedor; router entre modelos no |
 | Media: ahora suena, radio por internet | ✅ | Radio con stream configurable; ahora suena vía Media Session donde se expone, honesto si no |
 | Audio por aplicación, micrófono | 🟡 | Volumen de salida + mute de micrófono de la PC local por SO; Windows v0.13.0 WASAPI: nivel exacto, mute mic y volumen/mute por aplicación (falta verificar en Windows real); audio por aplicación en Linux/macOS falta |
-| OBS y controles de sistema | 🟡 | OBS vía obs-websocket v5 propio: escenas, grabar, stream, mute mic; v0.15.0 configuración desde el editor (host/puerto/contraseña/TLS, guardar/probar, estado y escena, clave solo en el agente, entorno como respaldo); falta verificar contra OBS real |
+| OBS y controles de sistema | 🟡 | OBS vía obs-websocket v5 propio: escenas, grabar, stream, mute mic; v0.15.0 configuración desde el editor (host/puerto/contraseña/TLS, guardar/probar, estado y escena, clave solo en el agente, entorno como respaldo), v0.15.1 conexión persistente única multiplexada con coalescing/caché y reconexión con backoff; falta verificar contra OBS real |
 | Atajos de app/URL, combinaciones de teclas, macros | ✅ | Combinaciones solo local con allowlist del dueño y comandos fijos por SO |
 | Control de PC con botones | 🟡 | v0.14.0 catálogo integrado (bloquear/suspender/apagar/reiniciar con confirmación, captura, apps, escritorio, media/volumen/mic) con selector en editor y macro multi-selección, solo agente local; falta verificar en Windows real |
 | Clima, calendarios, menciones Slack, horarios de oración | 🟡 | Clima, calendario y oración (Aladhan sin clave) sí; Slack no |

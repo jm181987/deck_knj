@@ -327,6 +327,20 @@ function asyncWidget(icon, title, load, ttlSec = 300) {
 }
 
 
+// Estado OBS compartido entre widgets (v0.15.1): una sola lectura en
+// vuelo + caché corta; los ticks no disparan pedidos ni conexiones.
+let obsStateFlight = null;
+let obsStateCache = null;
+function obsState(ctx, force = false) {
+  if (!force && obsStateCache && Date.now() - obsStateCache.at < 2000) {
+    return Promise.resolve(obsStateCache.value);
+  }
+  if (obsStateFlight) return obsStateFlight;
+  obsStateFlight = ctx.api('/api/obs/state')
+    .then((r) => { obsStateCache = { at: Date.now(), value: r }; return r; })
+    .finally(() => { obsStateFlight = null; });
+  return obsStateFlight;
+}
 function obsErrorText(obs) {
   if (obs?.configured === false) return t('Sin OBS configurado: configuralo en el editor → OBS.');
   return obs?.error || t('OBS desconectado: revisá la conexión en el editor → OBS.');
@@ -334,8 +348,8 @@ function obsErrorText(obs) {
 function obsToggleWidget(icon, title, action, isOn, timecodeOf) {
   return { mount(el, ctx) {
     let alive = true;
-    const draw = async () => {
-      const r = await ctx.api('/api/obs/state');
+    const draw = async (force = false) => {
+      const r = await obsState(ctx, force);
       if (!alive) return;
       const obs = r.obs || r;
       if (!obs.ok) {
@@ -350,7 +364,7 @@ function obsToggleWidget(icon, title, action, isOn, timecodeOf) {
         const res = await ctx.api('/api/obs/action', { method: 'POST',
           body: JSON.stringify({ action }) });
         ctx.toast(res.ok ? res.label : (res.error || t('No se pudo')));
-        draw();
+        draw(true);
       };
     };
     draw();
@@ -1933,8 +1947,8 @@ export const RENDERERS = {
   'obs-scene': {
     mount(el, ctx) {
       let alive = true;
-      const draw = async () => {
-        const r = await ctx.api('/api/obs/state');
+      const draw = async (force = false) => {
+        const r = await obsState(ctx, force);
         if (!alive) return;
         const obs = r.obs || r;
         if (!obs.ok) {
@@ -1949,7 +1963,7 @@ export const RENDERERS = {
           const res = await ctx.api('/api/obs/action', { method: 'POST',
             body: JSON.stringify({ action: 'scene', scene: b.dataset.scene }) });
           ctx.toast(res.ok ? res.label : (res.error || t('No se pudo')));
-          draw();
+          draw(true);
         });
       };
       draw();
@@ -1964,8 +1978,8 @@ export const RENDERERS = {
   'obs-mic': {
     mount(el, ctx) {
       let alive = true;
-      const draw = async () => {
-        const r = await ctx.api('/api/obs/state');
+      const draw = async (force = false) => {
+        const r = await obsState(ctx, force);
         if (!alive) return;
         const obs = r.obs || r;
         if (!obs.ok) {
@@ -1985,7 +1999,7 @@ export const RENDERERS = {
           const res = await ctx.api('/api/obs/action', { method: 'POST',
             body: JSON.stringify({ action: 'mute-toggle', input: mic.name }) });
           ctx.toast(res.ok ? res.label : (res.error || t('No se pudo')));
-          draw();
+          draw(true);
         };
       };
       draw();

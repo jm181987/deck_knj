@@ -109,8 +109,8 @@ function startObsMock({ password = 'secreto-obs' } = {}) {
   });
 }
 
-test('v0.15.0: 105 widgets y registro válido', () => {
-  assert.equal(VERSION, '0.15.0');
+test('v0.15.1: 105 widgets y registro válido', () => {
+  assert.equal(VERSION, '0.15.1');
   assert.equal(WIDGETS.length, 105);
   for (const id of ['obs-scene', 'obs-record', 'obs-stream', 'obs-mic',
     'audio-control', 'local-ai-sessions', 'knj-status']) {
@@ -169,6 +169,7 @@ test('OBS: auth, estado, escenas, grabar/stream/mute contra mock v5', async () =
     assert.equal(denied.ok, false);
     assert.match(denied.error, /editor → OBS/);
     assert.ok(!JSON.stringify(obs.status()).includes('secreto-obs'));
+    obs.close(); sinClave.close();
   } finally { mock.server.close(); }
   const sinConfig = new ObsClient(loadObsConfig({}));
   assert.equal((await sinConfig.state()).configured, false);

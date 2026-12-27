@@ -401,7 +401,7 @@ test('API fase 5: reglas admin, webhook con secreto, HA/MQTT sin filtrar claves'
   };
   try {
     const health = await call('/api/health');
-    assert.equal(health.body.version, '0.15.0');
+    assert.equal(health.body.version, '0.15.1');
     // Crear regla webhook -> notify (localhost = admin en modo local).
     const created = await call('/api/automation/rules', { method: 'POST',
       body: JSON.stringify({ name: 'Aviso externo',

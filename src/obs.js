@@ -208,25 +208,62 @@ export function obsAuth(password, salt, challenge) {
 }
 
 let reqSeq = 0;
+const CONNECTION_CODES = new Set(['conexion', 'cerrada', 'handshake', 'timeout-conexion', 'sin-clave', 'config-cambiada']);
+const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
+// Cliente OBS con UNA conexión persistente (v0.15.1): antes cada
+// operación/widget abría un socket obs-websocket nuevo y los ticks
+// multiplicaban puertos efímeros («se queda conectando varios
+// puertos»). Ahora se conecta e identifica una vez, los requests se
+// multiplexan por requestId sobre el mismo socket, state()/probe()
+// concurrentes se coalescen con caché corta, y solo se reconecta
+// (con backoff) si la conexión se cae o cambia la configuración.
 export class ObsClient {
-  constructor(config, { timeoutMs = 6000 } = {}) {
+  constructor(config, { timeoutMs = 6000, cacheMs = 2000,
+    reconnectBaseMs = 500, reconnectMaxMs = 30000 } = {}) {
     this.config = config;
     this.timeoutMs = timeoutMs;
+    this.cacheMs = cacheMs;
+    this.reconnectBaseMs = reconnectBaseMs;
+    this.reconnectMaxMs = reconnectMaxMs;
     this.lastError = null;
     this.connected = false;
     this.currentScene = null;
     this.checkedAt = null;
+    this.socket = null;
+    this.parser = null;
+    this.pending = new Map();
+    this.connectPromise = null;
+    this.generation = 0;
+    this.backoffMs = reconnectBaseMs;
+    this.retryAt = 0;
+    this.statePromise = null;
+    this.stateCache = null;
+    this.probePromise = null;
+    this.probeCache = null;
   }
   get configured() { return Boolean(this.config?.url); }
-  // Reconexión sin reiniciar el agente: la próxima sesión usa la config
-  // nueva (cada operación abre su socket obs-websocket v5).
+  // Cambiar config cierra limpio el socket anterior; la próxima
+  // operación abre una sola conexión nueva con la config nueva.
   setConfig(config) {
+    this.generation += 1;
+    this.closeSocket(new Error('La configuración de OBS cambió.'));
     this.config = config;
     this.connected = false;
     this.currentScene = null;
     this.lastError = null;
     this.checkedAt = null;
+    this.backoffMs = this.reconnectBaseMs;
+    this.retryAt = 0;
+    this.statePromise = null;
+    this.stateCache = null;
+    this.probePromise = null;
+    this.probeCache = null;
+  }
+  close() {
+    this.generation += 1;
+    this.closeSocket(new Error('Cliente OBS cerrado.'));
+    this.connected = false;
   }
   status() {
     if (!this.config) {
@@ -242,73 +279,113 @@ export class ObsClient {
       hasPassword: Boolean(this.config.password),
       currentScene: this.currentScene, lastError: this.lastError,
       checkedAt: this.checkedAt,
-      ...(this.lastError ? { error: this.lastError } : {}) };
-  }
-  // Prueba de conexión (sin guardar si se pasa otra config): identifica
-  // contra obs-websocket y lee la escena actual.
-  async probe(config = this.config) {
-    const client = config === this.config ? this : new ObsClient(config, { timeoutMs: this.timeoutMs });
-    const result = await client.guard(() => client.session(async (request) => {
-      const [version, sceneList] = await Promise.all([
-        request('GetVersion').catch(() => ({})),
-        request('GetSceneList'),
-      ]);
-      return {
-        configured: true, connected: true,
-        host: client.config.hostname, port: client.config.port,
-        tls: Boolean(client.config.tls), source: client.config.source || 'panel',
-        hasPassword: Boolean(client.config.password),
-        obsVersion: version.obsVersion || null,
-        obsWebSocketVersion: version.obsWebSocketVersion || null,
-        currentScene: sceneList.currentProgramSceneName || null,
-        scenes: (sceneList.scenes || []).map((s) => s.sceneName).filter(Boolean),
-      };
-    }));
-    if (client === this) {
-      this.connected = Boolean(result.ok);
-      this.currentScene = result.currentScene || null;
-      this.checkedAt = new Date().toISOString();
-    }
-    return result.ok ? result : { ...result, connected: false };
+      ...(this.lastError && !this.connected ? { error: this.lastError } : {}) };
   }
 
-  // Abre conexión, identifica (op 1), corre fn(request) y cierra.
-  // request(type, data) -> responseData o tira {code,error}.
-  async session(fn) {
-    if (!this.configured) {
-      const e = new Error(this.status().error); e.code = 'sin-configurar'; throw e;
+  closeSocket(err) {
+    const socket = this.socket;
+    this.socket = null;
+    this.parser = null;
+    this.connectPromise = null;
+    const pending = [...this.pending.values()];
+    this.pending.clear();
+    for (const p of pending) { clearTimeout(p.timer); p.reject(err); }
+    if (socket && !socket.destroyed) {
+      try {
+        const frame = encodeFrame('');
+        frame[0] = 0x88; // close
+        socket.write(frame);
+        socket.end(() => socket.destroy());
+      } catch { /* ya estaba caído */ }
+      // No esperar el cierre del otro lado para soltar el puerto.
+      const t = setTimeout(() => socket.destroy(), 250);
+      t.unref?.();
     }
-    const url = new URL(this.config.url);
+  }
+
+  // La conexión se cayó: rechazar pendientes, invalidar caché y
+  // programar el próximo intento con backoff (sin abrir sockets en
+  // loop: hasta retryAt se devuelve el error cacheado).
+  dropConnection(err, socket) {
+    if (socket && this.socket !== socket) return;
+    const wasConnected = this.connected || Boolean(this.socket);
+    this.socket = null;
+    this.parser = null;
+    this.connectPromise = null;
+    this.connected = false;
+    this.stateCache = null;
+    this.probeCache = null;
+    const pending = [...this.pending.values()];
+    this.pending.clear();
+    for (const p of pending) { clearTimeout(p.timer); p.reject(err); }
+    if (wasConnected) {
+      this.lastError = err.message;
+      this.checkedAt = new Date().toISOString();
+      this.retryAt = Date.now() + this.backoffMs;
+      this.backoffMs = Math.min(this.backoffMs * 2, this.reconnectMaxMs);
+    }
+    if (socket && !socket.destroyed) socket.destroy();
+  }
+
+  ensureConnected() {
+    if (!this.configured) {
+      const e = new Error(this.status().error); e.code = 'sin-configurar';
+      return Promise.reject(e);
+    }
+    if (this.socket && this.connected) return Promise.resolve();
+    if (this.connectPromise) return this.connectPromise;
+    if (Date.now() < this.retryAt) {
+      const e = new Error(this.lastError || 'OBS no respondió. Reintentando en unos segundos.');
+      e.code = 'conexion';
+      return Promise.reject(e);
+    }
+    const generation = this.generation;
+    this.connectPromise = this.openSocket(generation).then(() => {
+      if (generation === this.generation) this.connectPromise = null;
+    }, (err) => {
+      if (generation === this.generation) this.connectPromise = null;
+      throw err;
+    });
+    return this.connectPromise;
+  }
+
+  openSocket(generation) {
+    const config = this.config;
+    const url = new URL(config.url);
     const secure = url.protocol === 'wss:';
     const port = Number(url.port) || (secure ? 443 : 80);
     const host = url.hostname;
-    const socket = secure
-      ? tlsConnect({ host, port, servername: host })
-      : netConnect({ host, port });
-    const parser = new FrameParser();
-    const pending = new Map();
-    let identified = null;
-    let handshakeDone = false;
-    let headBuf = Buffer.alloc(0);
-    const failAll = (err) => {
-      for (const p of pending.values()) p.reject(err);
-      pending.clear();
-
-    };
-    const sendJson = (obj) => socket.write(encodeFrame(JSON.stringify(obj)));
-    const result = await new Promise((resolve, reject) => {
+    return new Promise((resolve, reject) => {
+      const socket = secure
+        ? tlsConnect({ host, port, servername: host })
+        : netConnect({ host, port });
+      // Ref mientras conecta/hay pedidos en vuelo; idle se unref-ea
+      // para no retener el proceso (el agente vive por su HTTP).
+      this.socket = socket;
+      this.parser = new FrameParser();
+      let handshakeDone = false;
+      let settled = false;
+      let headBuf = Buffer.alloc(0);
       const timer = setTimeout(() => {
-        const e = new Error('OBS no respondió a tiempo.'); e.code = 'timeout';
-        socket.destroy(); reject(e);
+        const e = new Error('OBS no respondió a tiempo al conectar.');
+        e.code = 'timeout-conexion';
+        this.dropConnection(e, socket);
+        if (!settled) { settled = true; reject(e); }
       }, this.timeoutMs);
-      const done = (fn2, v) => { clearTimeout(timer); socket.destroy(); fn2(v); };
+      timer.unref?.();
+      const fail = (err) => {
+        clearTimeout(timer);
+        this.dropConnection(err, socket);
+        if (!settled) { settled = true; reject(err); }
+      };
       socket.on('error', (err) => {
         const e = new Error(`No se pudo conectar a OBS (${err.code || err.message}).`);
-        e.code = 'conexion'; failAll(e); done(reject, e);
+        e.code = 'conexion';
+        fail(e);
       });
       socket.on('close', () => {
         const e = new Error('OBS cerró la conexión.'); e.code = 'cerrada';
-        failAll(e);
+        fail(e);
       });
       socket.on('connect', () => {
         const key = randomBytes(16).toString('base64');
@@ -320,13 +397,8 @@ export class ObsClient {
           'Sec-WebSocket-Protocol: obswebsocket.json', '', '',
         ].join('\r\n'));
       });
-      identified = { resolve: () => {} };
-      const request = (requestType, requestData = {}) => new Promise((res, rej) => {
-        const requestId = `deck-${++reqSeq}`;
-        pending.set(requestId, { resolve: res, reject: rej });
-        sendJson({ op: 6, d: { requestType, requestId, requestData } });
-      });
       socket.on('data', (chunk) => {
+        if (generation !== this.generation || this.socket !== socket) return;
         if (!handshakeDone) {
           headBuf = Buffer.concat([headBuf, chunk]);
           const idx = headBuf.indexOf('\r\n\r\n');
@@ -334,17 +406,23 @@ export class ObsClient {
           const head = headBuf.subarray(0, idx).toString('utf8');
           if (!/^HTTP\/1\.1 101/.test(head)) {
             const e = new Error('OBS rechazó el handshake WebSocket.');
-            e.code = 'handshake'; done(reject, e); return;
+            e.code = 'handshake'; fail(e); return;
           }
           handshakeDone = true;
           chunk = headBuf.subarray(idx + 4);
           headBuf = Buffer.alloc(0);
           if (!chunk.length) return;
         }
-        for (const msg of parser.push(chunk)) {
+        for (const msg of this.parser.push(chunk)) {
           if (msg.type === 'ping') {
             const pong = encodeFrame('');
-            pong[0] = 0x8a; socket.write(pong); continue;
+            pong[0] = 0x8a;
+            try { socket.write(pong); } catch { /* se cae solo */ }
+            continue;
+          }
+          if (msg.type === 'close') {
+            const e = new Error('OBS cerró la conexión.'); e.code = 'cerrada';
+            fail(e); return;
           }
           if (msg.type !== 'text') continue;
           let parsed;
@@ -353,23 +431,35 @@ export class ObsClient {
           if (op === 0) { // Hello
             const identify = { rpcVersion: 1 };
             if (d?.authentication) {
-              if (!this.config.password) {
+              if (!config.password) {
                 const e = new Error('OBS pide contraseña: cargala en el editor → OBS.');
-                e.code = 'sin-clave'; done(reject, e); return;
+                e.code = 'sin-clave'; fail(e); return;
               }
               identify.authentication = obsAuth(
-                this.config.password,
-                d.authentication.salt, d.authentication.challenge);
+                config.password, d.authentication.salt, d.authentication.challenge);
             }
-            sendJson({ op: 1, d: identify });
-          } else if (op === 2) { // Identified
-            identified.resolve();
-            Promise.resolve(fn(request)).then(
-              (v) => done(resolve, v), (e) => done(reject, e));
-          } else if (op === 7) { // RequestResponse
-            const p = pending.get(d?.requestId);
+            socket.write(encodeFrame(JSON.stringify({ op: 1, d: identify })));
+          } else if (op === 2) { // Identified: conexión lista y reutilizable
+            clearTimeout(timer);
+            this.connected = true;
+            this.lastError = null;
+            this.backoffMs = this.reconnectBaseMs;
+            this.retryAt = 0;
+            this.checkedAt = new Date().toISOString();
+            if (!this.pending.size) socket.unref?.();
+            if (!settled) { settled = true; resolve(); }
+          } else if (op === 5) { // Eventos: escena actual sin pedir estado
+            if (d?.eventType === 'CurrentProgramSceneChanged') {
+              this.currentScene = d.eventData?.sceneName || this.currentScene;
+              this.stateCache = null;
+              this.probeCache = null;
+            }
+          } else if (op === 7) { // RequestResponse multiplexado
+            const p = this.pending.get(d?.requestId);
             if (!p) continue;
-            pending.delete(d.requestId);
+            this.pending.delete(d.requestId);
+            if (!this.pending.size && this.connected) socket.unref?.();
+            clearTimeout(p.timer);
             if (d.requestStatus?.result) p.resolve(d.responseData || {});
             else {
               const e = new Error(d.requestStatus?.comment
@@ -381,41 +471,125 @@ export class ObsClient {
         }
       });
     });
-    this.lastError = null;
-    return result;
+  }
+
+  // Un request sobre la conexión persistente. Timeout por request:
+  // rechaza solo ese pedido, no mata el socket.
+  async request(requestType, requestData = {}) {
+    await this.ensureConnected();
+    const socket = this.socket;
+    if (!socket || socket.destroyed) {
+      const e = new Error('OBS cerró la conexión.'); e.code = 'cerrada';
+      throw e;
+    }
+    socket.ref?.();
+    return new Promise((resolve, reject) => {
+      const requestId = `deck-${++reqSeq}`;
+      const timer = setTimeout(() => {
+        this.pending.delete(requestId);
+        if (!this.pending.size && this.connected) socket.unref?.();
+        const e = new Error(`OBS no respondió a ${requestType} a tiempo.`);
+        e.code = 'timeout';
+        reject(e);
+      }, this.timeoutMs);
+      timer.unref?.();
+      this.pending.set(requestId, { resolve, reject, timer });
+      try {
+        socket.write(encodeFrame(JSON.stringify(
+          { op: 6, d: { requestType, requestId, requestData } })));
+      } catch (err) {
+        this.pending.delete(requestId);
+        clearTimeout(timer);
+        const e = new Error(`No se pudo enviar el pedido a OBS (${err.code || err.message}).`);
+        e.code = 'conexion';
+        this.dropConnection(e, socket);
+        reject(e);
+      }
+    });
   }
 
   async guard(fn) {
     try {
       const value = await fn();
-      this.connected = true;
+      if (this.socket) this.connected = true;
       this.checkedAt = new Date().toISOString();
       if (value?.currentScene !== undefined) this.currentScene = value.currentScene;
       return { ok: true, ...value };
     } catch (e) {
-      this.lastError = e.message;
-      this.connected = false;
       this.checkedAt = new Date().toISOString();
+      if (CONNECTION_CODES.has(e.code) || !this.socket) {
+        this.connected = false;
+        this.lastError = e.message;
+      }
       return { ok: false, code: e.code || 'error', error: e.message,
-        configured: this.configured, connected: false };
+        configured: this.configured, connected: this.connected };
     }
   }
 
-  // Estado completo para los widgets: escena actual, lista, grabar/stream/mute.
+  sameConfig(config) {
+    return config === this.config || Boolean(config && this.config
+      && config.url === this.config.url
+      && (config.password || null) === (this.config.password || null));
+  }
+
+  // Prueba de conexión. Con la config vigente reusa la conexión
+  // persistente (coalescida + caché corta); con otra config abre un
+  // cliente temporal y lo cierra al terminar (sin guardar nada).
+  async probe(config = this.config) {
+    if (!this.sameConfig(config)) {
+      const tmp = new ObsClient(config, { timeoutMs: this.timeoutMs, cacheMs: this.cacheMs });
+      try { return await tmp.probe(); } finally { tmp.close(); }
+    }
+    if (this.probePromise) return clone(await this.probePromise);
+    if (this.probeCache && Date.now() - this.probeCache.at < this.cacheMs) {
+      return clone(this.probeCache.value);
+    }
+    this.probePromise = this.guard(async () => {
+      const [version, sceneList] = await Promise.all([
+        this.request('GetVersion').catch(() => ({})),
+        this.request('GetSceneList'),
+      ]);
+      return {
+        configured: true, connected: true,
+        host: this.config.hostname, port: this.config.port,
+        tls: Boolean(this.config.tls), source: this.config.source || 'panel',
+        hasPassword: Boolean(this.config.password),
+        obsVersion: version.obsVersion || null,
+        obsWebSocketVersion: version.obsWebSocketVersion || null,
+        currentScene: sceneList.currentProgramSceneName || null,
+        scenes: (sceneList.scenes || []).map((s) => s.sceneName).filter(Boolean),
+      };
+    }).then((result) => {
+      const value = result.ok ? result : { ...result, connected: false };
+      this.connected = Boolean(result.ok) && Boolean(this.socket);
+      this.currentScene = result.currentScene || this.currentScene;
+      this.checkedAt = new Date().toISOString();
+      if (result.ok) this.probeCache = { at: Date.now(), value };
+      return value;
+    }).finally(() => { this.probePromise = null; });
+    return clone(await this.probePromise);
+  }
+
+  // Estado completo para los widgets, coalescido: los ticks de varios
+  // widgets comparten una sola lectura y la caché corta (~2 s).
   async state() {
     if (!this.configured) return { ok: false, configured: false, error: this.status().error };
-    return this.guard(() => this.session(async (request) => {
+    if (this.statePromise) return clone(await this.statePromise);
+    if (this.stateCache && Date.now() - this.stateCache.at < this.cacheMs) {
+      return clone(this.stateCache.value);
+    }
+    this.statePromise = this.guard(async () => {
       const [sceneList, record, stream, inputs] = await Promise.all([
-        request('GetSceneList'),
-        request('GetRecordStatus').catch(() => ({})),
-        request('GetStreamStatus').catch(() => ({})),
-        request('GetInputList').catch(() => ({ inputs: [] })),
+        this.request('GetSceneList'),
+        this.request('GetRecordStatus').catch(() => ({})),
+        this.request('GetStreamStatus').catch(() => ({})),
+        this.request('GetInputList').catch(() => ({ inputs: [] })),
       ]);
       const mics = [];
       for (const input of (inputs.inputs || []).slice(0, 12)) {
         const kind = String(input.inputKind || '');
         if (!/mic|audio_capture|wasapi_input|coreaudio_input|pulse_input|alsa_input/i.test(kind)) continue;
-        const mute = await request('GetInputMute', { inputName: input.inputName })
+        const mute = await this.request('GetInputMute', { inputName: input.inputName })
           .catch(() => null);
         if (mute) mics.push({ name: input.inputName, muted: Boolean(mute.inputMuted) });
       }
@@ -430,10 +604,14 @@ export class ObsClient {
         streamTimecode: stream.outputTimecode || null,
         mics,
       };
-    }));
+    }).then((value) => {
+      if (value.ok) this.stateCache = { at: Date.now(), value };
+      return value;
+    }).finally(() => { this.statePromise = null; });
+    return clone(await this.statePromise);
   }
 
-  // Acciones cerradas del panel: escena, grabar, stream, mute.
+  // Acciones cerradas del panel sobre la misma conexión.
   async action(body = {}) {
     if (!this.configured) return { ok: false, configured: false, error: this.status().error };
     const kind = String(body.action || '');
@@ -441,29 +619,32 @@ export class ObsClient {
     if (!allowed.includes(kind)) {
       return { ok: false, error: `Acción OBS no permitida: ${kind || '(vacía)'}` };
     }
-    return this.guard(() => this.session(async (request) => {
+    const result = await this.guard(async () => {
       if (kind === 'scene') {
         const sceneName = String(body.scene || '').slice(0, 200);
         if (!sceneName) throw new Error('Falta el nombre de la escena.');
-        await request('SetCurrentProgramScene', { sceneName });
-        return { label: `Escena «${sceneName}» en programa.` };
+        await this.request('SetCurrentProgramScene', { sceneName });
+        this.currentScene = sceneName;
+        return { label: `Escena «${sceneName}» en programa.`, currentScene: sceneName };
       }
       if (kind === 'record-toggle') {
-        const r = await request('ToggleRecord');
+        const r = await this.request('ToggleRecord');
         return { label: r.outputActive ? 'Grabando.' : 'Grabación detenida.',
           recording: Boolean(r.outputActive) };
       }
       if (kind === 'stream-toggle') {
-        const r = await request('ToggleStream');
+        const r = await this.request('ToggleStream');
         return { label: r.outputActive ? 'Transmitiendo.' : 'Transmisión detenida.',
           streaming: Boolean(r.outputActive) };
       }
       const inputName = String(body.input || '').slice(0, 200);
       if (!inputName) throw new Error('Falta el nombre del micrófono.');
-      const r = await request('ToggleInputMute', { inputName });
+      const r = await this.request('ToggleInputMute', { inputName });
       return { label: r.inputMuted ? `«${inputName}» silenciado.` : `«${inputName}» activo.`,
         muted: Boolean(r.inputMuted) };
-    }));
+    });
+    if (result.ok) { this.stateCache = null; this.probeCache = null; }
+    return result;
   }
 }
 export const OBS_ENV = OBS_ENV_VARS;

@@ -972,7 +972,7 @@ async function loadAiConfig() {
     <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
 }
 
-// ---- OBS: configuración desde el editor (v0.15.0) ----
+// ---- OBS: configuración desde el editor (v0.15.1) ----
 let obsHasPassword = false;
 function obsStatusText(obs) {
   if (!obs?.configured) return t('○ Sin configurar: cargá host, puerto y contraseña y tocá Guardar OBS.');

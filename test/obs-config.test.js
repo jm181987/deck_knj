@@ -163,7 +163,9 @@ test('OBS config: entorno como respaldo y guardada manda', async () => {
     const envOnly = loadObsConfig(
       { DECK_OBS_URL: mock.url, DECK_OBS_PASSWORD: PASSWORD }, null, null);
     assert.equal(envOnly.source, 'entorno');
-    assert.equal((await new ObsClient(envOnly).probe()).currentScene, 'Inicio');
+    const envClient = new ObsClient(envOnly);
+    assert.equal((await envClient.probe()).currentScene, 'Inicio');
+    envClient.close();
     const savedWins = loadObsConfig(
       { DECK_OBS_URL: 'ws://10.0.0.9:4455', DECK_OBS_PASSWORD: 'otra' }, null,
       { host: '127.0.0.1', port: mock.port, tls: false, password: PASSWORD });

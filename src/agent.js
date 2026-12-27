@@ -36,7 +36,7 @@ import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.15.0';
+export const VERSION = '0.15.1';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -681,7 +681,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, result.ok ? 200 : 400, result);
     }
     // --- Fase 7: OBS / audio / sesiones locales / estado KNJ ---
-    // Config OBS desde el editor (v0.15.0): solo admin (local o token
+    // Config OBS desde el editor (v0.15.1): solo admin (local o token
     // admin en modo público). La contraseña nunca se devuelve.
     if (path === '/api/obs/config' && method === 'GET') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
@@ -801,6 +801,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
+  server.on('close', () => obs.close()); // soltar la conexión OBS persistente
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
     ai, automation, mqtt, ha, history, updateChecker, obs, obsConfigStore, knjStatus };
 }

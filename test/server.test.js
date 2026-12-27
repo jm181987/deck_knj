@@ -92,7 +92,7 @@ test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(index, /app\.css\?v=0\.10\.0/);
   assert.match(index, /panel\.js\?v=0\.10\.0/);
-  for (const path of ['/', '/css/app.css?v=0.15.0', '/js/panel.js?v=0.15.0', '/sw.js']) {
+  for (const path of ['/', '/css/app.css?v=0.15.1', '/js/panel.js?v=0.15.1', '/sw.js']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('cache-control'), 'no-cache', path);
