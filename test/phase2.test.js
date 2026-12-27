@@ -255,7 +255,7 @@ test('app Android: conexión, QR, reconexión, icono y workflow APK', () => {
   assert.doesNotMatch(manifest, /android.permission.CAMERA/);
   assert.match(manifest, /@mipmap\/ic_launcher/);
   assert.match(read('android/app/build.gradle'), /play-services-code-scanner/);
-  assert.match(read('android/app/build.gradle'), /versionName "0.17.1"/);
+  assert.match(read('android/app/build.gradle'), /versionName "0.18.0"/);
   const workflow = read('.github/workflows/android.yml');
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /upload-artifact/);

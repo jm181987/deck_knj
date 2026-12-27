@@ -77,8 +77,8 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
   const { readFile } = await import('node:fs/promises');
   const read = (p) => readFile(new URL('../public/' + p, import.meta.url), 'utf8');
   const [css, index, editor] = await Promise.all([read('css/app.css'), read('index.html'), read('editor.html')]);
-  assert.match(css, /\.grid\{[^}]*grid-template-columns:repeat\(2,1fr\)/);
-  assert.match(css, /grid-auto-rows:minmax\(var\(--row-h,94px\),1fr\)/);
+  assert.match(css, /\.grid\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(css, /grid-template-rows:repeat\(var\(--fit-rows,1\),minmax\(0,1fr\)\)/);
   assert.match(index, /id="page-name"/);
   assert.match(index, /id="toast"/);
   assert.match(editor, /class="editor-layout"/);
@@ -90,9 +90,9 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
 test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const { readFile } = await import('node:fs/promises');
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(index, /app\.css\?v=0\.17\.1/);
-  assert.match(index, /panel\.js\?v=0\.17\.1/);
-  for (const path of ['/', '/css/app.css?v=0.17.1', '/js/panel.js?v=0.17.1', '/sw.js']) {
+  assert.match(index, /app\.css\?v=0\.18\.0/);
+  assert.match(index, /panel\.js\?v=0\.18\.0/);
+  for (const path of ['/', '/css/app.css?v=0.18.0', '/js/panel.js?v=0.18.0', '/sw.js']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('cache-control'), 'no-cache', path);
@@ -117,7 +117,7 @@ test('vista previa: teléfono realista, orientación y escala por alto', async (
   assert.match(css, /data-orientation="landscape"[^}]*width:844px;height:390px/);
   assert.doesNotMatch(css, /cqi/);
   assert.match(editorJs, /fitPhone/);
-  assert.match(css, /data-orientation="landscape"\] #preview \.grid\{grid-template-columns:repeat\(4,1fr\)/);
+  assert.match(css, /data-orientation="landscape"\] #preview \.grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(editorJs, /deck-preview-orientation/);
 });
 

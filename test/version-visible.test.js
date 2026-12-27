@@ -1,4 +1,4 @@
-// v0.17.1: la versión instalada se ve en editor, panel y bandeja.
+// v0.18.0: la versión instalada se ve en editor, panel y bandeja.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,11 +8,11 @@ import { initVersionBadge, setLang, versionTexts } from '../public/js/i18n.js';
 setLang('es');
 const read = (p) => readFileSync(p, 'utf8');
 
-test('v0.17.1: versionTexts arma badge e instalada/última', () => {
-  assert.equal(VERSION, '0.17.1');
-  assert.deepEqual(versionTexts({ current: '0.17.1', latest: '0.18.0' }), {
-    current: '0.17.1', latest: '0.18.0', badge: 'v0.17.1',
-    info: 'Versión instalada: 0.17.1 · Última: 0.18.0',
+test('v0.18.0: versionTexts arma badge e instalada/última', () => {
+  assert.equal(VERSION, '0.18.0');
+  assert.deepEqual(versionTexts({ current: '0.18.0', latest: '0.19.0' }), {
+    current: '0.18.0', latest: '0.19.0', badge: 'v0.18.0',
+    info: 'Versión instalada: 0.18.0 · Última: 0.19.0',
   });
   // Respaldo /api/health: sin latest, última = instalada.
   assert.equal(versionTexts({ version: VERSION }).info,
@@ -20,7 +20,7 @@ test('v0.17.1: versionTexts arma badge e instalada/última', () => {
   assert.equal(versionTexts(null), null);
 });
 
-test('v0.17.1: initVersionBadge lee /api/update y cae a /api/health', async () => {
+test('v0.18.0: initVersionBadge lee /api/update y cae a /api/health', async () => {
   const badge = {}, info = {};
   const r = await initVersionBadge({
     api: async (p) => p === '/api/update'
@@ -43,7 +43,7 @@ test('v0.17.1: initVersionBadge lee /api/update y cae a /api/health', async () =
   assert.equal(badge2.textContent, `v${VERSION}`);
 });
 
-test('v0.17.1: UI contiene la versión (editor, panel, bandeja) y coincide con health', () => {
+test('v0.18.0: UI contiene la versión (editor, panel, bandeja) y coincide con health', () => {
   const editor = read('public/editor.html');
   assert.match(editor, /id="app-version" class="version-badge"/);
   assert.match(editor, /id="update-info"/);

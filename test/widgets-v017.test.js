@@ -233,7 +233,7 @@ async function apiMock(path, options = {}) {
     { id: 'viaje', name: 'Viaje', enabled: false }] };
   if (path === '/api/obs/state') return { ok: true, obs: obsState };
   if (path === '/api/obs/action') return { ok: true, label: 'Hecho' };
-  if (path === '/api/update') return { ok: true, current: '0.17.1', latest: '0.17.1',
+  if (path === '/api/update') return { ok: true, current: '0.18.0', latest: '0.18.0',
     updateAvailable: false, url: 'https://github.com/jm181987/deck_knj/releases/tag/v0.17.0' };
   return { ok: true };
 }

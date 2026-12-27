@@ -15,8 +15,8 @@ android {
         applicationId "site.knjpro.deck"
         minSdk 21
         targetSdk 34
-        versionCode 15
-        versionName "0.17.1"
+        versionCode 16
+        versionName "0.18.0"
     }
     signingConfigs {
         if (hasKeystore) {

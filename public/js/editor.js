@@ -1,10 +1,10 @@
-import { RENDERERS } from './widgets.js?v=0.17.1';
-import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.17.1';
+import { RENDERERS } from './widgets.js?v=0.18.0';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.18.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.17.1';
-import { iconSvg } from './icons.js?v=0.17.1';
+  widgetHasUserData } from './reorder.js?v=0.18.0';
+import { iconSvg } from './icons.js?v=0.18.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.17.1';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.18.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -27,7 +27,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.17.1').then((m) => {
+import('./i18n-widgets.js?v=0.18.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -388,12 +388,18 @@ function drawPreview() {
     });
   }
   if (!p.widgets.length) {
-    grid.innerHTML = `<div class="widget span-2x2 empty-state">
+    grid.innerHTML = `<div class="widget span-2x2 empty-state" style="grid-column:1/-1;grid-row:1/-1">
       <span class="w-icon big-icon">${iconSvg('layers')}</span>
       <div class="empty-title">${esc(t('Página vacía'))}</div>
       <div class="sub">${esc(t('Agregá módulos desde la paleta de la derecha y ordenalos arrastrando.'))}</div></div>`;
   }
   $('#preview').replaceChildren(grid);
+  // v0.18.0: vista previa fiel al panel: la grilla se ajusta a la caja
+  // real de la pantalla simulada (sin scroll, todo visible), igual que
+  // en el teléfono. El transform de escala no afecta clientWidth/Height.
+  applyGrid(grid, p.widgets.length ? p
+    : { ...p, widgets: [{ span: `${cols}x2` }] },
+  $('#phone-frame').dataset.orientation === 'landscape' ? 'landscape' : 'portrait');
 }
 
 // ---- Apariencia: global, página actual y widget seleccionado ----

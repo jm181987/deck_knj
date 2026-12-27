@@ -3,16 +3,16 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.17.1';
-import frDict from './i18n-fr.js?v=0.17.1';
-import itDict from './i18n-it.js?v=0.17.1';
-import nlDict from './i18n-nl.js?v=0.17.1';
-import plDict from './i18n-pl.js?v=0.17.1';
-import ruDict from './i18n-ru.js?v=0.17.1';
-import jaDict from './i18n-ja.js?v=0.17.1';
-import zhDict from './i18n-zh.js?v=0.17.1';
-import arDict from './i18n-ar.js?v=0.17.1';
-import hiDict from './i18n-hi.js?v=0.17.1';
+import deDict from './i18n-de.js?v=0.18.0';
+import frDict from './i18n-fr.js?v=0.18.0';
+import itDict from './i18n-it.js?v=0.18.0';
+import nlDict from './i18n-nl.js?v=0.18.0';
+import plDict from './i18n-pl.js?v=0.18.0';
+import ruDict from './i18n-ru.js?v=0.18.0';
+import jaDict from './i18n-ja.js?v=0.18.0';
+import zhDict from './i18n-zh.js?v=0.18.0';
+import arDict from './i18n-ar.js?v=0.18.0';
+import hiDict from './i18n-hi.js?v=0.18.0';
 // 13 idiomas de UI principal (v0.10.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md). Arquitectura lista para 25: un archivo
@@ -798,9 +798,9 @@ const ACCENTS = {
 };
 const RADII = { sharp: '6px', soft: '16px', round: '26px' };
 const DENSITIES = {
-  compact: ['6px', '8px 9px', '80px'],
-  normal: ['8px', '10px 11px', '94px'],
-  roomy: ['12px', '14px 15px', '110px'],
+  compact: ['6px', '8px 9px', '80px', '8px', '9px'],
+  normal: ['8px', '10px 11px', '94px', '10px', '11px'],
+  roomy: ['12px', '14px 15px', '110px', '14px', '15px'],
 };
 const FONT_SCALES = { small: '0.88', normal: '1', large: '1.14' };
 const SURFACES = {
@@ -832,7 +832,8 @@ export function appearanceVars(appearance) {
   if (RADII[appearance.radius]) vars['--radius'] = RADII[appearance.radius];
   const density = DENSITIES[appearance.density];
   if (density) {
-    [vars['--grid-gap'], vars['--widget-pad'], vars['--row-h']] = density;
+    [vars['--grid-gap'], vars['--widget-pad'], vars['--row-h'],
+      vars['--widget-pad-y'], vars['--widget-pad-x']] = density;
   }
   if (FONT_SCALES[appearance.fontScale]) {
     vars['--widget-font'] = FONT_SCALES[appearance.fontScale];
@@ -846,7 +847,8 @@ export function appearanceVars(appearance) {
 }
 
 const APPEARANCE_VAR_NAMES = ['--accent', '--accent2', '--accent-soft', '--radius',
-  '--grid-gap', '--widget-pad', '--row-h', '--widget-font',
+  '--grid-gap', '--widget-pad', '--widget-pad-y', '--widget-pad-x',
+  '--row-h', '--widget-font',
   '--widget-bg', '--widget-border', '--widget-blur', '--widget-shadow'];
 
 // Aplica (o limpia, para heredar) las variables en un elemento y marca la

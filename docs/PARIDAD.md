@@ -51,13 +51,14 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop, eliminar módulo en preview/ajustes/Supr con deshacer y confirmación si tiene datos |
 | Redimensionar widgets | ✅ | Grilla fina por página/orientación (4×6, 6×8, 12×6 o a mano) y spans libres hasta 12×8, drag and drop y preview fiel |
-| Plantillas | ✅ | 36 propias con aviso si pisan |
+| Plantillas | ✅ | 40 propias con aviso si pisan |
+| Todo entra en pantalla sin scroll | 🟡 | v0.18.0: filas reales por empaquetado con spans/grilla fina, alto 100dvh con topbar/puntos/banner/safe areas descontados, escala fluida clamp 0,5–1,15 de fuente/padding/botones y recorte interno con ellipsis; previa del editor fiel en vertical/horizontal; verificado cálculo + render headless 40 plantillas × 360×740/390×844/412×915/844×390/768×1024 sin scroll ni widgets fuera; falta verificar en teléfono real de Jorge |
 | Apariencia global/por página/por widget | ✅ | Acento, esquinas, densidad, fuente y superficie con preview en vivo |
 | Smart Stack (varios widgets en un slot) | ✅ | Rotación automática, tap/swipe, indicadores; se arma en ajustes |
 | Cambio automático de página por actividad | ⬜ | |
 | Notificaciones en el panel | ✅ | Toast + vibración por SSE y centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 170 en Deck KNJ v0.17.1)
+## Widgets (~170 en la referencia, 170 en Deck KNJ v0.18.0)
 
 | Familia | Estado | Nota |
 |---|---|---|

@@ -1,7 +1,7 @@
-import { RENDERERS } from './widgets.js?v=0.17.1';
-import { applyGrid, applySpan } from './grid.js?v=0.17.1';
+import { RENDERERS } from './widgets.js?v=0.18.0';
+import { applyGrid, applySpan } from './grid.js?v=0.18.0';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner, initVersionBadge,
-  mountLangSelector, t } from './i18n.js?v=0.17.1';
+  mountLangSelector, t } from './i18n.js?v=0.18.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
@@ -46,6 +46,27 @@ function showPanel() {
   const pairing = $('#pairing'), panel = $('#panel');
   pairing.hidden = true; pairing.style.display = 'none';
   panel.hidden = false; panel.style.display = 'flex';
+}
+
+// v0.18.0: todo entra en pantalla sin scroll. Cada grilla se ajusta a
+// su caja real (alto ya descontados topbar, puntos, banner y safe
+// areas) y se reajusta si la caja cambia: giro, banner de update,
+// barra del navegador móvil, pantalla completa.
+function fitAllGrids() {
+  if (!lastCfg) return;
+  const orientation = window.matchMedia('(orientation: landscape)').matches
+    ? 'landscape' : 'portrait';
+  document.querySelectorAll('#pages .page').forEach((section, i) => {
+    const grid = section.querySelector('.grid');
+    const page = lastCfg.pages[i];
+    if (grid && page) applyGrid(grid, page, orientation);
+  });
+}
+let fitQueued = false;
+function queueFit() {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { fitQueued = false; fitAllGrids(); });
 }
 
 async function loadPanel(fromPairing = false, providedCfg = null) {
@@ -117,6 +138,8 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
   }
   updaters = [...widgetCache.values()].map((e) => e.update).filter(Boolean);
   pagesEl.replaceChildren(...sections);
+  fitAllGrids();
+  queueFit();
   drawDots(cfg.pages.length);
   const target = Math.max(0, Math.min(cfg.pages.length - 1, keepPage));
   if (target > 0) pagesEl.scrollTo({ left: target * pagesEl.clientWidth });
@@ -348,4 +371,13 @@ setTimeout(reportDevice, 3000);
 // Grilla fina: al girar el teléfono se reaplica cols/rows por página.
 window.matchMedia('(orientation: landscape)').addEventListener?.('change', () => {
   if (lastCfg) loadPanel(false, lastCfg);
+  queueFit();
 });
+// Sin scroll en ningún tamaño: si cambia la caja útil (giro, banner,
+// barra del navegador, fullscreen, safe area), la grilla se reajusta.
+window.addEventListener('resize', queueFit);
+window.visualViewport?.addEventListener('resize', queueFit);
+if ('ResizeObserver' in window) {
+  new ResizeObserver(queueFit).observe($('#pages'));
+  new ResizeObserver(queueFit).observe($('#panel'));
+}
