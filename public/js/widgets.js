@@ -327,6 +327,10 @@ function asyncWidget(icon, title, load, ttlSec = 300) {
 }
 
 
+function obsErrorText(obs) {
+  if (obs?.configured === false) return t('Sin OBS configurado: configuralo en el editor → OBS.');
+  return obs?.error || t('OBS desconectado: revisá la conexión en el editor → OBS.');
+}
 function obsToggleWidget(icon, title, action, isOn, timecodeOf) {
   return { mount(el, ctx) {
     let alive = true;
@@ -335,13 +339,13 @@ function obsToggleWidget(icon, title, action, isOn, timecodeOf) {
       if (!alive) return;
       const obs = r.obs || r;
       if (!obs.ok) {
-        el.innerHTML = `${head(icon, title)}<div class="big mid">—</div><div class="sub">${esc(obs.error || t('Sin OBS configurado'))}</div>`;
+        el.innerHTML = `${head(icon, title)}<div class="big mid">—</div><div class="sub">${esc(obsErrorText(obs))}</div>`;
         return;
       }
       const on = isOn(obs);
       el.innerHTML = `${head(icon, title)}
         <button class="big-btn ${on ? 'bad-text' : ''}">${on ? '■' : '●'}</button>
-        <div class="sub">${on ? `${t('Activo')}${timecodeOf(obs) ? ` · ${esc(timecodeOf(obs))}` : ''}` : t('Detenido')}</div>`;
+        <div class="sub">● ${t('OBS conectado')}${obs.currentScene ? ` · ${esc(obs.currentScene)}` : ''}</div><div class="sub">${on ? `${t('Activo')}${timecodeOf(obs) ? ` · ${esc(timecodeOf(obs))}` : ''}` : t('Detenido')}</div>`;
       el.querySelector('button').onclick = async () => {
         const res = await ctx.api('/api/obs/action', { method: 'POST',
           body: JSON.stringify({ action }) });
@@ -1934,11 +1938,11 @@ export const RENDERERS = {
         if (!alive) return;
         const obs = r.obs || r;
         if (!obs.ok) {
-          el.innerHTML = `${head('▣', 'OBS · Escenas')}<div class="big mid">—</div><div class="sub">${esc(obs.error || t('Sin OBS configurado'))}</div>`;
+          el.innerHTML = `${head('▣', 'OBS · Escenas')}<div class="big mid">—</div><div class="sub">${esc(obsErrorText(obs))}</div>`;
           return;
         }
         el.innerHTML = `${head('▣', 'OBS · Escenas')}
-          <div class="sub">${t('En programa')}: <b>${esc(obs.currentScene || '—')}</b></div>
+          <div class="sub">● ${t('OBS conectado')} · ${t('En programa')}: <b>${esc(obs.currentScene || '—')}</b></div>
           <div class="obs-scenes">${(obs.scenes || []).map((name) =>
             `<button data-scene="${esc(name)}" class="${name === obs.currentScene ? 'on' : ''}">${esc(name)}</button>`).join('')}</div>`;
         el.querySelectorAll('[data-scene]').forEach((b) => b.onclick = async () => {
@@ -1965,7 +1969,7 @@ export const RENDERERS = {
         if (!alive) return;
         const obs = r.obs || r;
         if (!obs.ok) {
-          el.innerHTML = `${head('🎙', 'Micrófono OBS')}<div class="big mid">—</div><div class="sub">${esc(obs.error || t('Sin OBS configurado'))}</div>`;
+          el.innerHTML = `${head('🎙', 'Micrófono OBS')}<div class="big mid">—</div><div class="sub">${esc(obsErrorText(obs))}</div>`;
           return;
         }
         const mic = (obs.mics || []).find((m) => !ctx.props.input || m.name === ctx.props.input)
@@ -1976,7 +1980,7 @@ export const RENDERERS = {
         }
         el.innerHTML = `${head('🎙', 'Micrófono OBS')}
           <button class="big-btn">${mic.muted ? '🔇' : '🎙'}</button>
-          <div class="sub">${esc(mic.name)} · ${mic.muted ? t('silenciado') : t('activo')}</div>`;
+          <div class="sub">● ${t('OBS conectado')} · ${esc(mic.name)} · ${mic.muted ? t('silenciado') : t('activo')}</div>`;
         el.querySelector('button').onclick = async () => {
           const res = await ctx.api('/api/obs/action', { method: 'POST',
             body: JSON.stringify({ action: 'mute-toggle', input: mic.name }) });

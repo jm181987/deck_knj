@@ -21,7 +21,8 @@ import { StatsHistory } from './history.js';
 import { UpdateChecker } from './update.js';
 import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
-import { ObsClient, loadObsConfig, OBS_ENV_VARS } from './obs.js';
+import { ObsClient, ObsConfigStore, loadObsConfig, normalizeObsSettings,
+  obsConfigFromSettings, OBS_ENV_VARS } from './obs.js';
 import { audioStatus, audioAction } from './audio.js';
 import { findPcAction, pcActionCatalog, runPcAction } from './pc-actions.js';
 import { localAiSessions, LOCAL_AI_ENV_VARS } from './local-ai.js';
@@ -35,7 +36,7 @@ import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -143,7 +144,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   mqtt.start();
   automation.start();
   // Fase 7: OBS, audio local, sesiones IA locales y estado KNJ.
-  const obs = new ObsClient(loadObsConfig(env, store.config.obs));
+  const obsConfigStore = new ObsConfigStore(dir);
+  const obs = new ObsClient(loadObsConfig(env, store.config.obs, obsConfigStore.settings));
   const knjStatus = new KnjStatus(loadKnjStatusConfig(env, store.config.knj));
 
   const json = (res, status, body) => {
@@ -679,6 +681,50 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, result.ok ? 200 : 400, result);
     }
     // --- Fase 7: OBS / audio / sesiones locales / estado KNJ ---
+    // Config OBS desde el editor (v0.15.0): solo admin (local o token
+    // admin en modo público). La contraseña nunca se devuelve.
+    if (path === '/api/obs/config' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, obs: obs.status() });
+    }
+    if ((path === '/api/obs/config' && method === 'PUT')
+        || (path === '/api/obs/config/test' && method === 'POST')) {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const sameTarget = obs.config
+        && String(body.host || '').trim().replace(/^wss?:\/\//i, '').split('/')[0]
+          .replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1') === obs.config.hostname
+        && Number(body.port || obs.config.port) === obs.config.port
+        && Boolean(body.tls) === Boolean(obs.config.tls);
+      const normalized = normalizeObsSettings(body, {
+        existingPassword: body.password === undefined && sameTarget
+          ? obs.config.password : null,
+      });
+      if (!normalized.ok) {
+        return json(res, 400, { ok: false, errors: normalized.errors,
+          error: normalized.errors.join(' ') });
+      }
+      const config = obsConfigFromSettings(normalized.settings, 'panel');
+      if (path.endsWith('/test')) {
+        const result = await obs.probe(config);
+        return json(res, result.ok ? 200 : 400,
+          { ...result, saved: false, obs: { ...obs.status(), ...result } });
+      }
+      obsConfigStore.save(normalized.settings);
+      obs.setConfig(config);
+      const result = await obs.probe();
+      return json(res, 200, { ok: true, saved: true,
+        connected: Boolean(result.ok), currentScene: result.currentScene || null,
+        ...(result.ok ? {} : { error: result.error }),
+        obs: obs.status() });
+    }
+    if (path === '/api/obs/config' && method === 'DELETE') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      obsConfigStore.clear();
+      obs.setConfig(loadObsConfig(env, store.config.obs, null));
+      return json(res, 200, { ok: true, saved: false, obs: obs.status() });
+    }
     if (path === '/api/obs/status' && method === 'GET') {
       return json(res, 200, { ok: true, obs: obs.status() });
     }
@@ -756,7 +802,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
 
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
-    ai, automation, mqtt, ha, history, updateChecker, obs, knjStatus };
+    ai, automation, mqtt, ha, history, updateChecker, obs, obsConfigStore, knjStatus };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

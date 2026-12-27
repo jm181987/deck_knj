@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { connect as netConnect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 
@@ -8,24 +10,131 @@ import { connect as tlsConnect } from 'node:tls';
 // vive solo en el agente (DECK_OBS_PASSWORD o config local), nunca
 // viaja al panel ni se loguea.
 
-export function loadObsConfig(env = {}, configObs = null) {
-  const raw = env.DECK_OBS_URL || configObs?.url || null;
-  if (!raw) return null;
-  let url;
-  try { url = new URL(String(raw)); } catch { return null; }
-  if (!['ws:', 'wss:'].includes(url.protocol)) return null;
+export const OBS_DEFAULT_HOST = '127.0.0.1';
+export const OBS_DEFAULT_PORT = 4455;
+export const OBS_NOT_CONFIGURED = 'Sin OBS configurado. Configuralo en el editor → OBS (host, puerto y contraseña de obs-websocket).';
+
+const HOST_RE = /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$/;
+const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const IPV6_RE = /^[0-9a-fA-F:]+$/;
+
+function validHost(host) {
+  if (!host || host.length > 253 || /[\s/@\\]/.test(host)) return false;
+  if (IPV4_RE.test(host)) return host.split('.').every((n) => Number(n) <= 255);
+  if (host.includes(':')) return IPV6_RE.test(host) && host.split(':').length >= 3;
+  return HOST_RE.test(host);
+}
+
+// Normaliza lo que carga el dueño en el editor. Acepta host/IP suelto o
+// una URL ws(s):// pegada. password: undefined = conservar la guardada,
+// '' = borrarla, string = reemplazarla. Nunca devuelve la clave en errores.
+export function normalizeObsSettings(input = {}, { existingPassword = null } = {}) {
+  const errors = [];
+  let host = String(input.host ?? OBS_DEFAULT_HOST).trim();
+  let port = input.port === undefined || input.port === null || input.port === ''
+    ? OBS_DEFAULT_PORT : Number(input.port);
+  let tls = Boolean(input.tls);
+  if (/^wss?:\/\//i.test(host)) {
+    try {
+      const url = new URL(host);
+      if (url.username || url.password) errors.push('El host no debe incluir usuario ni contraseña.');
+      host = url.hostname;
+      if (url.port) port = Number(url.port);
+      tls = url.protocol === 'wss:';
+    } catch { errors.push('Host de OBS inválido.'); }
+  }
+  host = host.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+  // host:puerto pegado en un solo campo (no IPv6).
+  const hostPort = host.match(/^([^:]+):(\d{1,5})$/);
+  if (hostPort && !IPV6_RE.test(host)) { host = hostPort[1]; port = Number(hostPort[2]); }
+  if (!validHost(host)) errors.push('Host/IP de OBS inválido: usá una IP o nombre de equipo, sin espacios ni rutas.');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    errors.push('Puerto de OBS inválido: debe ser un entero entre 1 y 65535.');
+  }
+  let password = existingPassword || null;
+  if (input.password !== undefined && input.password !== null) {
+    if (typeof input.password !== 'string' || input.password.length > 512) {
+      errors.push('Contraseña de OBS inválida.');
+    } else password = input.password || null;
+  }
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, settings: { host, port, tls, password } };
+}
+
+export function obsConfigFromSettings(settings, source = 'panel') {
+  if (!settings) return null;
+  const hostForUrl = settings.host.includes(':') ? `[${settings.host}]` : settings.host;
+  const url = `${settings.tls ? 'wss' : 'ws'}://${hostForUrl}:${settings.port}`;
   return {
-    url: url.toString(),
-    host: url.host,
-    password: env.DECK_OBS_PASSWORD
-      || (configObs?.passwordEnv ? env[configObs.passwordEnv] : null)
-      || configObs?.password || null,
+    url, host: `${hostForUrl}:${settings.port}`, hostname: settings.host,
+    port: settings.port, tls: Boolean(settings.tls),
+    password: settings.password || null, source,
   };
 }
+
+function configFromUrl(raw, password, source) {
+  let url;
+  try { url = new URL(String(raw)); } catch { return null; }
+  if (!['ws:', 'wss:'].includes(url.protocol) || !validHost(url.hostname)) return null;
+  const port = Number(url.port) || (url.protocol === 'wss:' ? 443 : 80);
+  return obsConfigFromSettings({
+    host: url.hostname, port, tls: url.protocol === 'wss:', password: password || null,
+  }, source);
+}
+
+// Prioridad: config guardada desde el panel > variables de entorno >
+// config.json legacy. El entorno sigue como respaldo (Coolify/scripts).
+export function loadObsConfig(env = {}, configObs = null, savedSettings = null) {
+  if (savedSettings) {
+    const saved = normalizeObsSettings(savedSettings, {
+      existingPassword: savedSettings.password || null,
+    });
+    if (saved.ok) return obsConfigFromSettings(saved.settings, 'panel');
+  }
+  if (env.DECK_OBS_URL) {
+    return configFromUrl(env.DECK_OBS_URL, env.DECK_OBS_PASSWORD || null, 'entorno');
+  }
+  if (configObs?.url) {
+    const password = env.DECK_OBS_PASSWORD
+      || (configObs.passwordEnv ? env[configObs.passwordEnv] : null)
+      || configObs.password || null;
+    return configFromUrl(configObs.url, password, 'config');
+  }
+  return null;
+}
 export const OBS_ENV_VARS = [
-  ['DECK_OBS_URL', 'URL de obs-websocket v5, ej. ws://192.168.1.10:4455 (OBS → Herramientas → Ajustes de obs-websocket).'],
-  ['DECK_OBS_PASSWORD', 'Contraseña de obs-websocket. Solo en el agente, nunca va al panel.'],
+  ['DECK_OBS_URL', 'Respaldo opcional: URL de obs-websocket v5, ej. ws://192.168.1.10:4455. Normalmente se configura en el editor → OBS.'],
+  ['DECK_OBS_PASSWORD', 'Respaldo opcional: contraseña de obs-websocket. Solo en el agente, nunca va al panel.'],
 ];
+
+// Config guardada desde el editor: archivo propio en el data dir con
+// permisos 0600 (la contraseña vive solo ahí y en memoria del agente).
+export class ObsConfigStore {
+  constructor(dataDir) {
+    this.path = join(dataDir, 'obs.json');
+    this.settings = null;
+    if (existsSync(this.path)) {
+      try {
+        const raw = JSON.parse(readFileSync(this.path, 'utf8'));
+        const normalized = normalizeObsSettings(raw, {
+          existingPassword: raw.password || null,
+        });
+        if (normalized.ok) this.settings = normalized.settings;
+      } catch { this.settings = null; }
+    }
+  }
+  save(settings) {
+    mkdirSync(dirname(this.path), { recursive: true });
+    writeFileSync(this.path, JSON.stringify(settings, null, 2) + '\n', { mode: 0o600 });
+    try { chmodSync(this.path, 0o600); } catch { /* Windows: ACL del usuario */ }
+    this.settings = { ...settings };
+    return this.settings;
+  }
+  clear() {
+    this.settings = null;
+    try { rmSync(this.path, { force: true }); } catch { /* ya no estaba */ }
+  }
+}
 
 // --- Frames WebSocket (exportados para el mock de tests) ---
 export function encodeFrame(text, { mask = true } = {}) {
@@ -105,15 +214,62 @@ export class ObsClient {
     this.config = config;
     this.timeoutMs = timeoutMs;
     this.lastError = null;
+    this.connected = false;
+    this.currentScene = null;
+    this.checkedAt = null;
   }
   get configured() { return Boolean(this.config?.url); }
+  // Reconexión sin reiniciar el agente: la próxima sesión usa la config
+  // nueva (cada operación abre su socket obs-websocket v5).
+  setConfig(config) {
+    this.config = config;
+    this.connected = false;
+    this.currentScene = null;
+    this.lastError = null;
+    this.checkedAt = null;
+  }
   status() {
     if (!this.config) {
-      return { configured: false,
-        error: 'Sin OBS configurado. Cargá DECK_OBS_URL (y DECK_OBS_PASSWORD si tiene clave) en el agente y activá obs-websocket en OBS.' };
+      return { configured: false, connected: false, source: null,
+        host: OBS_DEFAULT_HOST, hostname: OBS_DEFAULT_HOST,
+        port: OBS_DEFAULT_PORT, tls: false, hasPassword: false,
+        currentScene: null, lastError: null, error: OBS_NOT_CONFIGURED };
     }
-    return { configured: true, host: this.config.host,
-      hasPassword: Boolean(this.config.password), lastError: this.lastError };
+    return { configured: true, connected: this.connected,
+      source: this.config.source || 'panel', host: this.config.hostname,
+      hostname: this.config.hostname, port: this.config.port,
+      tls: Boolean(this.config.tls),
+      hasPassword: Boolean(this.config.password),
+      currentScene: this.currentScene, lastError: this.lastError,
+      checkedAt: this.checkedAt,
+      ...(this.lastError ? { error: this.lastError } : {}) };
+  }
+  // Prueba de conexión (sin guardar si se pasa otra config): identifica
+  // contra obs-websocket y lee la escena actual.
+  async probe(config = this.config) {
+    const client = config === this.config ? this : new ObsClient(config, { timeoutMs: this.timeoutMs });
+    const result = await client.guard(() => client.session(async (request) => {
+      const [version, sceneList] = await Promise.all([
+        request('GetVersion').catch(() => ({})),
+        request('GetSceneList'),
+      ]);
+      return {
+        configured: true, connected: true,
+        host: client.config.hostname, port: client.config.port,
+        tls: Boolean(client.config.tls), source: client.config.source || 'panel',
+        hasPassword: Boolean(client.config.password),
+        obsVersion: version.obsVersion || null,
+        obsWebSocketVersion: version.obsWebSocketVersion || null,
+        currentScene: sceneList.currentProgramSceneName || null,
+        scenes: (sceneList.scenes || []).map((s) => s.sceneName).filter(Boolean),
+      };
+    }));
+    if (client === this) {
+      this.connected = Boolean(result.ok);
+      this.currentScene = result.currentScene || null;
+      this.checkedAt = new Date().toISOString();
+    }
+    return result.ok ? result : { ...result, connected: false };
   }
 
   // Abre conexión, identifica (op 1), corre fn(request) y cierra.
@@ -198,7 +354,7 @@ export class ObsClient {
             const identify = { rpcVersion: 1 };
             if (d?.authentication) {
               if (!this.config.password) {
-                const e = new Error('OBS pide contraseña: cargá DECK_OBS_PASSWORD en el agente.');
+                const e = new Error('OBS pide contraseña: cargala en el editor → OBS.');
                 e.code = 'sin-clave'; done(reject, e); return;
               }
               identify.authentication = obsAuth(
@@ -230,11 +386,18 @@ export class ObsClient {
   }
 
   async guard(fn) {
-    try { return { ok: true, ...(await fn()) }; }
-    catch (e) {
+    try {
+      const value = await fn();
+      this.connected = true;
+      this.checkedAt = new Date().toISOString();
+      if (value?.currentScene !== undefined) this.currentScene = value.currentScene;
+      return { ok: true, ...value };
+    } catch (e) {
       this.lastError = e.message;
+      this.connected = false;
+      this.checkedAt = new Date().toISOString();
       return { ok: false, code: e.code || 'error', error: e.message,
-        configured: this.configured };
+        configured: this.configured, connected: false };
     }
   }
 
@@ -257,7 +420,7 @@ export class ObsClient {
         if (mute) mics.push({ name: input.inputName, muted: Boolean(mute.inputMuted) });
       }
       return {
-        configured: true, host: this.config.host,
+        configured: true, connected: true, host: this.config.hostname, port: this.config.port, tls: Boolean(this.config.tls), source: this.config.source || 'panel',
         currentScene: sceneList.currentProgramSceneName || null,
         scenes: (sceneList.scenes || []).map((s) => s.sceneName).filter(Boolean),
         recording: Boolean(record.outputActive),

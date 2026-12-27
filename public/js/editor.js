@@ -101,6 +101,7 @@ async function load() {
   const cat = await api('/api/actions/catalog').catch(() => null);
   if (cat?.ok) actionCatalog = cat.actions;
   loadAiConfig();
+  loadObsConfig();
   loadAutomation();
   const s = await api('/api/stats');
   if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; statsHistory = s.history || null; }
@@ -941,11 +942,12 @@ const langSelect = mountLangSelector($('#editor-lang'), () => {
     setDirty(dirty);
     loadPairing();
     loadAiConfig();
+    loadObsConfig();
     loadAutomation();
   }
 });
 applyI18n(document);
-for (const id of ['#status', '#pairing-info', '#ai-config-info', '#automation-info']) {
+for (const id of ['#status', '#pairing-info', '#ai-config-info', '#obs-status', '#automation-info']) {
   const el = $(id);
   if (el) el.textContent = t('Cargando…');
 }
@@ -969,6 +971,83 @@ async function loadAiConfig() {
     <p class="muted small">${esc(t('La clave vive solo en el agente: nunca en el panel ni en GitHub.'))}</p>
     <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
 }
+
+// ---- OBS: configuración desde el editor (v0.15.0) ----
+let obsHasPassword = false;
+function obsStatusText(obs) {
+  if (!obs?.configured) return t('○ Sin configurar: cargá host, puerto y contraseña y tocá Guardar OBS.');
+  const target = `${obs.tls ? 'wss' : 'ws'}://${obs.host}:${obs.port}`;
+  if (obs.connected) {
+    return `● ${t('Conectado a OBS')} (${target})`
+      + (obs.currentScene ? ` · ${t('escena')}: ${obs.currentScene}` : '');
+  }
+  return `○ ${t('Desconectado')} (${target})`
+    + (obs.lastError || obs.error ? ` · ${obs.lastError || obs.error}` : '');
+}
+function drawObsStatus(obs, message = null) {
+  const box = $('#obs-status');
+  if (!box) return;
+  box.textContent = message || obsStatusText(obs);
+  if (obs) {
+    obsHasPassword = Boolean(obs.hasPassword);
+    $('#obs-host').value = obs.host || '127.0.0.1';
+    $('#obs-port').value = obs.port || 4455;
+    $('#obs-tls').value = obs.tls ? '1' : '0';
+    const pass = $('#obs-password');
+    pass.value = '';
+    pass.placeholder = obsHasPassword
+      ? t('Guardada (dejalo vacío para conservarla)') : t('Sin contraseña');
+    $('#obs-clear-password').checked = false;
+  }
+}
+async function loadObsConfig() {
+  const box = $('#obs-status');
+  if (!box) return;
+  const r = await api('/api/obs/config').catch(() => null);
+  if (!r?.ok) {
+    box.textContent = t('Sin acceso admin: pegá el token admin en «Acceso y teléfono» para configurar OBS.');
+    return;
+  }
+  drawObsStatus(r.obs);
+}
+function obsFormBody() {
+  const password = $('#obs-password').value;
+  const body = {
+    host: $('#obs-host').value.trim(),
+    port: Number($('#obs-port').value),
+    tls: $('#obs-tls').value === '1',
+  };
+  if ($('#obs-clear-password').checked) body.password = '';
+  else if (password) body.password = password;
+  // Sin password en el body = conservar la guardada (nunca viaja de vuelta).
+  return body;
+}
+async function obsSubmit(path, saving) {
+  const saveBtn = $('#obs-save'), testBtn = $('#obs-test');
+  saveBtn.disabled = true; testBtn.disabled = true;
+  drawObsStatus(null, t('Conectando con OBS…'));
+  const r = await api(path, {
+    method: saving ? 'PUT' : 'POST', body: JSON.stringify(obsFormBody()),
+  }).catch((e) => ({ ok: false, error: e.message }));
+  saveBtn.disabled = false; testBtn.disabled = false;
+  if (saving && r.ok) {
+    drawObsStatus(r.obs, r.connected
+      ? `✓ ${t('Guardado y conectado a OBS')}${r.currentScene ? ` · ${t('escena')}: ${r.currentScene}` : ''}`
+      : `✓ ${t('Guardado, pero OBS no respondió')}: ${r.error || obsStatusText(r.obs)}`);
+    return;
+  }
+  if (!saving && r.ok) {
+    const fresh = await api('/api/obs/config').catch(() => null);
+    drawObsStatus(fresh?.obs || r.obs,
+      `✓ ${t('Conexión OK con OBS')}${r.currentScene ? ` · ${t('escena')}: ${r.currentScene}` : ''}`);
+    return;
+  }
+  const fresh = await api('/api/obs/config').catch(() => null);
+  drawObsStatus(fresh?.obs || r.obs,
+    `✗ ${r.errors?.join(' · ') || r.error || t('No se pudo conectar con OBS.')}`);
+}
+$('#obs-save')?.addEventListener('click', () => obsSubmit('/api/obs/config', true));
+$('#obs-test')?.addEventListener('click', () => obsSubmit('/api/obs/config/test', false));
 
 // ---- Eliminar módulos con deshacer ----
 let undoState = null, undoTimer = null;

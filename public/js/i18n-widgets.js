@@ -1251,6 +1251,9 @@ export const TEMPLATE_I18N = {
 export const WIDGET_PHRASES = {
  "pt": {
   "Sin OBS configurado": "Sem OBS configurado",
+  "Sin OBS configurado: configuralo en el editor → OBS.": "Sem OBS configurado: configure no editor → OBS.",
+  "OBS desconectado: revisá la conexión en el editor → OBS.": "OBS desconectado: verifique a conexão no editor → OBS.",
+  "OBS conectado": "OBS conectado",
   "Activo": "Ativo",
   "Detenido": "Parado",
   "En programa": "Em programa",
@@ -1655,6 +1658,9 @@ export const WIDGET_PHRASES = {
  },
  "en": {
   "Sin OBS configurado": "OBS not configured",
+  "Sin OBS configurado: configuralo en el editor → OBS.": "OBS not configured: set it up in the editor → OBS.",
+  "OBS desconectado: revisá la conexión en el editor → OBS.": "OBS disconnected: check the connection in the editor → OBS.",
+  "OBS conectado": "OBS connected",
   "Activo": "Active",
   "Detenido": "Stopped",
   "En programa": "On program",

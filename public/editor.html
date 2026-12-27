@@ -59,6 +59,32 @@
       <div id="ai-config-info" class="muted small">Cargando…</div>
     </details>
 
+    <details class="panel-box obs-box" open>
+      <summary data-i18n="OBS (obs-websocket)">OBS (obs-websocket)</summary>
+      <div id="obs-status" class="muted small">Cargando…</div>
+      <label class="field"><span data-i18n="Host / IP de OBS">Host / IP de OBS</span>
+        <input id="obs-host" value="127.0.0.1" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="inline-fields">
+        <label class="field"><span data-i18n="Puerto">Puerto</span>
+          <input id="obs-port" type="number" min="1" max="65535" value="4455">
+        </label>
+        <label class="field"><span>TLS (wss)</span>
+          <select id="obs-tls"><option value="0" data-i18n="No">No</option><option value="1" data-i18n="Sí">Sí</option></select>
+        </label>
+      </div>
+      <label class="field"><span data-i18n="Contraseña de obs-websocket">Contraseña de obs-websocket</span>
+        <input id="obs-password" type="password" autocomplete="new-password">
+      </label>
+      <label class="check-item"><input id="obs-clear-password" type="checkbox">
+        <span data-i18n="Borrar la contraseña guardada">Borrar la contraseña guardada</span></label>
+      <div class="ai-row">
+        <button id="obs-save" class="primary" data-i18n="Guardar OBS">Guardar OBS</button>
+        <button id="obs-test" data-i18n="Probar conexión">Probar conexión</button>
+      </div>
+      <p class="muted small" data-i18n="En OBS: Herramientas → Ajustes de obs-websocket → activar el servidor. Ahí ves el puerto (4455 por defecto) y la contraseña en «Mostrar información de conexión». Si OBS corre en esta misma PC, el host es 127.0.0.1.">En OBS: Herramientas → Ajustes de obs-websocket → activar el servidor. Ahí ves el puerto (4455 por defecto) y la contraseña en «Mostrar información de conexión». Si OBS corre en esta misma PC, el host es 127.0.0.1.</p>
+    </details>
+
     <details class="panel-box automation-box" open>
       <summary data-i18n="Automatización y casa">Automatización y casa</summary>
       <div id="automation-info" class="muted small">Cargando…</div>
