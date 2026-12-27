@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { writeJsonAtomic } from './robustness.js';
 import { dirname, join } from 'node:path';
 
 // Seguridad de Deck KNJ:
@@ -18,6 +19,21 @@ const eq = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Bu
 // Comparación en tiempo constante para secretos (webhooks). Hashea primero
 // para que la longitud no filtre nada.
 export const safeEqual = (a, b) => eq(hash(a ?? ''), hash(b ?? ''));
+
+export const PROFILE_COLORS = ['blue', 'violet', 'green', 'amber', 'rose', 'cyan'];
+export const PROFILE_AVATARS = ['📱', '🖥️', '🎮', '🎙️', '🏠', '💼', '⭐', '🚀'];
+export function sanitizeProfile(raw = {}, current = {}) {
+  const name = String(raw.name ?? current.name ?? 'Teléfono').trim().slice(0, 60) || 'Teléfono';
+  const avatar = PROFILE_AVATARS.includes(raw.avatar) ? raw.avatar
+    : (PROFILE_AVATARS.includes(current.avatar) ? current.avatar : '📱');
+  const color = PROFILE_COLORS.includes(raw.color) ? raw.color
+    : (PROFILE_COLORS.includes(current.color) ? current.color : 'blue');
+  return { name, avatar, color };
+}
+export const deviceView = (d) => ({
+  id: d.id, ...sanitizeProfile({}, d),
+  createdAt: d.createdAt, lastSeenAt: d.lastSeenAt,
+});
 
 export class AuthStore {
   // adminToken (opcional, viene de DECK_ADMIN_TOKEN): fija el token admin
@@ -45,7 +61,11 @@ export class AuthStore {
     this.pairFails = 0;
     this.pairLockedUntil = 0;
   }
-  save() { writeFileSync(this.path, JSON.stringify(this.state, null, 2) + '\n'); }
+  save() { writeJsonAtomic(this.path, this.state, { mode: 0o600 }); }
+  reload() {
+    if (existsSync(this.path)) this.state = JSON.parse(readFileSync(this.path, 'utf8'));
+    this.state.devices ||= []; this.state.webhooks ||= {};
+  }
   newPairCode() { return String(randomInt(0, 1_000_000)).padStart(6, '0'); }
   regeneratePairCode() { this.pairCode = this.newPairCode(); return this.pairCode; }
 
@@ -60,14 +80,14 @@ export class AuthStore {
     const token = randomBytes(32).toString('base64url');
     const device = {
       id: randomBytes(6).toString('hex'),
-      name: String(name).slice(0, 60) || 'Teléfono',
+      ...sanitizeProfile({ name }),
       tokenHash: hash(token),
       createdAt: new Date(now).toISOString(),
       lastSeenAt: new Date(now).toISOString(),
     };
     this.state.devices.push(device);
     this.save();
-    return { ok: true, token, deviceId: device.id };
+    return { ok: true, token, deviceId: device.id, profile: deviceView(device) };
   }
 
   // Devuelve 'admin' | 'device' | null
@@ -91,8 +111,17 @@ export class AuthStore {
   hasDevice(id) {
     return this.state.devices.some((d) => d.id === id);
   }
-  listDevices() {
-    return this.state.devices.map(({ id, name, createdAt, lastSeenAt }) => ({ id, name, createdAt, lastSeenAt }));
+  listDevices() { return this.state.devices.map(deviceView); }
+  device(id) {
+    const d = this.state.devices.find((x) => x.id === id);
+    return d ? deviceView(d) : null;
+  }
+  updateDeviceProfile(id, raw = {}) {
+    const d = this.state.devices.find((x) => x.id === id);
+    if (!d) return null;
+    Object.assign(d, sanitizeProfile(raw, d));
+    this.save();
+    return deviceView(d);
   }
   revokeDevice(id) {
     const before = this.state.devices.length;

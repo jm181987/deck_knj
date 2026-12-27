@@ -390,6 +390,77 @@ function fansList() {
   const fans = parseHwmonFans(entries);
   return fans.length ? fans : null;
 }
+// Sensores extra (v0.20.0) best-effort: zonas térmicas y hwmon en
+// Linux, GPU AMD/Intel por sysfs, batería de la PC con salud. Lo que
+// el SO no expone queda null y el widget lo declara.
+export function parseThermalZones(entries) {
+  return entries
+    .filter((e) => Number.isFinite(e.tempC) && e.tempC > 0 && e.tempC < 150)
+    .map((e) => ({ label: String(e.label || 'zona'), tempC: Math.round(e.tempC) }))
+    .slice(0, 12);
+}
+function sensorsList() {
+  if (process.platform !== 'linux') return null;
+  const zones = [];
+  try {
+    for (const zone of readdirSync('/sys/class/thermal')) {
+      if (!zone.startsWith('thermal_zone')) continue;
+      try {
+        const type = readFileSync(`/sys/class/thermal/${zone}/type`, 'utf8').trim();
+        const milli = Number(readFileSync(`/sys/class/thermal/${zone}/temp`, 'utf8').trim());
+        zones.push({ label: type || zone, tempC: milli / 1000 });
+      } catch { /* zona sin lectura */ }
+    }
+  } catch { /* sin thermal */ }
+  const hwmonTemps = [];
+  try {
+    for (const hwmon of readdirSync('/sys/class/hwmon')) {
+      const base = `/sys/class/hwmon/${hwmon}`;
+      let chip = hwmon;
+      try { chip = readFileSync(`${base}/name`, 'utf8').trim() || hwmon; } catch { /* ok */ }
+      for (const file of readdirSync(base)) {
+        const m = file.match(/^temp(\d+)_input$/);
+        if (!m) continue;
+        try {
+          let label = `${chip} temp${m[1]}`;
+          try { label = readFileSync(`${base}/temp${m[1]}_label`, 'utf8').trim() || label; } catch { /* ok */ }
+          hwmonTemps.push({ label,
+            tempC: Number(readFileSync(`${base}/${file}`, 'utf8').trim()) / 1000 });
+        } catch { /* sin lectura */ }
+      }
+    }
+  } catch { /* sin hwmon */ }
+  const gpus = [];
+  try {
+    for (const card of readdirSync('/sys/class/drm')) {
+      if (!/^card\d+$/.test(card)) continue;
+      const device = `/sys/class/drm/${card}/device`;
+      let vendor = null;
+      try { vendor = readFileSync(`${device}/vendor`, 'utf8').trim(); } catch { /* ok */ }
+      const readNum = (path) => {
+        try { return Number(readFileSync(path, 'utf8').trim()); } catch { return null; }
+      };
+      const busy = readNum(`${device}/gpu_busy_percent`);
+      const vramUsed = readNum(`${device}/mem_info_vram_used`);
+      const vramTotal = readNum(`${device}/mem_info_vram_total`);
+      if (busy == null && vramUsed == null) continue;
+      gpus.push({
+        name: vendor === '0x1002' ? 'AMD GPU' : vendor === '0x8086' ? 'Intel GPU' : `GPU ${card}`,
+        utilPercent: busy,
+        memUsedMB: vramUsed ? Math.round(vramUsed / 1048576) : null,
+        memTotalMB: vramTotal ? Math.round(vramTotal / 1048576) : null,
+      });
+    }
+  } catch { /* sin drm */ }
+  const result = {
+    thermal: parseThermalZones(zones),
+    hwmonTemps: parseThermalZones(hwmonTemps),
+    gpus,
+  };
+  return (result.thermal.length || result.hwmonTemps.length || gpus.length)
+    ? result : null;
+}
+
 let extrasCache = { at: 0, value: null, promise: null };
 async function collectExtras() {
   if (extrasCache.value && Date.now() - extrasCache.at < 30000) return extrasCache.value;
@@ -418,6 +489,7 @@ async function collectExtras() {
       services: servicesOut ? parseServices(servicesOut, platform) : null,
       ports: portsOut ? parseListeningPorts(portsOut, platform) : null,
       fans: fansList(),
+      sensors: sensorsList(),
     };
     extrasCache = { at: Date.now(), value, promise: null };
     return value;

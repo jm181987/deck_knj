@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { writeJsonAtomic } from './robustness.js';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
@@ -179,21 +180,32 @@ export class AutomationStore {
     this.sleep = sleep;
     this.webhookHosts = webhookHosts;
     this.isPrivateHost = isPrivateHost;
-    this.deviceReport = null; // último reporte del teléfono
+    this.deviceReports = new Map(); // deviceId -> último reporte (aislado)
+    this.deviceReport = null; // compat: reporte más reciente
     this.timer = null;
     this.siteCache = new Map();
   }
-  save() { writeFileSync(this.path, JSON.stringify(this.state, null, 2) + '\n'); }
+  save() { writeJsonAtomic(this.path, this.state, { mode: 0o600 }); }
+  reload() {
+    if (existsSync(this.path)) this.state = JSON.parse(readFileSync(this.path, 'utf8'));
+    this.state.rules ||= []; this.state.history ||= [];
+    if (!Array.isArray(this.state.notifications)) this.state.notifications = [];
+  }
   rules() { return this.state.rules; }
   rule(id) { return this.state.rules.find((r) => r.id === id) || null; }
   history(limit = 50) { return this.state.history.slice(-limit).reverse(); }
   // Más nuevas primero, como el historial.
-  notifications(limit = 30) {
-    return this.state.notifications.slice(-limit).reverse()
-      .map((n) => ({ ...n }));
+  // Leído por dispositivo: que un teléfono lea no marca leído en otro.
+  isReadFor(n, ownerId = 'admin') {
+    if (ownerId === 'admin') return Boolean(n.read);
+    return Array.isArray(n.readBy) && n.readBy.includes(ownerId);
   }
-  unreadCount() {
-    return this.state.notifications.filter((n) => !n.read).length;
+  notifications(limit = 30, ownerId = 'admin') {
+    return this.state.notifications.slice(-limit).reverse()
+      .map((n) => ({ ...n, read: this.isReadFor(n, ownerId) }));
+  }
+  unreadCount(ownerId = 'admin') {
+    return this.state.notifications.filter((n) => !this.isReadFor(n, ownerId)).length;
   }
   addNotification({ title, message, ruleId = null } = {}) {
     const notification = {
@@ -202,26 +214,54 @@ export class AutomationStore {
       title: str(title || 'Notificación', 120),
       message: str(message || '', 500),
       ruleId: ruleId || null,
-      read: false,
+      read: false, readBy: [],
     };
     this.state.notifications.push(notification);
     this.state.notifications = this.state.notifications.slice(-200);
     this.save();
     return { ...notification };
   }
-  markNotificationRead(id) {
+  markNotificationRead(id, ownerId = 'admin') {
     const notification = this.state.notifications.find((n) => n.id === id);
     if (!notification) return false;
-    if (!notification.read) { notification.read = true; this.save(); }
+    if (ownerId === 'admin') {
+      if (!notification.read) { notification.read = true; this.save(); }
+    } else {
+      notification.readBy = Array.isArray(notification.readBy) ? notification.readBy : [];
+      if (!notification.readBy.includes(ownerId)) {
+        notification.readBy.push(ownerId); this.save();
+      }
+    }
     return true;
   }
-  markAllNotificationsRead() {
+  markAllNotificationsRead(ownerId = 'admin') {
     let marked = 0;
     for (const n of this.state.notifications) {
-      if (!n.read) { n.read = true; marked += 1; }
+      if (!this.isReadFor(n, ownerId)) {
+        if (ownerId === 'admin') n.read = true;
+        else {
+          n.readBy = Array.isArray(n.readBy) ? n.readBy : [];
+          n.readBy.push(ownerId);
+        }
+        marked += 1;
+      }
     }
     if (marked) this.save();
     return marked;
+  }
+  forgetDevice(deviceId) {
+    this.deviceReports.delete(deviceId);
+    if (this.deviceReport?.deviceId === deviceId) {
+      this.deviceReport = [...this.deviceReports.values()]
+        .sort((a, b) => b.at.localeCompare(a.at))[0] || null;
+    }
+    let changed = false;
+    for (const n of this.state.notifications) {
+      if (Array.isArray(n.readBy) && n.readBy.includes(deviceId)) {
+        n.readBy = n.readBy.filter((x) => x !== deviceId); changed = true;
+      }
+    }
+    if (changed) this.save();
   }
   addRule(raw) {
     const { ok, rule, errors } = normalizeRule(raw);
@@ -258,14 +298,17 @@ export class AutomationStore {
     this.state.history = this.state.history.slice(-200);
     this.save();
   }
-  reportDevice(report = {}) {
-    this.deviceReport = {
+  reportDevice(report = {}, deviceId = 'admin') {
+    const entry = {
+      deviceId,
       battery: num(report.battery), charging: Boolean(report.charging),
       storagePercent: num(report.storagePercent),
       online: report.online !== false,
       at: new Date().toISOString(),
     };
-    return this.deviceReport;
+    this.deviceReports.set(deviceId, entry);
+    this.deviceReport = entry;
+    return entry;
   }
   metricValue(metric, stats) {
     if (!stats && !metric.startsWith('device.')) return null;

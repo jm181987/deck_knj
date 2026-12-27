@@ -23,13 +23,13 @@ const NEW_WIDGETS = ['smart-stack', 'radio', 'now-playing', 'external-ping',
   'process-control', 'key-combo', 'history-chart'];
 
 test('registro y render pareados: 170 widgets, 11 nuevos de fase 6', () => {
-  assert.equal(WIDGETS.length, 170);
-  assert.equal(Object.keys(RENDERERS).length, WIDGETS.length);
+  assert.equal(WIDGETS.length, 172);
+  assert.equal(Object.keys(RENDERERS).length, WIDGETS.length + 1); // + addon-widget genérico
   for (const w of WIDGETS) {
     assert.equal(typeof RENDERERS[w.id]?.mount, 'function', `falta render de ${w.id}`);
     assert.ok(WIDGET_CATEGORIES.includes(w.category), `categoría desconocida ${w.category}`);
   }
-  for (const id of Object.keys(RENDERERS)) assert.ok(WIDGET_IDS.has(id), `render sin registro: ${id}`);
+  for (const id of Object.keys(RENDERERS)) assert.ok(WIDGET_IDS.has(id) || id === 'addon-widget', `render sin registro: ${id}`);
   for (const id of NEW_WIDGETS) assert.ok(WIDGET_IDS.has(id), `falta widget nuevo ${id}`);
 });
 
@@ -135,7 +135,7 @@ test('frases internas de widgets.js: toda clave t()/título tiene pt y en', () =
     assert.ok(WIDGET_PHRASES.en[key], `en sin frase «${key}»`);
   }
   // Importa t/locale del contrato y fechas con locale(), no 'es' fijo.
-  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.18\.0'/);
+  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.20\.0'/);
   assert.ok(!/toLocale\w+\('es'/.test(src), 'queda una fecha con locale fijo es');
 });
 
@@ -213,7 +213,7 @@ test('parsers puros: CI, PRs, oración, pila y no leídas', () => {
   assert.equal(unreadCount([]), 0);
 });
 
-test('Android multi-PC: lista, activo, migración y versión 0.18.0', () => {
+test('Android multi-PC: lista, activo, migración y versión 0.20.0', () => {
   const java = readFileSync(new URL(
     '../android/app/src/main/java/site/knjpro/deck/MainActivity.java', import.meta.url), 'utf8');
   assert.match(java, /KEY_AGENTS = "agents"/);
@@ -223,8 +223,8 @@ test('Android multi-PC: lista, activo, migración y versión 0.18.0', () => {
   assert.match(java, /removeAgent\(/);
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode 16/);
-  assert.match(gradle, /versionName "0\.18\.0"/);
+  assert.match(gradle, /versionCode 18/);
+  assert.match(gradle, /versionName "0\.20\.0"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });

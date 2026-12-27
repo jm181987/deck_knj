@@ -40,7 +40,7 @@ test('registro: cada widget del servidor tiene render en el panel', () => {
   for (const w of WIDGETS) {
     assert.equal(typeof RENDERERS[w.id]?.mount, 'function', `falta render de ${w.id}`);
   }
-  for (const id of Object.keys(RENDERERS)) assert.ok(WIDGET_IDS.has(id), `render sin registro: ${id}`);
+  for (const id of Object.keys(RENDERERS)) assert.ok(WIDGET_IDS.has(id) || id === 'addon-widget', `render sin registro: ${id}`);
 });
 
 test('isValidWidget valida tipo y span', () => {

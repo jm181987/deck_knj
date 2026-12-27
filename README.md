@@ -19,6 +19,17 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
 ## Qué trae
 
+### v0.20.0 — perfecto e individual para cada persona
+Cada persona instala su agente y empareja su teléfono: al emparejar recibe
+su layout propio (copia inicial independiente) y un perfil con
+nombre/avatar/color. Notas, tareas, gastos, sesión IA y leídos quedan
+aislados por dispositivo; borrar un teléfono no toca a los demás.
+Exportá/importá tu configuración en JSON (sin tokens ni claves) para
+mudarte de PC. El editor trae asistente de primer uso, «Probar todo» con
+semáforos, backups locales automáticos con restauración y logs sin
+secretos. Si el puerto local está ocupado, el agente prueba el siguiente
+y avisa.
+
 - **Agente** (Windows / Linux / macOS): sirve el panel, el editor y la API.
 - **Panel táctil (PWA instalable en Android)**: pantalla completa, pantalla
   siempre encendida (wake lock), páginas con swipe y puntos, grilla

@@ -3165,3 +3165,63 @@ export function localizeTemplate(meta, lang) {
     description: entry?.description ?? meta.description,
   };
 }
+
+// v0.20.0: Slack, sensores/GPU, add-ons, pronóstico de cuota.
+Object.assign(WIDGET_I18N.pt, {
+  'slack-mentions': { name: 'Slack',
+    description: 'Menções e últimas mensagens do seu canal do Slack (token do dono no agente).' },
+  'sensors-detail': { name: 'Sensores e GPU',
+    description: 'Zonas térmicas, hwmon e GPU AMD/Intel/NVIDIA que o SO expõe.' },
+});
+Object.assign(WIDGET_I18N.en, {
+  'slack-mentions': { name: 'Slack',
+    description: 'Mentions and latest messages from your Slack channel (owner token in the agent).' },
+  'sensors-detail': { name: 'Sensors and GPU',
+    description: 'Thermal zones, hwmon and AMD/Intel/NVIDIA GPU the OS exposes.' },
+});
+Object.assign(WIDGET_CATEGORIES_I18N.pt, { 'Add-ons': 'Add-ons' });
+Object.assign(WIDGET_CATEGORIES_I18N.en, { 'Add-ons': 'Add-ons' });
+Object.assign(PROP_LABEL_I18N.pt, {
+  'Canal (vacío = el del agente)': 'Canal (vazio = o do agente)',
+});
+Object.assign(PROP_LABEL_I18N.en, {
+  'Canal (vacío = el del agente)': 'Channel (empty = agent default)',
+});
+Object.assign(WIDGET_PHRASES.pt, {
+  'Slack': 'Slack', 'Add-on': 'Add-on',
+  'menciones': 'menções',
+  'Sin Slack configurado: cargá DECK_SLACK_TOKEN en el agente.':
+    'Sem Slack configurado: carregue DECK_SLACK_TOKEN no agente.',
+  'Sin mensajes recientes en el canal.': 'Sem mensagens recentes no canal.',
+  'Escribir en Slack…': 'Escrever no Slack…',
+  'Enviado a Slack': 'Enviado ao Slack',
+  'Sensores y GPU': 'Sensores e GPU',
+  'Este sistema no expone sensores/GPU extra (en Linux se leen de /sys; NVIDIA vía nvidia-smi).':
+    'Este sistema não expõe sensores/GPU extras (no Linux são lidos de /sys; NVIDIA via nvidia-smi).',
+  'Add-on no encontrado: revisá el manifiesto en data/addons/.':
+    'Add-on não encontrado: revise o manifesto em data/addons/.',
+  'Pronóstico fin de mes: {n} tokens · reset {fecha}':
+    'Previsão fim do mês: {n} tokens · reset {fecha}',
+  'Pronóstico: faltan datos · reset {fecha}':
+    'Previsão: faltam dados · reset {fecha}',
+  'límite en ~{n} días': 'limite em ~{n} dias',
+});
+Object.assign(WIDGET_PHRASES.en, {
+  'Slack': 'Slack', 'Add-on': 'Add-on',
+  'menciones': 'mentions',
+  'Sin Slack configurado: cargá DECK_SLACK_TOKEN en el agente.':
+    'No Slack configured: set DECK_SLACK_TOKEN in the agent.',
+  'Sin mensajes recientes en el canal.': 'No recent messages in the channel.',
+  'Escribir en Slack…': 'Write in Slack…',
+  'Enviado a Slack': 'Sent to Slack',
+  'Sensores y GPU': 'Sensors and GPU',
+  'Este sistema no expone sensores/GPU extra (en Linux se leen de /sys; NVIDIA vía nvidia-smi).':
+    'This system exposes no extra sensors/GPU (on Linux read from /sys; NVIDIA via nvidia-smi).',
+  'Add-on no encontrado: revisá el manifiesto en data/addons/.':
+    'Add-on not found: check the manifest in data/addons/.',
+  'Pronóstico fin de mes: {n} tokens · reset {fecha}':
+    'Month-end forecast: {n} tokens · reset {fecha}',
+  'Pronóstico: faltan datos · reset {fecha}':
+    'Forecast: not enough data · reset {fecha}',
+  'límite en ~{n} días': 'limit in ~{n} days',
+});

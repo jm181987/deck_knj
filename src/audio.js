@@ -35,6 +35,12 @@ export function audioCommands(platform, action, value = null, pid = null) {
       case 'vol-set': return [['pactl', ['set-sink-volume', '@DEFAULT_SINK@', `${pct}%`]]];
       case 'mute-toggle': return [['pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle']]];
       case 'mic-mute-toggle': return [['pactl', ['set-source-mute', '@DEFAULT_SOURCE@', 'toggle']]];
+      // v0.20.0 audio por aplicación Linux: sink-input por índice
+      // (el campo pid lleva el índice del sink-input, validado entero).
+      case 'app-vol-set':
+        return validPid(pid) ? [['pactl', ['set-sink-input-volume', String(Number(pid)), `${pct}%`]]] : null;
+      case 'app-mute-toggle':
+        return validPid(pid) ? [['pactl', ['set-sink-input-mute', String(Number(pid)), 'toggle']]] : null;
       default: return null;
     }
   }
@@ -97,6 +103,32 @@ function windowsAudioStatus(parsed, platform) {
     canAppVolume: true, apps };
 }
 
+// Parsea `pactl list sink-inputs`: índice, volumen, mute y nombre app.
+export function parsePactlSinkInputs(stdout) {
+  const apps = [];
+  let current = null;
+  for (const line of String(stdout || '').split('\n')) {
+    const head = line.match(/^Sink Input #(\d+)/);
+    if (head) {
+      if (current) apps.push(current);
+      current = { pid: Number(head[1]), name: `Sink ${head[1]}`,
+        volume: null, muted: false };
+      continue;
+    }
+    if (!current) continue;
+    const vol = line.match(/Volume:.*?\/\s*(\d+)%/);
+    if (vol && current.volume == null) current.volume = clampPct(vol[1]);
+    if (/^\s*Mute: yes/.test(line)) current.muted = true;
+    const appName = line.match(/application\.name = "([^"]+)"/);
+    if (appName) current.name = appName[1];
+    const binary = line.match(/application\.process\.binary = "([^"]+)"/);
+    if (binary && current.name.startsWith('Sink ')) current.name = binary[1];
+  }
+  if (current) apps.push(current);
+  return apps.filter((a) => validPid(a.pid))
+    .map((a) => ({ ...a, volume: a.volume ?? 0 }));
+}
+
 export async function audioStatus({ local = false, platform = process.platform,
   execImpl = defaultExec } = {}) {
   if (!local) {
@@ -113,11 +145,14 @@ export async function audioStatus({ local = false, platform = process.platform,
           error: 'No pude leer el audio: falta pactl (PipeWire/PulseAudio) en esta PC.' };
       }
       const m = vol.stdout.match(/(\d+)%/);
+      const inputs = await execImpl('pactl', ['list', 'sink-inputs']);
+      const apps = inputs.ok ? parsePactlSinkInputs(inputs.stdout) : [];
       return { ok: true, local: true, platform,
         volume: m ? clampPct(m[1]) : null,
         muted: /yes/i.test(mute.stdout || ''),
         micMuted: mic.ok ? /yes/i.test(mic.stdout || '') : null,
-        canSetVolume: true, canMicMute: mic.ok };
+        canSetVolume: true, canMicMute: mic.ok,
+        canAppVolume: true, apps };
     }
     if (platform === 'darwin') {
       const r = await execImpl('osascript', ['-e',
@@ -126,7 +161,9 @@ export async function audioStatus({ local = false, platform = process.platform,
       const [vol, muted, input] = r.stdout.trim().split(',');
       return { ok: true, local: true, platform,
         volume: clampPct(vol), muted: muted === 'true',
-        micMuted: clampPct(input) === 0, canSetVolume: true, canMicMute: true };
+        micMuted: clampPct(input) === 0, canSetVolume: true, canMicMute: true,
+        canAppVolume: false, apps: [],
+        appVolumeNote: 'macOS no expone volumen por aplicación sin herramientas extra.' };
     }
     if (platform === 'win32') {
       const [[cmd, args]] = audioCommands('win32', 'status');
@@ -155,9 +192,9 @@ export async function audioAction(body = {}, { local = false,
     return { ok: false, status: 400, error: `Acción de audio no permitida: ${action || '(vacía)'}` };
   }
   if ((action === 'app-vol-set' || action === 'app-mute-toggle')
-    && platform !== 'win32') {
+    && platform === 'darwin') {
     return { ok: false, status: 400,
-      error: 'El audio por aplicación hoy solo está en Windows (WASAPI).' };
+      error: 'macOS no expone volumen por aplicación sin herramientas extra; el volumen general sí funciona.' };
   }
   if (action.startsWith('app-') && !validPid(body.pid)) {
     return { ok: false, status: 400, error: 'PID de aplicación inválido.' };

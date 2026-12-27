@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { writeJsonAtomic } from './robustness.js';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
@@ -107,6 +108,42 @@ export const AI_TOOLS = [{
   },
 }];
 
+
+// Pronóstico/reset de cuota (v0.20.0): ritmo diario del mes, proyección
+// a fin de mes, días hasta el límite y fecha de reset (1º del mes
+// siguiente). Sin datos suficientes lo dice, no inventa.
+export function quotaForecast(monthRows = [], {
+  tokenLimit = null, requestLimit = null, usedTokens = 0, usedRequests = 0,
+  now = new Date(),
+} = {}) {
+  const resetAt = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    .toISOString();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const dayOfMonth = now.getDate();
+  const daysLeft = Math.max(0, daysInMonth - dayOfMonth);
+  const activeDays = new Set(monthRows.map((r) => r.date)).size;
+  const dailyTokens = dayOfMonth ? usedTokens / dayOfMonth : 0;
+  const dailyRequests = dayOfMonth ? usedRequests / dayOfMonth : 0;
+  const projectedTokens = Math.round(usedTokens + dailyTokens * daysLeft);
+  const projectedRequests = Math.round(usedRequests + dailyRequests * daysLeft);
+  const daysToLimit = (used, daily, limit) => {
+    if (!limit || daily <= 0) return null;
+    if (used >= limit) return 0;
+    return Math.ceil((limit - used) / daily);
+  };
+  return {
+    resetAt, daysLeft, activeDays,
+    dailyTokens: Math.round(dailyTokens),
+    dailyRequests: Math.round(dailyRequests * 10) / 10,
+    projectedTokens, projectedRequests,
+    projectedTokenPct: tokenLimit
+      ? Math.round(projectedTokens / tokenLimit * 100) : null,
+    daysToTokenLimit: daysToLimit(usedTokens, dailyTokens, tokenLimit),
+    daysToRequestLimit: daysToLimit(usedRequests, dailyRequests, requestLimit),
+    enoughData: activeDays >= 2,
+  };
+}
+
 export class AiStore {
   constructor(dataDir, { providers = [], ratePerMin = 20, fetchImpl = null } = {}) {
     this.path = join(dataDir, 'ai-state.json');
@@ -121,7 +158,26 @@ export class AiStore {
     this.fetchImpl = fetchImpl || ((...a) => fetch(...a));
     this.recent = []; // timestamps para rate limit
   }
-  save() { writeFileSync(this.path, JSON.stringify(this.state, null, 2) + '\n'); }
+  save() { writeJsonAtomic(this.path, this.state, { mode: 0o600 }); }
+  reload() {
+    if (existsSync(this.path)) this.state = JSON.parse(readFileSync(this.path, 'utf8'));
+    this.state.usage ||= []; this.state.sessions ||= [];
+    this.state.approvals ||= []; this.state.health ||= {};
+  }
+  // Aislamiento por persona/dispositivo: ownerId = deviceId o 'admin'.
+  // Lo legado sin dueño solo lo ve admin, nunca otro teléfono.
+  owns(item, ownerId) {
+    if (ownerId === 'admin') return true;
+    return Boolean(ownerId) && item?.ownerId === ownerId;
+  }
+  deleteOwnerData(ownerId) {
+    const before = this.state.sessions.length + this.state.approvals.length;
+    this.state.sessions = this.state.sessions.filter((x) => x.ownerId !== ownerId);
+    this.state.approvals = this.state.approvals.filter((x) => x.ownerId !== ownerId);
+    const removed = before - (this.state.sessions.length + this.state.approvals.length);
+    if (removed) this.save();
+    return removed;
+  }
   provider(id) {
     return this.providers.find((p) => p.id === id) || this.providers[0] || null;
   }
@@ -161,6 +217,10 @@ export class AiStore {
             currency: currency || provider?.currency || 'USD' }
         : null,
       daily: rows.slice(-31),
+      forecast: quotaForecast(monthRows, {
+        tokenLimit, requestLimit,
+        usedTokens: m.totalTokens, usedRequests: m.requests,
+      }),
     };
   }
 
@@ -190,22 +250,26 @@ export class AiStore {
     return false;
   }
 
-  sessionsView() {
-    return this.state.sessions.map((s) => ({
+  sessionsView(ownerId = 'admin') {
+    return this.state.sessions.filter((s) => this.owns(s, ownerId)).map((s) => ({
       id: s.id, name: s.name, providerId: s.providerId, model: s.model,
       messages: s.messages.length, createdAt: s.createdAt, updatedAt: s.updatedAt,
       last: s.messages.filter((m) => m.role !== 'system').at(-1)?.content?.slice(0, 120) || '',
     })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
-  getSession(id) { return this.state.sessions.find((s) => s.id === id) || null; }
-  deleteSession(id) {
+  getSession(id, ownerId = 'admin') {
+    const s = this.state.sessions.find((x) => x.id === id) || null;
+    return s && this.owns(s, ownerId) ? s : null;
+  }
+  deleteSession(id, ownerId = 'admin') {
+    if (!this.getSession(id, ownerId)) return false;
     const before = this.state.sessions.length;
     this.state.sessions = this.state.sessions.filter((s) => s.id !== id);
     if (this.state.sessions.length !== before) { this.save(); return true; }
     return false;
   }
-  renameSession(id, name) {
-    const s = this.getSession(id);
+  renameSession(id, name, ownerId = 'admin') {
+    const s = this.getSession(id, ownerId);
     if (!s) return false;
     s.name = String(name || s.name).slice(0, 80);
     s.updatedAt = new Date().toISOString();
@@ -213,10 +277,11 @@ export class AiStore {
     return true;
   }
 
-  approvalsView() {
-    return [...this.state.approvals].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  approvalsView(ownerId = 'admin') {
+    return this.state.approvals.filter((a) => this.owns(a, ownerId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
-  proposeApproval(payload) {
+  proposeApproval(payload, ownerId = 'admin') {
     const approval = {
       id: randomBytes(6).toString('hex'),
       kind: payload.kind, label: String(payload.label || 'Acción propuesta').slice(0, 200),
@@ -224,6 +289,7 @@ export class AiStore {
       actionId: payload.actionId ? String(payload.actionId).slice(0, 80) : null,
       ruleId: payload.ruleId ? String(payload.ruleId).slice(0, 80) : null,
       body: payload.body && typeof payload.body === 'object' ? payload.body : null,
+      ownerId: ownerId || 'admin',
       status: 'pending', createdAt: new Date().toISOString(),
       decidedAt: null, result: null,
     };
@@ -268,7 +334,8 @@ export class AiStore {
   }
 
   async chat({ providerId = null, model = null, sessionId = null, sessionName = null,
-    message, system = null, monthlyTokenLimit = null, monthlyRequestLimit = null } = {}) {
+    message, system = null, monthlyTokenLimit = null, monthlyRequestLimit = null,
+    ownerId = 'admin' } = {}) {
     const provider = this.provider(providerId);
     if (!provider || !provider.apiKey) {
       return { ok: false, code: 'sin-clave',
@@ -292,11 +359,11 @@ export class AiStore {
       return { ok: false, code: 'rate-limit',
         error: 'Demasiados pedidos seguidos. Esperá un minuto.' };
     }
-    let session = sessionId ? this.getSession(sessionId) : null;
+    let session = sessionId ? this.getSession(sessionId, ownerId) : null;
     if (!session) {
       session = { id: randomBytes(6).toString('hex'),
         name: String(sessionName || text.slice(0, 40) || 'Sesión').slice(0, 80),
-        providerId: provider.id, model: useModel, messages: [],
+        ownerId: ownerId || 'admin', providerId: provider.id, model: useModel, messages: [],
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       this.state.sessions.push(session);
     }
@@ -345,7 +412,7 @@ export class AiStore {
       let args = {};
       try { args = JSON.parse(call.function.arguments || '{}'); } catch { args = {}; }
       if (['open_url', 'run_action', 'webhook'].includes(args.kind)) {
-        proposals.push(this.proposeApproval(args));
+        proposals.push(this.proposeApproval(args, ownerId));
       }
     }
     session.messages.push({ role: 'assistant',
@@ -368,8 +435,8 @@ export class AiStore {
   // Aprobar/rechazar: la ejecución la hace el agente con callbacks del
   // dueño (allowlist de acciones, webhook con host permitido, abrir URL
   // en el teléfono). Nada se ejecuta sin esta decisión.
-  async decideApproval(id, decision, executors = {}) {
-    const approval = this.state.approvals.find((a) => a.id === id);
+  async decideApproval(id, decision, executors = {}, ownerId = 'admin') {
+    const approval = this.state.approvals.find((a) => a.id === id && this.owns(a, ownerId));
     if (!approval) return { ok: false, error: 'Aprobación desconocida.' };
     if (approval.status !== 'pending') {
       return { ok: false, error: `Ya fue ${approval.status === 'approved' ? 'aprobada' : 'rechazada'}.` };

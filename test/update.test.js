@@ -10,15 +10,15 @@ import {
 } from '../src/update.js';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'deck-update-'));
-const DL = 'https://github.com/jm181987/deck_knj/releases/download/v0.19.0/';
+const DL = 'https://github.com/jm181987/deck_knj/releases/download/v0.99.0/';
 const EXE = Buffer.from('instalador-falso-deck-knj');
 const releaseJson = ({ sums = null, exeSize = EXE.length, assets = null } = {}) => ({
-  tag_name: 'v0.19.0',
-  html_url: 'https://github.com/jm181987/deck_knj/releases/tag/v0.19.0',
+  tag_name: 'v0.99.0',
+  html_url: 'https://github.com/jm181987/deck_knj/releases/tag/v0.99.0',
   assets: assets ?? [
     { name: 'DeckKNJ-Setup.exe', browser_download_url: `${DL}DeckKNJ-Setup.exe`, size: exeSize },
     { name: 'DeckKNJ.apk', browser_download_url: `${DL}DeckKNJ.apk`, size: 10 },
-    { name: 'deck-knj-0.19.0-linux.tar.gz', browser_download_url: `${DL}deck-knj-0.19.0-linux.tar.gz`, size: 9 },
+    { name: 'deck-knj-0.99.0-linux.tar.gz', browser_download_url: `${DL}deck-knj-0.99.0-linux.tar.gz`, size: 9 },
     ...(sums === null ? [] : [{
       name: 'SHA256SUMS.txt', browser_download_url: `${DL}SHA256SUMS.txt`,
       size: Buffer.byteLength(sums),
@@ -55,17 +55,17 @@ test('update: hay/no hay actualización, alias es y assets saneados', async () =
   const { fetchImpl } = mockFetch();
   const r = await checkerWith(fetchImpl).check();
   assert.equal(r.actual, '0.15.1');
-  assert.equal(r.ultima, '0.19.0');
+  assert.equal(r.ultima, '0.99.0');
   assert.equal(r.hayActualizacion, true);
   assert.equal(r.updateAvailable, true);
   assert.equal(r.assets.length, 3);
   assert.equal(pickUpdateAsset(r.assets, 'win32').name, 'DeckKNJ-Setup.exe');
   assert.equal(pickUpdateAsset(r.assets, 'android').name, 'DeckKNJ.apk');
-  const alDia = await checkerWith(fetchImpl, '0.19.0').check();
+  const alDia = await checkerWith(fetchImpl, '0.99.0').check();
   assert.equal(alDia.hayActualizacion, false);
   // Assets/página fuera de la allowlist se descartan.
   const evil = evaluateRelease('0.15.1', {
-    tag_name: 'v0.19.0', html_url: 'https://example.test/release',
+    tag_name: 'v0.99.0', html_url: 'https://example.test/release',
     assets: [
       { name: 'DeckKNJ-Setup.exe', browser_download_url: 'https://example.test/DeckKNJ-Setup.exe', size: 1 },
       { name: '../DeckKNJ-Setup.exe', browser_download_url: `${DL}DeckKNJ-Setup.exe`, size: 1 },
@@ -86,7 +86,7 @@ test('update: ETag/caché, intervalo mínimo 1 h y desactivable por env', async 
   const r = await checker.check({ force: true }); // If-None-Match -> 304
   assert.equal(calls.length, 2);
   assert.equal(calls[1][1].headers['If-None-Match'], '"etag-1"');
-  assert.equal(r.ultima, '0.19.0');
+  assert.equal(r.ultima, '0.99.0');
   assert.deepEqual(updateConfigFromEnv({}), { enabled: true, intervalMs: 6 * 3600_000 });
   assert.equal(updateConfigFromEnv({ DECK_UPDATE_CHECK: '0' }).enabled, false);
   assert.equal(updateConfigFromEnv({ DECK_UPDATE_INTERVAL_HOURS: '0.1' }).intervalMs, 3600_000);
@@ -178,9 +178,9 @@ test('update: URL fuera de allowlist rechazada y público 403 sin descargar', as
 
 test('update Linux: instala paquete verificado con backup y reinicia', async () => {
   const pkgBuf = Buffer.from('tar-falso');
-  const sums = `${sha256Hex(pkgBuf)}  deck-knj-0.19.0-linux.tar.gz\n`;
+  const sums = `${sha256Hex(pkgBuf)}  deck-knj-0.99.0-linux.tar.gz\n`;
   const mock = mockFetch({ release: releaseJson({ sums }),
-    downloads: { 'deck-knj-0.19.0-linux.tar.gz': pkgBuf, 'SHA256SUMS.txt': Buffer.from(sums) } });
+    downloads: { 'deck-knj-0.99.0-linux.tar.gz': pkgBuf, 'SHA256SUMS.txt': Buffer.from(sums) } });
   const root = tmp();
   writeFileSync(join(root, 'package.json'),
     JSON.stringify({ name: 'deck-knj', version: '0.15.1' }));
@@ -196,7 +196,7 @@ test('update Linux: instala paquete verificado con backup y reinicia', async () 
       const pkgDir = join(staging, 'deck-knj-linux');
       mkdirSync(join(pkgDir, 'src'), { recursive: true });
       writeFileSync(join(pkgDir, 'package.json'),
-        JSON.stringify({ name: 'deck-knj', version: '0.19.0' }));
+        JSON.stringify({ name: 'deck-knj', version: '0.99.0' }));
       writeFileSync(join(pkgDir, 'src', 'agent.js'), '// nuevo');
       return { ok: true, stdout: '' };
     },
@@ -210,7 +210,7 @@ test('update Linux: instala paquete verificado con backup y reinicia', async () 
   assert.equal(r.verified, 'sha256');
   assert.equal(restarted, true);
   assert.equal(readFileSync(join(root, 'src', 'agent.js'), 'utf8'), '// nuevo');
-  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '0.19.0');
+  assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version, '0.99.0');
   assert.equal(readFileSync(join(r.backupDir, 'src', 'agent.js'), 'utf8'), '// viejo');
 });
 
@@ -277,7 +277,7 @@ test('API update: estado, apply solo admin local, público 403', async () => {
   } finally { pub.close(); }
 });
 
-test('update: banner con botón, Android chequea APK y versiones 0.18.0', () => {
+test('update: banner con botón, Android chequea APK y versiones 0.20.0', () => {
   const i18n = readFileSync('public/js/i18n.js', 'utf8');
   assert.match(i18n, /Actualizar ahora/);
   assert.match(i18n, /\/api\/update\/apply/);
@@ -288,11 +288,11 @@ test('update: banner con botón, Android chequea APK y versiones 0.18.0', () => 
   assert.match(main, /ReleaseUpdate\.parse/);
   assert.match(main, /ACTION_VIEW/);
   const gradle = readFileSync('android/app/build.gradle', 'utf8');
-  assert.match(gradle, /versionCode 16/);
-  assert.match(gradle, /versionName "0\.18\.0"/);
+  assert.match(gradle, /versionCode 18/);
+  assert.match(gradle, /versionName "0\.20\.0"/);
   assert.ok(existsSync('android/app/src/main/java/site/knjpro/deck/ReleaseUpdate.java'));
   assert.ok(existsSync('android/app/src/test/java/site/knjpro/deck/ReleaseUpdateTest.java'));
   const iss = readFileSync('installer/deck-knj.iss', 'utf8');
-  assert.match(iss, /AppVersion=0\.18\.0/);
+  assert.match(iss, /AppVersion=0\.20\.0/);
   assert.doesNotMatch(iss, /skipifsilent/);
 });

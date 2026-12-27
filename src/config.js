@@ -1,4 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { sanitizeActivePage } from './active-window.js';
+import { writeJsonAtomic } from './robustness.js';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isValidWidget, sanitizeGrid } from './widgets.js';
@@ -385,6 +387,8 @@ export function defaultConfig() {
     // Secretos opcionales para POST /api/webhook/<nombre> (header x-deck-secret).
     // Si un nombre no está acá, el webhook exige token de dispositivo/admin.
     webhookSecrets: {},
+    // Cambio automático de página por ventana activa (v0.20.0).
+    activePage: { enabled: false, rules: [] },
   };
 }
 
@@ -452,6 +456,24 @@ export function validateConfig(cfg) {
 const DEVICE_MIGRATION = { cpu: 'device-memory', ram: 'battery', disk: 'storage',
   network: 'connection', system: 'device-system', processes: 'screen' };
 
+// Copia profunda de páginas con ids de widget nuevos: el layout propio
+// de cada teléfono/persona no comparte ids (ni datos locales atados a
+// ellos) con el compartido ni con otro teléfono.
+export function clonePagesWithFreshIds(pages) {
+  const cloneWidget = (w) => {
+    const out = JSON.parse(JSON.stringify(w));
+    out.id = wid();
+    if (out.type === 'smart-stack' && Array.isArray(out.props?.items)) {
+      out.props.items = out.props.items.map(cloneWidget);
+    }
+    return out;
+  };
+  return sanitizePages((pages || []).map((page) => ({
+    ...JSON.parse(JSON.stringify(page)),
+    widgets: (page.widgets || []).map(cloneWidget),
+  })));
+}
+
 export class ConfigStore {
   constructor(dataDir, { publicMode = false } = {}) {
     this.path = join(dataDir, 'config.json');
@@ -500,7 +522,17 @@ export class ConfigStore {
     }
     if (Array.isArray(cfg.pages)) cfg.pages = sanitizePages(cfg.pages);
   }
-  save() { writeFileSync(this.path, JSON.stringify(this.config, null, 2) + '\n'); }
+  save() { writeJsonAtomic(this.path, this.config); }
+  reload() {
+    if (existsSync(this.path)) {
+      this.config = { ...defaultConfig(), ...JSON.parse(readFileSync(this.path, 'utf8')) };
+    }
+    this.normalize();
+    const errors = validateConfig(this.config);
+    if (errors.length) throw new Error(`config.json inválida:\n- ${errors.join('\n- ')}`);
+    this.version += 1;
+    return this.version;
+  }
 
   layoutIds() { return Object.keys(this.config.deviceLayouts || {}); }
   hasOwnLayout(deviceId) {
@@ -575,6 +607,78 @@ export class ConfigStore {
     this.version += 1;
     this.save();
     return true;
+  }
+  // Al emparejar, cada teléfono arranca con SU layout: copia inicial del
+  // compartido y después independiente. Si ya tenía uno, no se pisa.
+  ensureDeviceLayout(deviceId) {
+    if (!deviceId || this.hasOwnLayout(deviceId)) return false;
+    this.config = {
+      ...this.config,
+      deviceLayouts: {
+        ...this.config.deviceLayouts,
+        [deviceId]: {
+          pages: clonePagesWithFreshIds(this.config.pages),
+          // sin appearance propia: hereda la global hasta editarla
+        },
+      },
+    };
+    this.version += 1;
+    this.save();
+    return true;
+  }
+  activePage() { return sanitizeActivePage(this.config.activePage); }
+  setActivePage(raw) {
+    this.config = { ...this.config, activePage: sanitizeActivePage(raw) };
+    this.version += 1;
+    this.save();
+    return this.activePage();
+  }
+  onboarding() {
+    const raw = this.config.onboarding || {};
+    return {
+      completedAt: raw.completedAt || null,
+      templateId: raw.templateId || null,
+      templateChosenAt: raw.templateChosenAt || null,
+    };
+  }
+  setOnboarding(patch = {}) {
+    const next = { ...this.onboarding() };
+    if (patch.completed === true) next.completedAt = new Date().toISOString();
+    if (patch.completed === false) next.completedAt = null;
+    if (patch.templateId !== undefined) {
+      next.templateId = patch.templateId ? String(patch.templateId).slice(0, 60) : null;
+      next.templateChosenAt = next.templateId ? new Date().toISOString() : null;
+    }
+    this.config = { ...this.config, onboarding: next };
+    this.version += 1;
+    this.save();
+    return this.onboarding();
+  }
+  // Export portable de MI configuración: layout + apariencia + perfil.
+  // Nunca tokens, secretos, acciones con comandos ni claves.
+  exportLayout(layout = 'shared', profile = null) {
+    const view = this.getLayout(layout);
+    return {
+      format: 'deck-knj-config',
+      formatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      layout: view.layout,
+      profile: profile || null,
+      appearance: view.appearance,
+      pages: clonePagesWithFreshIds(view.pages),
+    };
+  }
+  importLayout(layout, data) {
+    if (!data || data.format !== 'deck-knj-config' || !Array.isArray(data.pages)) {
+      return { ok: false, errors: ['Archivo no reconocido: se espera un export de Deck KNJ (deck-knj-config).'] };
+    }
+    if (Number(data.formatVersion || 1) > 1) {
+      return { ok: false, errors: ['El archivo es de una versión más nueva de Deck KNJ. Actualizá primero.'] };
+    }
+    return this.updateLayout(layout, {
+      pages: clonePagesWithFreshIds(data.pages),
+      appearance: data.appearance || {},
+    });
   }
   publicView(layout = 'shared') {
     const view = this.getLayout(layout);

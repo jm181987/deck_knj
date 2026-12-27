@@ -27,6 +27,11 @@ import { audioStatus, audioAction } from './audio.js';
 import { findPcAction, pcActionCatalog, runPcAction } from './pc-actions.js';
 import { localAiSessions, LOCAL_AI_ENV_VARS } from './local-ai.js';
 import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
+import { Slack, loadSlackConfig, SLACK_ENV_VARS } from './slack.js';
+import { loadAddons, addonWidgetDefs } from './addons.js';
+import { activeWindow, matchActivePage } from './active-window.js';
+import { AgentLog, BackupStore, check, installProcessGuards,
+  listenWithFallback, recoverCorruptDataFiles, summarizeChecks } from './robustness.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -36,7 +41,7 @@ import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.18.0';
+export const VERSION = '0.20.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -71,10 +76,15 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   updateFetch = null, updateSpawn = null, updateExec = null,
   updateRestart = null, updateExit = null,
   controlExec = null, processName = null,
-  pingLookup = null, pingConnect = null, controlPlatform = process.platform } = {}) {
+  pingLookup = null, pingConnect = null, controlPlatform = process.platform,
+  diagnosticsAudio = null, diagnosticsObs = null, demoMode = null,
+  activeWindowExec = null, slackFetch = null } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
+  const log = new AgentLog(dir);
+  const backups = new BackupStore(dir, { log });
+  const recovered = recoverCorruptDataFiles(dir, { log });
   const store = new ConfigStore(dir, { publicMode: publicMode ?? fromEnv.publicMode });
   // PORT/HOST del entorno pisan data/config.json (Coolify manda).
   const runtime = runtimeFromEnv(env, {
@@ -152,7 +162,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       page: (n) => broadcast('page', n),
       mqtt: (topic, payload) => mqtt.publish(topic, payload),
       ha: (entityId, service, data) => ha.callService(entityId, service, data),
-      proposeApproval: (payload) => ai.proposeApproval(payload),
+      proposeApproval: (payload) => ai.proposeApproval(payload, 'admin'),
     },
   });
   mqtt.start();
@@ -161,6 +171,45 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   const obsConfigStore = new ObsConfigStore(dir);
   const obs = new ObsClient(loadObsConfig(env, store.config.obs, obsConfigStore.settings));
   const knjStatus = new KnjStatus(loadKnjStatusConfig(env, store.config.knj));
+  const slack = new Slack(loadSlackConfig(env), { fetchImpl: slackFetch });
+  // Demo pública (v0.20.0): sin datos reales, acciones bloqueadas.
+  const demo = demoMode ?? (env.DECK_DEMO === '1');
+  // Página automática por ventana activa: poll local cada 2 s.
+  let activePageState = { window: null, pageIndex: null, error: null };
+  let activePageTimer = null;
+  const pollActivePage = async () => {
+    const cfg = store.activePage();
+    if (!cfg.enabled || runtime.publicMode || demo) return;
+    const win = await activeWindow({ local: true, platform: controlPlatform,
+      execImpl: activeWindowExec || controlExec || undefined });
+    if (!win.ok) {
+      activePageState = { window: null, pageIndex: null, error: win.error };
+      return;
+    }
+    const match = matchActivePage(win, cfg.rules, store.config.pages);
+    activePageState = { window: { app: win.app, title: win.title },
+      pageIndex: match?.pageIndex ?? null, error: null };
+    if (match && match.pageIndex !== pollActivePage.last) {
+      pollActivePage.last = match.pageIndex;
+      broadcast('page', { pageIndex: match.pageIndex,
+        pageName: match.pageName, source: 'active-window', match: match.match });
+    }
+    if (!match) pollActivePage.last = null;
+  };
+  activePageTimer = setInterval(() => { pollActivePage().catch(() => {}); }, 2000);
+  activePageTimer.unref?.();
+  const startedAt = Date.now();
+  try { backups.ensureFresh(); } catch (e) { log.warn('No se pudo crear el backup automático', { error: e.message }); }
+  log.info('Agente Deck KNJ iniciado', { version: VERSION,
+    mode: runtime.publicMode ? 'public' : 'local', recovered: recovered.length });
+  const ownerOf = (req) => {
+    const identity = identityOf(req);
+    return identity?.role === 'device' ? identity.deviceId : 'admin';
+  };
+  const backupBeforeChange = (reason) => {
+    try { backups.create(reason); }
+    catch (e) { log.warn('Backup previo no creado', { reason, error: e.message }); }
+  };
 
   const json = (res, status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -210,12 +259,21 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     const path = url.pathname;
     const method = req.method;
 
-    if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ', version: VERSION });
+    if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ', version: VERSION, demo });
 
     if (path === '/api/pair' && method === 'POST') {
       const body = await readBody(req);
       if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
       const result = auth.pair(body.code, body.name);
+      if (result.ok) {
+        // Cada persona/teléfono arranca con su layout propio (copia
+        // inicial del compartido, ids nuevos) y después independiente.
+        store.ensureDeviceLayout(result.deviceId);
+        log.info('Teléfono emparejado con layout propio', { deviceId: result.deviceId });
+        broadcastConfig(`device:${result.deviceId}`, result.deviceId);
+      } else {
+        log.warn('Intento de pairing rechazado');
+      }
       return json(res, result.ok ? 200 : 401, result);
     }
 
@@ -293,14 +351,225 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     }
     if (path === '/api/devices' && method === 'GET') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
-      return json(res, 200, { ok: true, devices: auth.listDevices() });
+      return json(res, 200, { ok: true, devices: auth.listDevices().map((d) => ({ ...d, hasOwnLayout: store.hasOwnLayout(d.id) })) });
     }
     const deviceMatch = path.match(/^\/api\/devices\/([a-zA-Z0-9]+)$/);
+    if (deviceMatch && method === 'PATCH') {
+      const identity = identityOf(req);
+      const own = identity?.role === 'device' && identity.deviceId === deviceMatch[1];
+      if (!isAdmin(req) && !own) return json(res, 401, { ok: false, error: 'Solo admin o el propio dispositivo' });
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const profile = auth.updateDeviceProfile(deviceMatch[1], body);
+      if (!profile) return json(res, 404, { ok: false, error: 'Dispositivo desconocido' });
+      broadcastConfig(`device:${deviceMatch[1]}`, deviceMatch[1]);
+      return json(res, 200, { ok: true, profile: { ...profile, hasOwnLayout: store.hasOwnLayout(profile.id) } });
+    }
     if (deviceMatch && method === 'DELETE') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      backupBeforeChange('antes de borrar un dispositivo');
       const revoked = auth.revokeDevice(deviceMatch[1]);
-      if (revoked) store.deleteLayout(deviceMatch[1]); // sin layout huérfano
+      if (revoked) {
+        // Borrar una persona no toca a las demás: layout, sesiones IA,
+        // aprobaciones, reportes y leídos de ese dispositivo se van.
+        store.deleteLayout(deviceMatch[1]);
+        ai.deleteOwnerData(deviceMatch[1]);
+        automation.forgetDevice(deviceMatch[1]);
+        log.warn('Dispositivo borrado con sus datos', { deviceId: deviceMatch[1] });
+      }
       return json(res, 200, { ok: revoked });
+    }
+
+    // --- v0.20.0: primer uso, diagnóstico, logs, backup, export/import ---
+    if (path === '/api/onboarding' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const devices = auth.listDevices();
+      const onboarding = store.onboarding();
+      return json(res, 200, { ok: true, version: VERSION,
+        mode: runtime.publicMode ? 'public' : 'local',
+        onboarding,
+        steps: [
+          { id: 'agent', label: 'Agente instalado y en marcha', done: true,
+            detail: `Deck KNJ v${VERSION} responde en este equipo.` },
+          { id: 'pair', label: 'Emparejar tu teléfono con QR', done: devices.length > 0,
+            detail: devices.length
+              ? `${devices.length} teléfono(s) emparejado(s), cada uno con su layout.`
+              : 'Abrí «Acceso y teléfono» y escaneá el QR con la app o la cámara.',
+            fix: devices.length ? null : 'Misma Wi-Fi que la PC; si no conecta, probá USB (adb) o Tailscale.' },
+          { id: 'template', label: 'Elegir una plantilla', done: Boolean(onboarding.templateId),
+            detail: onboarding.templateId
+              ? `Plantilla elegida: ${onboarding.templateId}.`
+              : 'Elegí una plantilla y se agrega como página a tu layout.',
+            fix: null },
+          { id: 'ready', label: 'Probar todo y listo', done: Boolean(onboarding.completedAt),
+            detail: onboarding.completedAt
+              ? 'Primer uso completado. Podés repetir «Probar todo» cuando quieras.'
+              : 'Tocá «Probar todo»: agente, pairing, red, OBS, audio y actualización.',
+            fix: null },
+        ],
+        devices: devices.map((d) => ({ ...d, hasOwnLayout: store.hasOwnLayout(d.id) })),
+      });
+    }
+    if (path === '/api/onboarding' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      return json(res, 200, { ok: true, onboarding: store.setOnboarding(body) });
+    }
+    if (path === '/api/diagnostics' && (method === 'GET' || method === 'POST')) {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const deep = url.searchParams.get('deep') === '1' || method === 'POST';
+      const devices = auth.listDevices();
+      const checks = [];
+      checks.push(check('agent', 'Agente', 'ok',
+        `Deck KNJ v${VERSION} en marcha hace ${Math.max(0, Math.round((Date.now() - startedAt) / 1000))} s (${runtime.publicMode ? 'servidor/Coolify' : 'esta PC'}).`));
+      checks.push(devices.length
+        ? check('pairing', 'Pairing', 'ok',
+          `${devices.length} teléfono(s); ${devices.filter((d) => store.hasOwnLayout(d.id)).length} con layout propio.`)
+        : check('pairing', 'Pairing', 'warn', 'Ningún teléfono emparejado todavía.',
+          'Escaneá el QR de «Acceso y teléfono» con la app Deck KNJ o la cámara.'));
+      const urls = runtime.publicMode
+        ? (runtime.publicUrl ? [runtime.publicUrl] : [])
+        : connectionUrls(runtime.port).map((u) => u.url);
+      checks.push(urls.length
+        ? check('network', 'Red', 'ok', `Panel alcanzable en ${urls.join(' · ')}`)
+        : check('network', 'Red', 'warn', 'Sin URL pública ni de red local detectada.',
+          'En Coolify cargá DECK_PUBLIC_URL; en local revisá que la PC tenga Wi-Fi/LAN.'));
+      // OBS: estado cacheado; con deep se prueba de verdad (una conexión).
+      let obsState = obs.status();
+      if (deep && obsState.configured && diagnosticsObs) {
+        obsState = { ...obsState, ...(await diagnosticsObs()) };
+      } else if (deep && obsState.configured) {
+        const probe = await obs.probe();
+        obsState = { ...obs.status(), connected: Boolean(probe.ok),
+          currentScene: probe.currentScene || obsState.currentScene,
+          lastError: probe.ok ? null : probe.error };
+      }
+      checks.push(!obsState.configured
+        ? check('obs', 'OBS', 'info', 'Sin OBS configurado (opcional).',
+          'Si transmitís, configuralo en el editor → OBS.')
+        : obsState.connected
+          ? check('obs', 'OBS', 'ok', `Conectado${obsState.currentScene ? ` · escena ${obsState.currentScene}` : ''}.`)
+          : check('obs', 'OBS', 'warn',
+            `Configurado pero sin conexión${obsState.lastError ? `: ${obsState.lastError}` : ''}.`,
+            'Abrí OBS, activá obs-websocket y tocá «Probar conexión» en el editor.'));
+      if (runtime.publicMode) {
+        checks.push(check('audio', 'Audio de la PC', 'info',
+          'En servidor no hay audio local; eso vive en el agente de tu PC.'));
+      } else {
+        const audio = diagnosticsAudio
+          ? await diagnosticsAudio()
+          : await audioStatus({ local: true, platform: controlPlatform,
+            ...(controlExec ? { execImpl: controlExec } : {}) });
+        checks.push(audio?.ok
+          ? check('audio', 'Audio de la PC', 'ok',
+            `Volumen ${audio.volume ?? '—'}%${Array.isArray(audio.apps) ? ` · ${audio.apps.length} app(s) sonando` : ''}.`)
+          : check('audio', 'Audio de la PC', 'warn',
+            audio?.error || 'No se pudo leer el audio de esta PC.',
+            'Revisá que haya un dispositivo de salida activo; en Windows el control por app usa WASAPI.'));
+      }
+      const update = await autoUpdater.status({ admin: true }).catch(() => null);
+      checks.push(update?.updateAvailable
+        ? check('update', 'Actualización', 'warn',
+          `Hay una versión nueva: v${update.latest} (tenés v${VERSION}).`,
+          'Tocá «Actualizar ahora» en el banner o en Actualización.')
+        : check('update', 'Actualización', update ? 'ok' : 'info',
+          update ? `Estás en la última versión conocida (v${VERSION}).`
+            : 'No se pudo consultar GitHub Releases ahora.',
+          update ? null : 'Revisá internet; el chequeo se repite solo.'));
+      const latestBackup = backups.latest();
+      checks.push(latestBackup
+        ? check('backup', 'Backup local', 'ok',
+          `Último backup ${latestBackup.createdAt} (${latestBackup.files.length} archivo(s)).`)
+        : check('backup', 'Backup local', 'warn', 'Todavía no hay backup.',
+          'Tocá «Crear backup ahora» en Diagnóstico y backup.'));
+      const errors24 = log.errorCount();
+      checks.push(errors24
+        ? check('logs', 'Errores recientes', 'warn',
+          `${errors24} error(es) en las últimas 24 h. Mirá «Últimos errores» abajo.`)
+        : check('logs', 'Errores recientes', 'ok', 'Sin errores en las últimas 24 h.'));
+      const summary = summarizeChecks(checks);
+      log.info('Diagnóstico ejecutado', { deep, overall: summary.overall });
+      return json(res, 200, { ok: true, version: VERSION, deep, checks, summary,
+        backups: backups.list(), logs: log.list(30) });
+    }
+    if (path === '/api/logs' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, logs: log.list(url.searchParams.get('limit') || 100) });
+    }
+    if (path === '/api/logs/clear' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      log.clear();
+      log.info('Logs limpiados desde el editor');
+      return json(res, 200, { ok: true, logs: log.list(30) });
+    }
+    if (path === '/api/backup' && method === 'GET') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      return json(res, 200, { ok: true, backups: backups.list() });
+    }
+    if (path === '/api/backup' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const body = await readBody(req);
+      const backup = backups.create(body?.reason || 'manual desde el editor');
+      return json(res, 200, { ok: true, backup, backups: backups.list() });
+    }
+    if (path === '/api/backup/restore' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const body = await readBody(req);
+      if (!body?.id) return json(res, 400, { ok: false, error: 'Falta id del backup' });
+      backupBeforeChange('antes de restaurar un backup');
+      const result = backups.restore(body.id);
+      if (!result.ok) return json(res, 400, result);
+      // Recargar en caliente: config, dispositivos, IA, reglas y OBS.
+      try {
+        store.reload(); auth.reload(); ai.reload(); automation.reload();
+        obsConfigStore.reload();
+        obs.setConfig(loadObsConfig(env, store.config.obs, obsConfigStore.settings));
+      } catch (e) {
+        log.error('Backup restaurado pero la recarga falló', { error: e.message });
+        return json(res, 200, { ...result, restartRequired: true,
+          error: 'Restaurado en disco; reiniciá el agente para aplicar todo.' });
+      }
+      broadcastConfig('shared');
+      for (const d of auth.listDevices()) broadcastConfig(`device:${d.id}`, d.id);
+      return json(res, 200, { ...result, restartRequired: false, backups: backups.list() });
+    }
+    if (path === '/api/export' && method === 'GET') {
+      const identity = identityOf(req);
+      const requested = url.searchParams.get('layout')
+        || (identity?.role === 'device' ? `device:${identity.deviceId}` : 'shared');
+      const target = resolveLayoutParam(requested);
+      if (target.error) return json(res, target.status, { ok: false, error: target.error });
+      const own = identity?.role === 'device' && target.deviceId === identity.deviceId;
+      if (!isAdmin(req) && !own) {
+        return json(res, 403, { ok: false, error: 'Solo podés exportar tu propia configuración.' });
+      }
+      const profile = target.deviceId ? auth.device(target.deviceId) : null;
+      return json(res, 200, { ok: true,
+        export: store.exportLayout(target.layout, profile) });
+    }
+    if (path === '/api/import' && method === 'POST') {
+      const identity = identityOf(req);
+      const body = await readBody(req);
+      if (!body?.data) return json(res, 400, { ok: false, error: 'Falta el archivo exportado (data).' });
+      const requested = body.layout
+        || (identity?.role === 'device' ? `device:${identity.deviceId}` : 'shared');
+      const target = resolveLayoutParam(requested);
+      if (target.error) return json(res, target.status, { ok: false, error: target.error });
+      const own = identity?.role === 'device' && target.deviceId === identity.deviceId;
+      if (!isAdmin(req) && !own) {
+        return json(res, 403, { ok: false, error: 'Solo podés importar en tu propia configuración.' });
+      }
+      backupBeforeChange('antes de importar configuración');
+      const result = store.importLayout(target.layout, body.data);
+      if (!result.ok) return json(res, 400, result);
+      let profile = null;
+      if (target.deviceId && body.data.profile) {
+        profile = auth.updateDeviceProfile(target.deviceId, body.data.profile);
+      }
+      broadcastConfig(result.layout, result.deviceId);
+      log.info('Configuración importada', { layout: result.layout });
+      return json(res, 200, { ...result, profile });
     }
     if (path === '/api/config' && method === 'PUT') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin/localhost puede editar' });
@@ -361,7 +630,10 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     if (!isDeviceOrAdmin(req)) return json(res, 401, { ok: false, error: 'Falta pairing/token' });
 
     if (path === '/api/widgets' && method === 'GET') {
-      return json(res, 200, { ok: true, widgets: WIDGETS, templates: TEMPLATE_META });
+      const addons = loadAddons(dir);
+      return json(res, 200, { ok: true,
+        widgets: [...WIDGETS, ...addonWidgetDefs(addons.addons)],
+        templates: TEMPLATE_META, addons: addons.addons });
     }
     const templateMatch = path.match(/^\/api\/templates\/([a-z-]+)$/);
     if (templateMatch && method === 'GET') {
@@ -432,12 +704,26 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         view = store.publicView('shared');
       }
       return json(res, 200, {
-        ok: true, mode: runtime.publicMode ? 'public' : 'local', ...view,
+        ok: true, mode: runtime.publicMode ? 'public' : 'local', demo, ...view,
         // Solo admin/editor: lista para elegir layout por teléfono.
-        ...(admin ? { devices: auth.listDevices(), layouts: store.layoutIds() } : {}),
+        ...(admin ? { devices: auth.listDevices().map((d) => ({ ...d, hasOwnLayout: store.hasOwnLayout(d.id) })),
+          layouts: store.layoutIds() } : {}),
+        ...(identity?.role === 'device' ? { profile: auth.device(identity.deviceId) } : {}),
       });
     }
     if (path === '/api/stats' && method === 'GET') {
+      if (demo) {
+        const t = Date.now() / 1000;
+        return json(res, 200, { ok: true, mode: 'demo', demo: true,
+          stats: { at: new Date().toISOString(), demo: true,
+            cpu: { percent: Math.round(35 + 20 * Math.sin(t / 7)), cores: 8, model: 'CPU de demostración' },
+            ram: { total: 16e9, free: 7e9, usedPercent: 56 },
+            disk: { total: 512e9, free: 210e9, usedPercent: 59 },
+            network: null, temperature: 52,
+            system: { hostname: 'demo', platform: 'demo', uptimeSec: 3600, load: [0.4, 0.3, 0.2] },
+            processes: [], gpu: null, pcBattery: null, extras: null },
+          webhooks: {}, history: history.view() });
+      }
       const stats = await collectStats();
       history.record(stats);
       return json(res, 200, { ok: true, mode: runtime.publicMode ? 'public' : 'local',
@@ -511,6 +797,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     }
     const actionMatch = path.match(/^\/api\/actions\/([a-zA-Z0-9_-]+)$/);
     if (actionMatch && method === 'POST') {
+      if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se controla nada real.' });
       const body = await readBody(req);
       if (findPcAction(actionMatch[1])) {
         const result = await runPcAction(actionMatch[1], {
@@ -525,6 +812,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     }
     const mediaMatch = path.match(/^\/api\/media\/([a-z-]+)$/);
     if (mediaMatch && method === 'POST') {
+      if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se controla nada real.' });
       const result = await runMedia(mediaMatch[1]);
       return json(res, result.ok ? 200 : 400, result);
     }
@@ -557,27 +845,27 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     if (path === '/api/ai/chat' && method === 'POST') {
       const body = await readBody(req);
       if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
-      const result = await ai.chat(body);
+      const result = await ai.chat({ ...body, ownerId: ownerOf(req) });
       return json(res, result.ok ? 200 : 400, result);
     }
     if (path === '/api/ai/sessions' && method === 'GET') {
-      return json(res, 200, { ok: true, sessions: ai.sessionsView() });
+      return json(res, 200, { ok: true, sessions: ai.sessionsView(ownerOf(req)) });
     }
     const sessionMatch = path.match(/^\/api\/ai\/sessions\/([a-zA-Z0-9]+)$/);
     if (sessionMatch && method === 'GET') {
-      const s = ai.getSession(sessionMatch[1]);
+      const s = ai.getSession(sessionMatch[1], ownerOf(req));
       return s ? json(res, 200, { ok: true, session: s })
         : json(res, 404, { ok: false, error: 'Sesión desconocida' });
     }
     if (sessionMatch && method === 'DELETE') {
-      return json(res, 200, { ok: ai.deleteSession(sessionMatch[1]) });
+      return json(res, 200, { ok: ai.deleteSession(sessionMatch[1], ownerOf(req)) });
     }
     if (sessionMatch && method === 'PATCH') {
       const body = await readBody(req);
-      return json(res, 200, { ok: ai.renameSession(sessionMatch[1], body?.name) });
+      return json(res, 200, { ok: ai.renameSession(sessionMatch[1], body?.name, ownerOf(req)) });
     }
     if (path === '/api/ai/approvals' && method === 'GET') {
-      return json(res, 200, { ok: true, approvals: ai.approvalsView() });
+      return json(res, 200, { ok: true, approvals: ai.approvalsView(ownerOf(req)) });
     }
     const approvalMatch = path.match(/^\/api\/ai\/approvals\/([a-zA-Z0-9]+)\/decide$/);
     if (approvalMatch && method === 'POST') {
@@ -606,7 +894,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
             ? { ok: true, label: `Webhook enviado (HTTP ${upstream.status}).` }
             : { ok: false, error: `El webhook respondió HTTP ${upstream.status}.` };
         },
-      });
+      }, ownerOf(req));
       return json(res, result.ok ? 200 : 400, result);
     }
     // --- Automatización / MQTT / Home Assistant (v0.8.0) ---
@@ -657,27 +945,27 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     }
     if (path === '/api/automation/notifications' && method === 'GET') {
       return json(res, 200, { ok: true,
-        notifications: automation.notifications(50),
-        unread: automation.unreadCount() });
+        notifications: automation.notifications(50, ownerOf(req)),
+        unread: automation.unreadCount(ownerOf(req)) });
     }
     if (path === '/api/automation/notifications/read' && method === 'POST') {
       const body = await readBody(req);
       if (!body?.id) return json(res, 400, { ok: false, error: 'Falta id' });
-      if (!automation.markNotificationRead(body.id)) {
+      if (!automation.markNotificationRead(body.id, ownerOf(req))) {
         return json(res, 404, { ok: false, error: 'Notificación desconocida' });
       }
-      const unread = automation.unreadCount();
+      const unread = automation.unreadCount(ownerOf(req));
       broadcast('notifications', { unread });
       return json(res, 200, { ok: true, unread });
     }
     if (path === '/api/automation/notifications/read-all' && method === 'POST') {
-      const marked = automation.markAllNotificationsRead();
-      broadcast('notifications', { unread: 0 });
+      const marked = automation.markAllNotificationsRead(ownerOf(req));
+      broadcast('notifications', { unread: 0 }, (c) => c.admin || c.deviceId === ownerOf(req));
       return json(res, 200, { ok: true, marked, unread: 0 });
     }
     if (path === '/api/device/report' && method === 'POST') {
       const body = await readBody(req);
-      return json(res, 200, { ok: true, report: automation.reportDevice(body || {}) });
+      return json(res, 200, { ok: true, report: automation.reportDevice(body || {}, ownerOf(req)) });
     }
     if (path === '/api/mqtt/status' && method === 'GET') {
       return json(res, 200, { ok: true, mqtt: mqtt.status() });
@@ -696,6 +984,40 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         { retain: Boolean(body?.retain) });
       return json(res, result.ok ? 200 : 400, result);
     }
+    if (path === '/api/ha/dashboard' && method === 'GET') {
+      const result = await ha.dashboard();
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/slack/status' && method === 'GET') {
+      const result = await slack.summary({
+        channel: url.searchParams.get('channel') || null });
+      return json(res, 200, result);
+    }
+    if (path === '/api/slack/send' && method === 'POST') {
+      if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se envía nada real.' });
+      const body = await readBody(req);
+      const result = await slack.send(body?.text, { channel: body?.channel });
+      return json(res, result.ok ? 200 : 400, result);
+    }
+    if (path === '/api/addons' && method === 'GET') {
+      const result = loadAddons(dir);
+      return json(res, 200, { ok: true, addons: result.addons,
+        errors: result.errors,
+        hint: 'Manifiestos JSON declarativos en data/addons/ (sin código). Ver docs/ADDONS.md.' });
+    }
+    if (path === '/api/active-page' && method === 'GET') {
+      return json(res, 200, { ok: true, activePage: store.activePage(),
+        state: activePageState, local: !runtime.publicMode });
+    }
+    if (path === '/api/active-page' && method === 'POST') {
+      if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const saved = store.setActivePage(body);
+      pollActivePage.last = null;
+      pollActivePage().catch(() => {});
+      return json(res, 200, { ok: true, activePage: saved, state: activePageState });
+    }
     if (path === '/api/ha/status' && method === 'GET') {
       const health = ha.configured ? await ha.health() : ha.status();
       return json(res, 200, { ok: true, ha: health });
@@ -713,6 +1035,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, result.ok ? 200 : 400, result);
     }
     if (path === '/api/ha/service' && method === 'POST') {
+      if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se controla nada real.' });
       const body = await readBody(req);
       const result = await ha.callService(body?.entityId, body?.service, body || {});
       return json(res, result.ok ? 200 : 400, result);
@@ -770,6 +1093,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, 200, { ok: state.ok, obs: state });
     }
     if (path === '/api/obs/action' && method === 'POST') {
+      if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se controla nada real.' });
       const body = await readBody(req);
       if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
       const result = await obs.action(body);
@@ -782,6 +1106,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, 200, { ok: audio.ok, audio });
     }
     if (path === '/api/audio/action' && method === 'POST') {
+      if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se controla nada real.' });
       const body = await readBody(req);
       if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
       const result = await audioAction(body, { local: !runtime.publicMode,
@@ -803,7 +1128,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
       return json(res, 200, { ok: true, obs: obs.status(),
         knj: knjStatus.status(),
-        envVars: [...OBS_ENV_VARS, ...KNJ_ENV_VARS, ...LOCAL_AI_ENV_VARS]
+        envVars: [...OBS_ENV_VARS, ...KNJ_ENV_VARS, ...LOCAL_AI_ENV_VARS, ...SLACK_ENV_VARS]
           .map(([name, description]) => ({ name, description })) });
     }
     return json(res, 404, { ok: false, error: 'Ruta desconocida' });
@@ -833,6 +1158,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     const url = new URL(req.url, 'http://localhost');
     const handler = url.pathname.startsWith('/api/') ? api : serveStatic;
     Promise.resolve(handler(req, res, url)).catch((e) => {
+      log.error('Error atendiendo un pedido', { error: e.message, path: url.pathname });
       console.error('Error:', e);
       if (!res.headersSent) json(res, 500, { ok: false, error: 'Error interno' });
     });
@@ -840,13 +1166,19 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
 
   server.on('close', () => { obs.close(); updateChecker.stop(); });
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
-    ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus };
+    ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus,
+    log, backups, slack, demo, activePageState: () => activePageState };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { server, auth, runtime, updateChecker } = createAgent({ env: process.env });
+  const agent = createAgent({ env: process.env });
+  const { server, auth, runtime, updateChecker, log } = agent;
+  installProcessGuards(log);
   updateChecker.start(); // chequeo al arrancar + periódico (GitHub Releases)
-  server.listen(runtime.port, runtime.host, () => {
+  listenWithFallback(server, { port: runtime.port, host: runtime.host,
+    publicMode: runtime.publicMode, log }).then(({ port, changed }) => {
+    runtime.port = port;
+    if (changed) log.warn('Agente escuchando en puerto alternativo', { port });
     console.log(`Deck KNJ v${VERSION} — agente en marcha${runtime.publicMode ? ' (modo público)' : ''}`);
     if (runtime.publicMode) {
       console.log(`  Escuchando en ${runtime.host}:${runtime.port} (detrás del proxy)`);
@@ -879,5 +1211,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(runtime.publicMode
       ? '  En el teléfono: escaneá el QR o abrí la URL pública e instalá la PWA.'
       : '  En el teléfono: escaneá el QR (Wi-Fi), usá la app Android o conectá por USB con adb reverse.');
+  }).catch((e) => {
+    log.error('No se pudo arrancar el agente', { error: e.message });
+    console.error(`Deck KNJ no pudo arrancar: ${e.message}`);
+    process.exitCode = 1;
   });
 }

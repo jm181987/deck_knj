@@ -13,7 +13,8 @@ import { readFileSync } from 'node:fs';
 //   (xdotool / osascript / PowerShell SendKeys). El panel solo manda el
 //   id del combo.
 
-export const PROCESS_ACTIONS = ['terminate', 'kill', 'suspend', 'resume'];
+export const PROCESS_ACTIONS = ['terminate', 'kill', 'suspend', 'resume',
+  'priority-high', 'priority-normal', 'priority-low'];
 
 const MODIFIERS = ['ctrl', 'alt', 'shift', 'meta'];
 const NAMED_KEYS = [
@@ -161,7 +162,22 @@ export async function controlProcess(body = {}, {
       `«${name}» no está en la allowlist. Agregalo a processControl.allowNames en data/config.json del agente local.`);
   }
   let cmd; let args;
-  if (platform === 'win32') {
+  if (action.startsWith('priority-')) {
+    // Prioridad (v0.20.0): nice en Linux/macOS, PriorityClass en Windows.
+    const level = action.slice('priority-'.length);
+    if (platform === 'win32') {
+      const cls = { high: 'High', normal: 'Normal', low: 'BelowNormal' }[level];
+      cmd = 'powershell.exe';
+      args = ['-NoProfile', '-NonInteractive', '-Command',
+        `(Get-Process -Id ${pid}).PriorityClass = '${cls}'`];
+    } else if (platform === 'linux' || platform === 'darwin') {
+      const nice = { high: '-5', normal: '0', low: '10' }[level];
+      cmd = 'renice';
+      args = ['-n', nice, '-p', String(pid)];
+    } else {
+      return fail(501, `Prioridad no soportada en ${platform}.`);
+    }
+  } else if (platform === 'win32') {
     if (action === 'suspend' || action === 'resume') {
       return fail(501, 'Suspender/reanudar procesos no está disponible en Windows sin herramientas extra.');
     }

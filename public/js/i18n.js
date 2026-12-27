@@ -3,24 +3,36 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.18.0';
-import frDict from './i18n-fr.js?v=0.18.0';
-import itDict from './i18n-it.js?v=0.18.0';
-import nlDict from './i18n-nl.js?v=0.18.0';
-import plDict from './i18n-pl.js?v=0.18.0';
-import ruDict from './i18n-ru.js?v=0.18.0';
-import jaDict from './i18n-ja.js?v=0.18.0';
-import zhDict from './i18n-zh.js?v=0.18.0';
-import arDict from './i18n-ar.js?v=0.18.0';
-import hiDict from './i18n-hi.js?v=0.18.0';
-// 13 idiomas de UI principal (v0.10.0). es/pt/en además cubren widgets
+import deDict from './i18n-de.js?v=0.20.0';
+import frDict from './i18n-fr.js?v=0.20.0';
+import itDict from './i18n-it.js?v=0.20.0';
+import nlDict from './i18n-nl.js?v=0.20.0';
+import plDict from './i18n-pl.js?v=0.20.0';
+import ruDict from './i18n-ru.js?v=0.20.0';
+import jaDict from './i18n-ja.js?v=0.20.0';
+import zhDict from './i18n-zh.js?v=0.20.0';
+import arDict from './i18n-ar.js?v=0.20.0';
+import hiDict from './i18n-hi.js?v=0.20.0';
+import koDict from './i18n-ko.js?v=0.20.0';
+import trDict from './i18n-tr.js?v=0.20.0';
+import ukDict from './i18n-uk.js?v=0.20.0';
+import svDict from './i18n-sv.js?v=0.20.0';
+import daDict from './i18n-da.js?v=0.20.0';
+import noDict from './i18n-no.js?v=0.20.0';
+import fiDict from './i18n-fi.js?v=0.20.0';
+import csDict from './i18n-cs.js?v=0.20.0';
+import roDict from './i18n-ro.js?v=0.20.0';
+import elDict from './i18n-el.js?v=0.20.0';
+import heDict from './i18n-he.js?v=0.20.0';
+import idDict from './i18n-id.js?v=0.20.0';
+// 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
-// declarado en docs/PARIDAD.md). Arquitectura lista para 25: un archivo
-// i18n-<lang>.js por idioma con las mismas claves.
-export const LANGS = ['es', 'pt', 'en', 'de', 'fr', 'it', 'nl', 'pl', 'ru', 'ja', 'zh', 'ar', 'hi'];
-export const RTL_LANGS = ['ar'];
+// declarado en docs/PARIDAD.md).
+export const LANGS = ['es', 'pt', 'en', 'de', 'fr', 'it', 'nl', 'pl', 'ru', 'ja', 'zh', 'ar', 'hi',
+  'ko', 'tr', 'uk', 'sv', 'da', 'no', 'fi', 'cs', 'ro', 'el', 'he', 'id'];
+export const RTL_LANGS = ['ar', 'he'];
 const STORAGE_KEY = 'deck-lang';
-const LOCALES = { es: 'es-UY', pt: 'pt-BR', en: 'en-US', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', nl: 'nl-NL', pl: 'pl-PL', ru: 'ru-RU', ja: 'ja-JP', zh: 'zh-CN', ar: 'ar-EG', hi: 'hi-IN' };
+const LOCALES = { es: 'es-UY', pt: 'pt-BR', en: 'en-US', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', nl: 'nl-NL', pl: 'pl-PL', ru: 'ru-RU', ja: 'ja-JP', zh: 'zh-CN', ar: 'ar-EG', hi: 'hi-IN', ko: 'ko-KR', tr: 'tr-TR', uk: 'uk-UA', sv: 'sv-SE', da: 'da-DK', no: 'nb-NO', fi: 'fi-FI', cs: 'cs-CZ', ro: 'ro-RO', el: 'el-GR', he: 'he-IL', id: 'id-ID' };
 
 export const TRANSLATIONS = {
   pt: {
@@ -342,6 +354,66 @@ export const TRANSLATIONS = {
     "Guardado, pero OBS no respondió": "Salvo, mas o OBS não respondeu",
     "Conexión OK con OBS": "Conexão OK com o OBS",
     "No se pudo conectar con OBS.": "Não foi possível conectar ao OBS.",
+    "layout propio": "layout próprio",
+    "usa el compartido": "usa o compartilhado",
+    "Color": "Cor",
+    "¿Borrar este teléfono con su layout y sus datos? Los demás no se tocan.": "Excluir este telefone com seu layout e dados? Os outros não são afetados.",
+    "Sin acceso admin: pegá el token admin en «Acceso y teléfono».": "Sem acesso admin: cole o token admin em «Acesso e telefone».",
+    "✓ Primer uso completado": "✓ Primeiro uso concluído",
+    "Listo, ya funciona": "Pronto, já funciona",
+    "archivo(s)": "arquivo(s)",
+    "Restaurar": "Restaurar",
+    "Todavía no hay backups.": "Ainda não há backups.",
+    "¿Restaurar este backup? Antes se crea otro con el estado actual.": "Restaurar este backup? Antes é criado outro com o estado atual.",
+    "✓ Backup restaurado.": "✓ Backup restaurado.",
+    "No se pudo restaurar": "Não foi possível restaurar",
+    "Sin errores registrados.": "Sem erros registrados.",
+    "Probando todo…": "Testando tudo…",
+    "No se pudo crear el backup": "Não foi possível criar o backup",
+    "No se pudo exportar": "Não foi possível exportar",
+    "Ese archivo no es un JSON válido.": "Esse arquivo não é um JSON válido.",
+    "¿Importar esta configuración en el layout actual? Antes se crea un backup.": "Importar esta configuração no layout atual? Antes é criado um backup.",
+    "No se pudo importar": "Não foi possível importar",
+    "✓ Configuración importada.": "✓ Configuração importada.",
+    "Sin internet": "Sem internet",
+    "conectado · reconectando…": "conectado · reconectando…",
+    "Primer uso": "Primeiro uso",
+    "Plantilla para empezar": "Modelo para começar",
+    "Aplicar plantilla": "Aplicar modelo",
+    "Probar todo": "Testar tudo",
+    "Diagnóstico y backup": "Diagnóstico e backup",
+    "Crear backup ahora": "Criar backup agora",
+    "Backups locales": "Backups locais",
+    "Mi configuración": "Minha configuração",
+    "Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.": "Exporte seu layout e perfil para mudar de PC ou telefone. Não inclui tokens nem chaves.",
+    "Exportar mi configuración": "Exportar minha configuração",
+    "Importar": "Importar",
+    "Últimos errores": "Últimos erros",
+    "Limpiar logs": "Limpar logs",
+    "Agente instalado y en marcha": "Agente instalado e em execução",
+    "Emparejar tu teléfono con QR": "Parear seu telefone com QR",
+    "Elegir una plantilla": "Escolher um modelo",
+    "Probar todo y listo": "Testar tudo e pronto",
+    "Agente": "Agente",
+    "Pairing": "Pareamento",
+    "OBS": "OBS",
+    "Audio de la PC": "Áudio do PC",
+    "Backup local": "Backup local",
+    "Errores recientes": "Erros recentes",
+    "blue": "azul",
+    "violet": "violeta",
+    "green": "verde",
+    "amber": "âmbar",
+    "rose": "rosa",
+    "cyan": "ciano",
+
+    "Solo funciona con el agente local en tu PC.": "Só funciona com o agente local no seu PC.",
+    "Sin ventana detectada todavía.": "Nenhuma janela detectada ainda.",
+    "Ninguno. Poné un manifiesto JSON en data/addons/ (sin código).": "Nenhum. Coloque um manifesto JSON em data/addons/ (sem código).",
+    "Página automática por ventana": "Página automática por janela",
+    "Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.": "Quando o app ativo no seu PC coincide, o painel salta para essa página. Uma regra por linha: texto = nome da página.",
+    "Add-ons instalados": "Add-ons instalados",
+
   },
   en: {
     // ---- Panel / pairing ----
@@ -662,10 +734,71 @@ export const TRANSLATIONS = {
     "Guardado, pero OBS no respondió": "Saved, but OBS did not respond",
     "Conexión OK con OBS": "Connection to OBS OK",
     "No se pudo conectar con OBS.": "Could not connect to OBS.",
+    "layout propio": "own layout",
+    "usa el compartido": "uses shared",
+    "Color": "Color",
+    "¿Borrar este teléfono con su layout y sus datos? Los demás no se tocan.": "Delete this phone with its layout and data? The others are untouched.",
+    "Sin acceso admin: pegá el token admin en «Acceso y teléfono».": "No admin access: paste the admin token in “Access and phone”.",
+    "✓ Primer uso completado": "✓ First run completed",
+    "Listo, ya funciona": "Done, it works",
+    "archivo(s)": "file(s)",
+    "Restaurar": "Restore",
+    "Todavía no hay backups.": "No backups yet.",
+    "¿Restaurar este backup? Antes se crea otro con el estado actual.": "Restore this backup? A new one with the current state is created first.",
+    "✓ Backup restaurado.": "✓ Backup restored.",
+    "No se pudo restaurar": "Could not restore",
+    "Sin errores registrados.": "No errors recorded.",
+    "Probando todo…": "Testing everything…",
+    "No se pudo crear el backup": "Could not create the backup",
+    "No se pudo exportar": "Could not export",
+    "Ese archivo no es un JSON válido.": "That file is not valid JSON.",
+    "¿Importar esta configuración en el layout actual? Antes se crea un backup.": "Import this configuration into the current layout? A backup is created first.",
+    "No se pudo importar": "Could not import",
+    "✓ Configuración importada.": "✓ Configuration imported.",
+    "Sin internet": "No internet",
+    "conectado · reconectando…": "connected · reconnecting…",
+    "Primer uso": "First run",
+    "Plantilla para empezar": "Starter template",
+    "Aplicar plantilla": "Apply template",
+    "Probar todo": "Test everything",
+    "Diagnóstico y backup": "Diagnostics and backup",
+    "Crear backup ahora": "Create backup now",
+    "Backups locales": "Local backups",
+    "Mi configuración": "My configuration",
+    "Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.": "Export your layout and profile to move to another PC or phone. It includes no tokens or keys.",
+    "Exportar mi configuración": "Export my configuration",
+    "Importar": "Import",
+    "Últimos errores": "Latest errors",
+    "Limpiar logs": "Clear logs",
+    "Agente instalado y en marcha": "Agent installed and running",
+    "Emparejar tu teléfono con QR": "Pair your phone with QR",
+    "Elegir una plantilla": "Choose a template",
+    "Probar todo y listo": "Test everything and done",
+    "Agente": "Agent",
+    "Pairing": "Pairing",
+    "OBS": "OBS",
+    "Audio de la PC": "PC audio",
+    "Backup local": "Local backup",
+    "Errores recientes": "Recent errors",
+    "blue": "blue",
+    "violet": "violet",
+    "green": "green",
+    "amber": "amber",
+    "rose": "rose",
+    "cyan": "cyan",
+
+    "Solo funciona con el agente local en tu PC.": "Only works with the local agent on your PC.",
+    "Sin ventana detectada todavía.": "No window detected yet.",
+    "Ninguno. Poné un manifiesto JSON en data/addons/ (sin código).": "None. Put a JSON manifest in data/addons/ (no code).",
+    "Página automática por ventana": "Automatic page by window",
+    "Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.": "When the active app on your PC matches, the panel jumps to that page. One rule per line: text = page name.",
+    "Add-ons instalados": "Installed add-ons",
+
   },
 };
 
-Object.assign(TRANSLATIONS, { de: deDict, fr: frDict, it: itDict, nl: nlDict, pl: plDict, ru: ruDict, ja: jaDict, zh: zhDict, ar: arDict, hi: hiDict });
+Object.assign(TRANSLATIONS, { de: deDict, fr: frDict, it: itDict, nl: nlDict, pl: plDict, ru: ruDict, ja: jaDict, zh: zhDict, ar: arDict, hi: hiDict,
+  ko: koDict, tr: trDict, uk: ukDict, sv: svDict, da: daDict, no: noDict, fi: fiDict, cs: csDict, ro: roDict, el: elDict, he: heDict, id: idDict });
 
 function storage() {
   try { return globalThis.localStorage || null; } catch { return null; }
@@ -754,7 +887,7 @@ export function applyI18n(root) {
   }
 }
 
-const LANG_NAMES = { es: 'Español', pt: 'Português', en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano', nl: 'Nederlands', pl: 'Polski', ru: 'Русский', ja: '日本語', zh: '中文', ar: 'العربية', hi: 'हिन्दी' };
+const LANG_NAMES = { es: 'Español', pt: 'Português', en: 'English', de: 'Deutsch', fr: 'Français', it: 'Italiano', nl: 'Nederlands', pl: 'Polski', ru: 'Русский', ja: '日本語', zh: '中文', ar: 'العربية', hi: 'हिन्दी', ko: '한국어', tr: 'Türkçe', uk: 'Українська', sv: 'Svenska', da: 'Dansk', no: 'Norsk', fi: 'Suomi', cs: 'Čeština', ro: 'Română', el: 'Ελληνικά', he: 'עברית', id: 'Bahasa Indonesia' };
 // Selector compacto ES/PT/EN. onChange(lang) se llama tras persistir.
 export function mountLangSelector(el, onChange) {
   if (!el) return null;

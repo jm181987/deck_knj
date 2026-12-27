@@ -117,6 +117,35 @@ export class HomeAssistant {
     this.cache = { at: Date.now(), entities: list };
     return { ok: true, entities: filterDomain(list, domain) };
   }
+  // Dashboard completo (v0.20.0): agrupado por dominio con conteos,
+  // encendidas, sensores y clima; una sola lectura /api/states cacheada.
+  async dashboard() {
+    const r = await this.entities({});
+    if (!r.ok) return r;
+    const byDomain = {};
+    for (const e of r.entities) {
+      byDomain[e.domain] ||= { domain: e.domain, total: 0, on: 0,
+        off: 0, unavailable: 0, entities: [] };
+      const g = byDomain[e.domain];
+      g.total += 1;
+      if (e.state === 'on') g.on += 1;
+      else if (e.state === 'off') g.off += 1;
+      else if (['unavailable', 'unknown'].includes(e.state)) g.unavailable += 1;
+      if (g.entities.length < 12) g.entities.push(e);
+    }
+    const groups = Object.values(byDomain)
+      .sort((a, b) => b.total - a.total);
+    return { ok: true, host: this.config.host,
+      total: r.entities.length,
+      on: r.entities.filter((e) => e.state === 'on').length,
+      unavailable: r.entities.filter((e) =>
+        ['unavailable', 'unknown'].includes(e.state)).length,
+      groups,
+      lightsOn: r.entities.filter((e) => e.domain === 'light' && e.state === 'on'),
+      climate: r.entities.filter((e) => e.domain === 'climate'),
+      sensors: r.entities.filter((e) => e.domain === 'sensor').slice(0, 12),
+    };
+  }
   async state(entityId) {
     if (!isValidEntityId(entityId)) return { ok: false, error: 'Entidad inválida.' };
     const r = await this.request(`/api/states/${encodeURIComponent(entityId)}`);

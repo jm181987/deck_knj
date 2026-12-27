@@ -197,7 +197,7 @@ test('SSE: guardar config avisa a los paneles y sube la versión', async () => {
     const pages = cfg.pages.slice().reverse();
     const put = await fetch(base + '/api/config', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pages }),
+      body: JSON.stringify({ layout: cfg.layout, pages }),
     }).then((r) => r.json());
     assert.equal(put.ok, true);
     assert.equal(put.version, helloVersion + 1);
@@ -255,7 +255,7 @@ test('app Android: conexión, QR, reconexión, icono y workflow APK', () => {
   assert.doesNotMatch(manifest, /android.permission.CAMERA/);
   assert.match(manifest, /@mipmap\/ic_launcher/);
   assert.match(read('android/app/build.gradle'), /play-services-code-scanner/);
-  assert.match(read('android/app/build.gradle'), /versionName "0.18.0"/);
+  assert.match(read('android/app/build.gradle'), /versionName "0.20.0"/);
   const workflow = read('.github/workflows/android.yml');
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /upload-artifact/);

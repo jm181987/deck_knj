@@ -54,7 +54,7 @@ test('catálogo v0.7: categoría IA con 8 widgets + KNJ IA, plantilla IA', () =>
   assert.ok(WIDGET_CATEGORIES.includes('IA'));
   assert.equal(WIDGETS.filter((w) => w.category === 'IA').length, 8);
   assert.ok(WIDGETS.some((w) => w.id === 'knj-ai-status'));
-  assert.equal(WIDGETS.length, 170);
+  assert.equal(WIDGETS.length, 172);
   assert.ok(TEMPLATES.ia().widgets.every((w) => WIDGETS.some((r) => r.id === w.type)));
   assert.ok(TEMPLATE_META.some((t) => t.id === 'ia'));
 });
@@ -185,7 +185,7 @@ test('API IA: rutas con token, clave ausente de toda respuesta', async () => {
     assert.ok(info.envVars.some((v) => v.name === 'DECK_AI_API_KEY'));
     assert.ok(!JSON.stringify(info).includes(SECRET));
     const health = await (await fetch(`${base}/api/health`)).json();
-    assert.equal(health.version, '0.18.0');
+    assert.equal(health.version, '0.20.0');
   } finally {
     agent.server.close();
   }

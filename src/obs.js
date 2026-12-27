@@ -130,6 +130,19 @@ export class ObsConfigStore {
     this.settings = { ...settings };
     return this.settings;
   }
+  reload() {
+    this.settings = null;
+    if (existsSync(this.path)) {
+      try {
+        const raw = JSON.parse(readFileSync(this.path, 'utf8'));
+        const normalized = normalizeObsSettings(raw, {
+          existingPassword: raw.password || null,
+        });
+        if (normalized.ok) this.settings = normalized.settings;
+      } catch { this.settings = null; }
+    }
+    return this.settings;
+  }
   clear() {
     this.settings = null;
     try { rmSync(this.path, { force: true }); } catch { /* ya no estaba */ }

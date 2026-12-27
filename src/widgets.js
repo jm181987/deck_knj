@@ -186,6 +186,8 @@ export const WIDGETS = [
   {"id": "obs-source-mute", "name": "Fuentes OBS", "category": "Streaming / OBS", "description": "Silenciar o activar cualquier fuente de audio que OBS exponga.", "icon": "🎙", "defaultSpan": "2x2", "props": []},
   {"id": "obs-stats", "name": "Rendimiento OBS", "category": "Streaming / OBS", "description": "FPS, CPU, memoria y frames perdidos que reporta OBS.", "icon": "▰", "defaultSpan": "2x2", "props": []},
   {"id": "knj-sites-health", "name": "Sitios KNJ", "category": "KNJ", "description": "Estado y latencia de sitios KNJ configurados.", "icon": "●", "defaultSpan": "2x2", "props": [{"key": "urls", "label": "URLs separadas por coma", "type": "textarea", "default": "https://tuweb.knjpro.site,https://bots.knjpro.site,https://deck.knjpro.site"}]},
+  {"id": "slack-mentions", "name": "Slack", "category": "Productividad", "description": "Menciones y últimos mensajes de tu canal de Slack (token del dueño en el agente).", "icon": "#", "defaultSpan": "2x2", "props": [{"key": "channel", "label": "Canal (vacío = el del agente)", "type": "text"}]},
+  {"id": "sensors-detail", "name": "Sensores y GPU", "category": "Esta PC / Servidor", "description": "Zonas térmicas, hwmon y GPU AMD/Intel/NVIDIA que el SO exponga.", "icon": "♨", "defaultSpan": "2x2", "props": []},
   {"id": "knj-release", "name": "Versión Deck KNJ", "category": "KNJ", "description": "Versión instalada, última release y actualización disponible.", "icon": "⬢", "defaultSpan": "2x1", "props": []},
 ];
 
@@ -223,7 +225,9 @@ export function sanitizeGrid(raw) {
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 
 export function isValidWidget(w) {
-  if (!isPlainObject(w) || !WIDGET_IDS.has(w.type)) return false;
+  const isAddon = typeof w?.type === 'string'
+    && /^addon:[a-z0-9][a-z0-9-]{1,40}:[a-z0-9][a-z0-9-]{1,40}$/.test(w.type);
+  if (!isPlainObject(w) || (!WIDGET_IDS.has(w.type) && !isAddon)) return false;
   if (w.span !== undefined && !isValidSpan(w.span)) return false;
   if (w.props !== undefined && !isPlainObject(w.props)) return false;
   // Apariencia (tema/colores por widget, fase 6): objeto si viene.

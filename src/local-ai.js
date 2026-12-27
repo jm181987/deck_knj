@@ -23,10 +23,20 @@ export function localAiDirs(env = {}, home = homedir()) {
     { id: 'codex', name: 'Codex',
       dir: env.DECK_CODEX_DIR
         || join(env.CODEX_HOME || join(home, '.codex'), 'sessions') },
+    // v0.20.0: OpenCode guarda sesiones en su data dir; Cursor en
+    // ~/.cursor/projects (transcripts) — solo metadatos, como el resto.
+    { id: 'opencode', name: 'OpenCode',
+      dir: env.DECK_OPENCODE_DIR
+        || join(env.XDG_DATA_HOME || join(home, '.local', 'share'),
+          'opencode', 'storage', 'session'),
+      extensions: ['.json', '.jsonl'] },
+    { id: 'cursor', name: 'Cursor',
+      dir: env.DECK_CURSOR_DIR || join(home, '.cursor', 'projects'),
+      extensions: ['.jsonl', '.json', '.txt'] },
   ];
 }
 
-function scanSessions(dir, { maxDepth = 4, maxFiles = 5000 } = {}) {
+function scanSessions(dir, { maxDepth = 5, maxFiles = 5000, extensions = ['.jsonl'] } = {}) {
   let count = 0;
   let lastAt = 0;
   let active = 0;
@@ -38,7 +48,7 @@ function scanSessions(dir, { maxDepth = 4, maxFiles = 5000 } = {}) {
     for (const entry of entries) {
       const full = join(path, entry.name);
       if (entry.isDirectory()) walk(full, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      else if (entry.isFile() && extensions.some((ext) => entry.name.endsWith(ext))) {
         count += 1;
         try {
           const mtime = statSync(full).mtimeMs;
@@ -57,9 +67,9 @@ export function localAiSessions({ env = {}, home = homedir(), local = true } = {
     return { ok: false, local: false,
       error: 'Las sesiones locales de IA son de tu PC: solo con el agente local.' };
   }
-  const tools = localAiDirs(env, home).map(({ id, name, dir }) => {
+  const tools = localAiDirs(env, home).map(({ id, name, dir, extensions }) => {
     const found = existsSync(dir);
-    const scan = found ? scanSessions(dir) : { count: 0, lastAt: null, active: 0 };
+    const scan = found ? scanSessions(dir, { extensions }) : { count: 0, lastAt: null, active: 0 };
     return { id, name, found, ...scan,
       lastAtIso: scan.lastAt ? new Date(scan.lastAt).toISOString() : null };
   });
@@ -69,4 +79,6 @@ export function localAiSessions({ env = {}, home = homedir(), local = true } = {
 export const LOCAL_AI_ENV_VARS = [
   ['DECK_CLAUDE_DIR', 'Carpeta de sesiones de Claude Code si no es ~/.claude/projects.'],
   ['DECK_CODEX_DIR', 'Carpeta de sesiones de Codex si no es ~/.codex/sessions.'],
+  ['DECK_OPENCODE_DIR', 'Carpeta de sesiones de OpenCode si no es ~/.local/share/opencode/storage/session.'],
+  ['DECK_CURSOR_DIR', 'Carpeta de proyectos de Cursor si no es ~/.cursor/projects.'],
 ];

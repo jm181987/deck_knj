@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.18.0">
+<link rel="stylesheet" href="/css/app.css?v=0.20.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -28,6 +28,55 @@
       <p id="layout-note" class="muted small layout-note"></p>
       <button id="layout-use-shared" class="danger-ghost" hidden data-i18n="Usar compartido / borrar layout propio">Usar compartido / borrar layout propio</button>
     </section>
+
+    <details class="panel-box onboarding-box" open>
+      <summary data-i18n="Primer uso">Primer uso</summary>
+      <div id="onboarding-info" class="muted small">Cargando…</div>
+      <label class="field"><span data-i18n="Plantilla para empezar">Plantilla para empezar</span>
+        <select id="onboarding-template"></select>
+      </label>
+      <div class="ai-row">
+        <button id="onboarding-apply-template" data-i18n="Aplicar plantilla">Aplicar plantilla</button>
+        <button id="onboarding-test" class="primary" data-i18n="Probar todo">Probar todo</button>
+      </div>
+      <button id="onboarding-done" data-i18n="Listo, ya funciona">Listo, ya funciona</button>
+    </details>
+
+    <details class="panel-box diagnostics-box">
+      <summary data-i18n="Diagnóstico y backup">Diagnóstico y backup</summary>
+      <div id="diagnostics-info" class="muted small">Cargando…</div>
+      <div class="ai-row">
+        <button id="diagnostics-run" class="primary" data-i18n="Probar todo">Probar todo</button>
+        <button id="backup-create" data-i18n="Crear backup ahora">Crear backup ahora</button>
+      </div>
+      <h3 data-i18n="Backups locales">Backups locales</h3>
+      <div id="backup-list" class="muted small">—</div>
+      <h3 data-i18n="Mi configuración">Mi configuración</h3>
+      <p class="muted small" data-i18n="Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.">Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.</p>
+      <div class="ai-row">
+        <button id="config-export" data-i18n="Exportar mi configuración">Exportar mi configuración</button>
+        <label class="file-btn"><span data-i18n="Importar">Importar</span>
+          <input id="config-import" type="file" accept="application/json,.json" hidden>
+        </label>
+      </div>
+      <h3 data-i18n="Últimos errores">Últimos errores</h3>
+      <div id="logs-info" class="muted small">—</div>
+      <button id="logs-clear" data-i18n="Limpiar logs">Limpiar logs</button>
+    </details>
+
+    <details class="panel-box active-page-box">
+      <summary data-i18n="Página automática por ventana">Página automática por ventana</summary>
+      <p class="muted small" data-i18n="Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.">Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.</p>
+      <label class="field check-field"><input type="checkbox" id="active-page-enabled">
+        <span data-i18n="Activar">Activar</span></label>
+      <label class="field"><span data-i18n="Reglas">Reglas</span>
+        <textarea id="active-page-rules" rows="4" placeholder="OBS = Streaming&#10;Code = Trabajo"></textarea>
+      </label>
+      <div id="active-page-state" class="muted small">—</div>
+      <button id="active-page-save" data-i18n="Guardar">Guardar</button>
+      <h3 data-i18n="Add-ons instalados">Add-ons instalados</h3>
+      <div id="addons-info" class="muted small">—</div>
+    </details>
 
     <section class="panel-box">
       <h2 data-i18n="Páginas">Páginas</h2>
@@ -156,6 +205,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.18.0"></script>
+<script type="module" src="/js/editor.js?v=0.20.0"></script>
 </body>
 </html>

@@ -68,11 +68,11 @@ test('layout por teléfono: aislamiento, admin lista, borrar vuelve al compartid
   try {
     const a = await pair('A');
     const b = await pair('B');
-    // Sin layout propio: compartido, con deviceId propio y sin lista admin.
+    // v0.20.0: al emparejar ya tiene layout propio (copia inicial).
     let cfg = await call('/api/config', { token: a.token });
-    assert.equal(cfg.body.layout, 'shared');
+    assert.equal(cfg.body.layout, `device:${a.deviceId}`);
     assert.equal(cfg.body.deviceId, a.deviceId);
-    assert.equal(cfg.body.hasOwnLayout, false);
+    assert.equal(cfg.body.hasOwnLayout, true);
     assert.equal(cfg.body.devices, undefined);
     assert.equal(cfg.body.layouts, undefined);
     const sharedName = cfg.body.pages[0].name;
@@ -81,7 +81,7 @@ test('layout por teléfono: aislamiento, admin lista, borrar vuelve al compartid
     assert.equal(cfg.body.layout, 'shared');
     assert.equal(cfg.body.deviceId, null);
     assert.equal(cfg.body.devices.length, 2);
-    assert.deepEqual(cfg.body.layouts, []);
+    assert.deepEqual(cfg.body.layouts.sort(), [a.deviceId, b.deviceId].sort());
     // Guardar layout propio de A con apariencia propia.
     let r = await call('/api/config', {
       method: 'PUT',
@@ -100,15 +100,15 @@ test('layout por teléfono: aislamiento, admin lista, borrar vuelve al compartid
     assert.equal(cfg.body.pages[0].name, 'Solo A');
     assert.equal(cfg.body.appearance.accent, 'rose');
     cfg = await call('/api/config', { token: b.token });
-    assert.equal(cfg.body.layout, 'shared');
+    assert.equal(cfg.body.layout, `device:${b.deviceId}`);
     assert.equal(cfg.body.pages[0].name, sharedName);
     assert.notEqual(cfg.body.appearance.accent, 'rose');
-    // Admin pide el layout de B (sin propio): páginas compartidas de partida.
+    // Admin pide el layout de B: su copia inicial independiente.
     cfg = await call(`/api/config?layout=device:${b.deviceId}`);
     assert.equal(cfg.body.layout, `device:${b.deviceId}`);
-    assert.equal(cfg.body.hasOwnLayout, false);
+    assert.equal(cfg.body.hasOwnLayout, true);
     assert.equal(cfg.body.pages[0].name, sharedName);
-    assert.deepEqual(cfg.body.layouts, [a.deviceId]);
+    assert.deepEqual(cfg.body.layouts.sort(), [a.deviceId, b.deviceId].sort());
     // B no puede pedir el layout de A; layout inexistente da 404.
     r = await call(`/api/config?layout=device:${a.deviceId}`, { token: b.token });
     assert.equal(r.status, 403);
@@ -127,8 +127,10 @@ test('layout por teléfono: aislamiento, admin lista, borrar vuelve al compartid
     });
     assert.equal(r.body.ok, true);
     cfg = await call('/api/config', { token: b.token });
-    assert.equal(cfg.body.pages[0].name, 'Compartido');
-    assert.equal(cfg.body.appearance.accent, 'violet');
+    assert.equal(cfg.body.pages[0].name, sharedName,
+      'el layout propio de B no sigue al compartido');
+    assert.equal(cfg.body.appearance.accent, 'violet',
+      'la apariencia sí hereda la global hasta editar la propia');
     cfg = await call('/api/config', { token: a.token });
     assert.equal(cfg.body.pages[0].name, 'Solo A');
     assert.equal(cfg.body.appearance.accent, 'rose');
@@ -190,14 +192,15 @@ test('SSE config dirigido: solo paneles afectados por el layout', async () => {
     assert.equal(count(sseB, 'event: config'), baseCounts[1]);
     assert.equal(count(sseAdmin, 'event: config'), baseCounts[2] + 1);
     assert.match(sseA.text, new RegExp(`"layout":"device:${a.deviceId}"`));
-    // Cambia el compartido: lo reciben B y admin, no A (tiene el suyo).
+    // Cambia el compartido: v0.20.0 todos tienen layout propio, así que
+    // solo lo recibe admin (los teléfonos ya son independientes).
     await call('/api/config', {
       method: 'PUT',
       body: JSON.stringify({ layout: 'shared', pages: page('Compartido') }),
     });
     await sleep(200);
     assert.equal(count(sseA, 'event: config'), baseCounts[0] + 1);
-    assert.equal(count(sseB, 'event: config'), baseCounts[1] + 1);
+    assert.equal(count(sseB, 'event: config'), baseCounts[1]);
     assert.equal(count(sseAdmin, 'event: config'), baseCounts[2] + 2);
     assert.ok(agent.eventClients.size >= 3);
   } finally {
@@ -363,7 +366,7 @@ test('notificaciones: persistentes con leído/no leído y migración', async () 
 });
 
 test('semver y actualización: comparación, sin releases, sin red, caché', async () => {
-  assert.equal(VERSION, '0.18.0');
+  assert.equal(VERSION, '0.20.0');
   assert.deepEqual(parseSemver('v1.2.3'), { major: 1, minor: 2, patch: 3, prerelease: [] });
   assert.equal(parseSemver('basura'), null);
   assert.equal(compareSemver('0.10.0', '0.9.0'), 1);
@@ -415,7 +418,7 @@ test('semver y actualización: comparación, sin releases, sin red, caché', asy
   });
   try {
     const res = await call('/api/update');
-    assert.equal(res.body.current, '0.18.0');
+    assert.equal(res.body.current, '0.20.0');
     assert.equal(res.body.latest, '1.0.0');
     assert.equal(res.body.updateAvailable, true);
   } finally { close(); }

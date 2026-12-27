@@ -1,4 +1,4 @@
-// v0.18.0: el contenido entra en pantalla sin scroll, todo visible.
+// v0.20.0: el contenido entra en pantalla sin scroll, todo visible.
 // Cálculo de grilla/escala (grid.js) + aserciones CSS + plantillas
 // densas a tamaños reales de teléfono/tablet.
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import { VERSION } from '../src/agent.js';
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const SIZES = [[360, 740], [390, 844], [412, 915], [844, 390], [768, 1024]];
 
-test('v0.18.0: packGrid simula auto-flow con spans y huecos', () => {
+test('v0.20.0: packGrid simula auto-flow con spans y huecos', () => {
   // 2 columnas: 2x1, 1x1, 1x1, 2x2 -> filas 1+1+2 = 4
   const a = packGrid([{ span: '2x1' }, { span: '1x1' }, { span: '1x1' },
     { span: '2x2' }], 2);
@@ -30,7 +30,7 @@ test('v0.18.0: packGrid simula auto-flow con spans y huecos', () => {
   assert.equal(fine.rows, 6);
 });
 
-test('v0.18.0: fitLayout reparte la caja y escala con clamp', () => {
+test('v0.20.0: fitLayout reparte la caja y escala con clamp', () => {
   const box = panelGridBox({ width: 360, height: 740 });
   assert.deepEqual(box, { width: 344, height: 660 }); // topbar+puntos+padding
   const few = fitLayout({ widgets: [{ span: '2x1' }, { span: '1x1' }],
@@ -65,7 +65,7 @@ test('v0.18.0: fitLayout reparte la caja y escala con clamp', () => {
   assert.equal(safe.height, 844 - 81 - 44 - 20 - 16);
 });
 
-test('v0.18.0: las 40 plantillas entran sin scroll a tamaños reales', () => {
+test('v0.20.0: las 40 plantillas entran sin scroll a tamaños reales', () => {
   for (const [w, h] of SIZES) {
     const orientation = w > h ? 'landscape' : 'portrait';
     const box = panelGridBox({ width: w, height: h });
@@ -83,7 +83,7 @@ test('v0.18.0: las 40 plantillas entran sin scroll a tamaños reales', () => {
   }
 });
 
-test('v0.18.0: applyGrid escribe filas/escala y la vista previa lo usa', () => {
+test('v0.20.0: applyGrid escribe filas/escala y la vista previa lo usa', () => {
   const style = { props: {}, setProperty(k, v) { this.props[k] = v; } };
   const gridEl = { style, dataset: {}, clientWidth: 344, clientHeight: 660 };
   const page = { widgets: Array.from({ length: 16 }, () => ({ span: '1x1' })) };
@@ -103,9 +103,9 @@ test('v0.18.0: applyGrid escribe filas/escala y la vista previa lo usa', () => {
   assert.match(editor, /replaceChildren\(grid\);\s*\n\s*\/\/ v0\.18\.0/);
 });
 
-test('v0.18.0: CSS sin scroll vertical/horizontal en panel y previa', () => {
+test('v0.20.0: CSS sin scroll vertical/horizontal en panel y previa', () => {
   const css = read('public/css/app.css');
-  assert.equal(VERSION, '0.18.0');
+  assert.equal(VERSION, '0.20.0');
   // Panel 100dvh con safe areas; página y grilla overflow hidden.
   assert.match(css, /#panel\{height:100dvh;max-height:100dvh/);
   assert.match(css, /env\(safe-area-inset-top/);

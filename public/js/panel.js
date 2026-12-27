@@ -1,7 +1,7 @@
-import { RENDERERS } from './widgets.js?v=0.18.0';
-import { applyGrid, applySpan } from './grid.js?v=0.18.0';
+import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.20.0';
+import { applyGrid, applySpan } from './grid.js?v=0.20.0';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner, initVersionBadge,
-  mountLangSelector, t } from './i18n.js?v=0.18.0';
+  mountLangSelector, t } from './i18n.js?v=0.20.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
@@ -11,7 +11,9 @@ let pageNames = [];
 let configVersion = null;
 let lastCfg = null;
 // Layout de ESTE teléfono según /api/config: 'shared' o 'device:<id>'.
-let myLayout = null, myDeviceId = null;
+let myLayout = null, myDeviceId = localStorage.getItem('deck-device-id') || null;
+let myProfile = null;
+let liveState = 'offline'; // offline | connecting | live
 const widgetCache = new Map(); // id -> { el, update, signature }
 
 async function api(path, opts = {}) {
@@ -36,8 +38,15 @@ function toast(msg) {
 }
 function setConn() {
   const el = $('#conn');
-  el.className = stats ? 'ok' : 'bad';
-  el.querySelector('span').textContent = stats ? t('conectado') : t('Sin conexión');
+  const online = navigator.onLine !== false;
+  const ok = Boolean(stats) && online;
+  el.className = ok ? 'ok' : 'bad';
+  el.querySelector('span').textContent = !online
+    ? t('Sin internet')
+    : stats
+      ? (liveState === 'live' ? t('conectado') : t('conectado · reconectando…'))
+      : t('Sin conexión');
+  document.body.classList.toggle('offline', !ok);
 }
 
 function showPanel() {
@@ -82,6 +91,11 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
   lastCfg = cfg;
   myLayout = cfg.layout || myLayout;
   myDeviceId = cfg.deviceId || myDeviceId;
+  myProfile = cfg.profile || myProfile;
+  document.body.classList.toggle('demo-mode', Boolean(cfg.demo));
+  const demoBanner = document.querySelector('#demo-banner');
+  if (demoBanner) demoBanner.hidden = !cfg.demo;
+  if (myDeviceId) localStorage.setItem('deck-device-id', myDeviceId);
   // Apariencia global en :root; página y widget pisan con la suya.
   applyAppearance(document.documentElement, cfg.appearance);
   const pagesEl = $('#pages');
@@ -113,12 +127,13 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
       }
       if (!entry) {
         const el = document.createElement('div');
-        const renderer = RENDERERS[w.type];
+        const renderer = RENDERERS[w.type]
+          || (w.type.startsWith('addon:') ? RENDERERS['addon-widget'] : null);
         let update = null;
         if (!renderer) {
           el.innerHTML = `<div class="w-head"><h3>${w.type}</h3></div><div class="sub">${t('Widget desconocido')}</div>`;
         } else {
-          const mounted = renderer.mount(el, { id: w.id, props: w.props || {}, stats, webhooks, history: statsHistory, api, toast, mode });
+          const mounted = renderer.mount(el, { id: w.id, type: w.type, deviceId: myDeviceId, profile: myProfile, props: w.props || {}, stats, webhooks, history: statsHistory, api, toast, mode });
           if (typeof mounted === 'function') update = mounted;
         }
         entry = { el, update, signature };
@@ -165,12 +180,13 @@ async function startLiveUpdates() {
   eventsStarted = true;
   let failures = 0;
   while (token) {
+    liveState = 'connecting'; setConn();
     try {
       const res = await fetch('/api/events', {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok || !res.body) throw new Error(`events ${res.status}`);
-      failures = 0;
+      failures = 0; liveState = 'live'; setConn();
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -194,8 +210,10 @@ async function startLiveUpdates() {
               continue;
             }
             if (eventType === 'page') {
-              const idx = pageNames.findIndex((n) =>
-                n.toLowerCase() === String(data.page || '').toLowerCase());
+              const idx = Number.isInteger(data.pageIndex)
+                ? data.pageIndex
+                : pageNames.findIndex((n) =>
+                  n.toLowerCase() === String(data.page || data.pageName || '').toLowerCase());
               if (idx >= 0) {
                 const pagesEl = $('#pages');
                 pagesEl.scrollTo({ left: idx * pagesEl.clientWidth, behavior: 'smooth' });
@@ -217,7 +235,7 @@ async function startLiveUpdates() {
           } catch { /* evento roto: ignorar */ }
         }
       }
-    } catch { failures += 1; }
+    } catch { failures += 1; liveState = 'offline'; setConn(); }
     // Fallback: mientras SSE no conecta, revisar versión cada 5 s.
     const cfg = await api('/api/config');
     if (cfg.ok && cfg.version != null && configVersion != null
@@ -225,9 +243,20 @@ async function startLiveUpdates() {
       await loadPanel(false, cfg);
       toast(t('✓ Panel actualizado'));
     }
-    await new Promise((r) => setTimeout(r, Math.min(15000, 2000 * (failures + 1))));
+    // Reconexión automática con backoff + jitter; sin internet espera
+    // al evento online en vez de martillar.
+    if (navigator.onLine === false) {
+      await new Promise((r) => {
+        const done = () => { removeEventListener('online', done); r(); };
+        addEventListener('online', done);
+        setTimeout(done, 15000);
+      });
+    } else {
+      const backoff = Math.min(15000, 1000 * 2 ** Math.min(failures, 4));
+      await new Promise((r) => setTimeout(r, backoff + Math.random() * 500));
+    }
   }
-  eventsStarted = false;
+  eventsStarted = false; liveState = 'offline'; setConn();
 }
 
 function drawDots(n) {
@@ -245,8 +274,12 @@ function drawDots(n) {
   mark();
 }
 
+let statsInFlight = false;
 async function refreshStats() {
-  const r = await api('/api/stats');
+  if (statsInFlight) return;
+  statsInFlight = true;
+  let r;
+  try { r = await api('/api/stats'); } finally { statsInFlight = false; }
   if (r.ok) {
     stats = r.stats;
     webhooks = r.webhooks || {};
@@ -254,7 +287,9 @@ async function refreshStats() {
     for (const u of updaters) { try { u({ stats, webhooks, history: statsHistory, mode }); } catch { /* widget aislado */ } }
   } else if (r.error?.includes('pairing')) {
     localStorage.removeItem('deck-token');
-    token = null;
+    localStorage.removeItem('deck-device-id');
+    clearOtherOwnersStorage(localStorage, null);
+    token = null; myDeviceId = null; myProfile = null; stats = null;
     showPairing(t('El token ya no es válido. Emparejá de nuevo.'));
     return;
   } else {
@@ -281,6 +316,13 @@ $('#pair-btn').onclick = async () => {
   if (!r.ok) { $('#pair-error').textContent = r.error || t('No se pudo emparejar'); return; }
   token = r.token;
   localStorage.setItem('deck-token', token);
+  myDeviceId = r.deviceId || null;
+  myProfile = r.profile || null;
+  if (myDeviceId) {
+    localStorage.setItem('deck-device-id', myDeviceId);
+    // Otra persona en este navegador: sus datos locales no quedan.
+    clearOtherOwnersStorage(localStorage, myDeviceId);
+  }
   showPanel();
   loadPanel(true).then(startLiveUpdates);
 };
@@ -381,3 +423,12 @@ if ('ResizeObserver' in window) {
   new ResizeObserver(queueFit).observe($('#pages'));
   new ResizeObserver(queueFit).observe($('#panel'));
 }
+
+addEventListener('online', () => { setConn(); refreshStats(); });
+addEventListener('offline', () => { liveState = 'offline'; setConn(); });
+addEventListener('beforeunload', () => {
+  for (const entry of widgetCache.values()) {
+    try { entry.update?.stop?.(); } catch { /* cierre */ }
+  }
+  widgetCache.clear();
+});

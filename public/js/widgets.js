@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.18.0';
-import { t as tBase, locale } from './i18n.js?v=0.18.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.18.0';
+import { iconSvg } from './icons.js?v=0.20.0';
+import { t as tBase, locale } from './i18n.js?v=0.20.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.20.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -67,6 +67,27 @@ async function runPcButton(ctx, id, { confirmed = false } = {}) {
     method: 'POST', body: JSON.stringify({ confirm: confirmSend }) });
 }
 
+// Datos locales aislados por persona/dispositivo (v0.20.0): cada clave
+// lleva el deviceId; otro teléfono/persona en el mismo navegador no ve
+// notas, tareas, gastos ni sesión IA del anterior.
+export function scopedStorageKey(ctx, name) {
+  const owner = String(ctx?.deviceId || 'local').replace(/[^a-zA-Z0-9_-]/g, '');
+  return `deck:${owner}:${name}`;
+}
+export function clearOtherOwnersStorage(storage, keepDeviceId) {
+  if (!storage) return 0;
+  const keep = `deck:${String(keepDeviceId || 'local')}:`;
+  let removed = 0;
+  for (let i = storage.length - 1; i >= 0; i -= 1) {
+    const key = storage.key(i);
+    if (!key) continue;
+    if ((key.startsWith('deck:') && !key.startsWith(keep))
+        || /^deck-(notes|check|habits|counter|ai-session|shopping|expenses|water|steps|panel-clipboard|dnd|device-battery)/.test(key)) {
+      storage.removeItem(key); removed += 1;
+    }
+  }
+  return removed;
+}
 const sourceLabel = (ctx) => (ctx?.mode === 'public' ? t('Servidor') : t('Esta PC'));
 const statWidget = (pick) => ({
   mount(el, ctx) { const u = (c) => pick(el, c.stats, sourceLabel(c), c); u(ctx); return u; },
@@ -117,10 +138,10 @@ export async function deviceSnapshot(nav = globalThis.navigator, win = globalThi
   return snap;
 }
 const deviceWidget = (title, draw) => ({
-  mount(el) {
+  mount(el, ctx) {
     el.innerHTML = `${head('◌', title)}<div class="big mid">…</div><div class="sub">${t('Leyendo este dispositivo…')}</div>`;
     let alive = true;
-    const render = async () => { const d = await sharedDeviceSnapshot(); if (alive) draw(el, d); };
+    const render = async () => { const d = await sharedDeviceSnapshot(); if (alive) draw(el, d, ctx); };
     render();
     const unsubTick = subscribeTick((n) => { if (n % 10 === 0) render(); });
     const on = () => render();
@@ -244,8 +265,8 @@ const sparkFor = (ctx, metric, label) => {
   return vals.length >= 2 ? sparklineSvg(vals, { label }) : '';
 };
 // Historial local de batería de ESTE dispositivo (el agente no lo conoce).
-function deviceBatteryHistory(level) {
-  const key = 'deck-device-battery-history';
+function deviceBatteryHistory(level, ctx = null) {
+  const key = scopedStorageKey(ctx, 'device-battery-history');
   let rows = [];
   try { rows = JSON.parse(localStorage.getItem(key) || '[]'); } catch { rows = []; }
   const now = Date.now();
@@ -690,7 +711,7 @@ function progressWidget(icon, title, kind) {
 }
 function localListWidget(icon, title, placeholder, keyPrefix) {
   return { mount(el, ctx) {
-    const key = `${keyPrefix}-${ctx.id}`;
+    const key = scopedStorageKey(ctx, `${keyPrefix}-${ctx.id}`);
     let items = storeGet(key, []);
     if (!Array.isArray(items)) items = [];
     const save = () => storeSet(key, items);
@@ -752,11 +773,11 @@ export const RENDERERS = {
       return Object.assign(tick, { stop: unsub });
     },
   },
-  battery: deviceWidget('Batería', (el, d) => {
+  battery: deviceWidget('Batería', (el, d, ctx) => {
     if (!d.battery) return noData(el, '▭', 'Batería', 'La batería');
     const left = d.battery.dischargingTime
       ? ` · ${t('quedan {tiempo}', { tiempo: dur(d.battery.dischargingTime) })}` : '';
-    const rows = deviceBatteryHistory(d.battery.level);
+    const rows = deviceBatteryHistory(d.battery.level, ctx);
     meter(el, '▭', 'Batería', d.battery.level,
       `${t('Este dispositivo')} · ${d.battery.charging ? t('cargando') : `${t('descargando')}${left}`}`,
       { invert: true, spark: rows.length >= 2
@@ -823,14 +844,14 @@ export const RENDERERS = {
   }),
   notes: {
     mount(el, ctx) {
-      const key = `deck-notes-${ctx.id}`;
+      const key = scopedStorageKey(ctx, `notes-${ctx.id}`);
       el.innerHTML = `${head('✎', 'Notas')}<textarea placeholder="${t('Escribí acá…')}">${esc(localStorage.getItem(key) || '')}</textarea>`;
       el.querySelector('textarea').addEventListener('input', (e) => localStorage.setItem(key, e.target.value));
     },
   },
   checklist: {
     mount(el, ctx) {
-      const key = `deck-check-${ctx.id}`;
+      const key = scopedStorageKey(ctx, `check-${ctx.id}`);
       let items = [];
       try { items = JSON.parse(localStorage.getItem(key) || '[]'); } catch { items = []; }
       const save = () => localStorage.setItem(key, JSON.stringify(items));
@@ -1218,7 +1239,7 @@ export const RENDERERS = {
       const now = new Date();
       const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
       const weekKey = monday.toISOString().slice(0, 10);
-      const key = `deck-habits-${ctx.id}-${weekKey}`;
+      const key = scopedStorageKey(ctx, `habits-${ctx.id}-${weekKey}`);
       let state = {};
       try { state = JSON.parse(localStorage.getItem(key) || '{}'); } catch { state = {}; }
       const today = (now.getDay() + 6) % 7;
@@ -1244,7 +1265,7 @@ export const RENDERERS = {
   },
   counter: {
     mount(el, ctx) {
-      const key = `deck-counter-${ctx.id}`;
+      const key = scopedStorageKey(ctx, `counter-${ctx.id}`);
       let value = Number(localStorage.getItem(key) || 0) || 0;
       const draw = () => {
         el.innerHTML = `${head('＋', ctx.props.label || t('Contador'))}<div class="big mid">${value}</div>
@@ -1553,7 +1574,8 @@ export const RENDERERS = {
   // ---- IA: la clave vive en el agente, nunca en el panel ----
   'ai-chat': {
     mount(el, ctx) {
-      let sessionId = localStorage.getItem('deck-ai-session') || null;
+      const aiSessionKey = scopedStorageKey(ctx, 'ai-session');
+      let sessionId = localStorage.getItem(aiSessionKey) || null;
       let busy = false;
       const draw = (note = '') => {
         el.innerHTML = `${head('✦', 'Chat con IA')}
@@ -1589,7 +1611,7 @@ export const RENDERERS = {
             return;
           }
           sessionId = r.sessionId;
-          localStorage.setItem('deck-ai-session', sessionId);
+          localStorage.setItem(aiSessionKey, sessionId);
           el.querySelector('.ai-model-line').textContent = `${r.providerName} · ${r.model}`;
           add('assistant', r.reply || t('Sin texto de respuesta.'));
           for (const p of r.proposals || []) {
@@ -1599,7 +1621,7 @@ export const RENDERERS = {
         el.querySelector('.ai-send').onclick = send;
         input.onkeydown = (e) => { if (e.key === 'Enter') send(); };
         el.querySelector('.ai-new').onclick = () => {
-          sessionId = null; localStorage.removeItem('deck-ai-session'); draw(t('Sesión nueva'));
+          sessionId = null; localStorage.removeItem(aiSessionKey); draw(t('Sesión nueva'));
         };
         // Historial corto de la sesión guardada en el agente.
         if (sessionId) {
@@ -1631,7 +1653,9 @@ export const RENDERERS = {
     return `${head('▰', 'Cuota de IA')}
       <div class="big mid">${fmt(u.totalTokens)}<small> tokens</small></div>
       <div class="bar ${u.level !== 'ok' ? 'hot' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div>
-      <div class="sub">${u.month} · ${t('{n} pedidos', { n: fmt(u.requests) })}${u.tokenLimit ? ` · ${t('límite {n} tokens ({pct}%)', { n: fmt(u.tokenLimit), pct: u.tokenPct })}` : ` · ${t('sin límite cargado')}`}${u.cost ? `<br>${t('Costo estimado: {moneda} {monto}', { moneda: u.cost.currency, monto: u.cost.amount })}` : ''}${warn ? `<br><b>${warn}</b>` : ''}${configured ? '' : `<br>${t('Sin clave configurada en el agente')}`}</div>`;
+      <div class="sub">${u.month} · ${t('{n} pedidos', { n: fmt(u.requests) })}${u.tokenLimit ? ` · ${t('límite {n} tokens ({pct}%)', { n: fmt(u.tokenLimit), pct: u.tokenPct })}` : ` · ${t('sin límite cargado')}`}${u.cost ? `<br>${t('Costo estimado: {moneda} {monto}', { moneda: u.cost.currency, monto: u.cost.amount })}` : ''}${warn ? `<br><b>${warn}</b>` : ''}${u.forecast ? `<br>${u.forecast.enoughData
+        ? t('Pronóstico fin de mes: {n} tokens · reset {fecha}', { n: fmt(u.forecast.projectedTokens), fecha: new Date(u.forecast.resetAt).toLocaleDateString(locale()) })
+        : t('Pronóstico: faltan datos · reset {fecha}', { fecha: new Date(u.forecast.resetAt).toLocaleDateString(locale()) })}${u.forecast.daysToTokenLimit != null ? ` · ${t('límite en ~{n} días', { n: u.forecast.daysToTokenLimit })}` : ''}` : ''}${configured ? '' : `<br>${t('Sin clave configurada en el agente')}`}</div>`;
   }, 60),
   'ai-status': {
     mount(el, ctx) {
@@ -1673,7 +1697,7 @@ export const RENDERERS = {
             <button data-del="${s.id}" title="${t('Borrar')}">✕</button></div>`).join('')
             : `<div class="sub">${t('Todavía no hay sesiones. Hablá desde el widget Chat con IA.')}</div>`}</div>`;
         el.querySelectorAll('[data-continue]').forEach((b) => b.onclick = () => {
-          localStorage.setItem('deck-ai-session', b.dataset.continue);
+          localStorage.setItem(scopedStorageKey(ctx, 'ai-session'), b.dataset.continue);
           ctx.toast(t('Sesión lista: abrí el widget Chat con IA'));
         });
         el.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
@@ -2712,10 +2736,10 @@ export const RENDERERS = {
           : t('Laborables contando hoy · fin de semana en {n} días', { n: toWeekend })}</div>`;
     },
   },
-  'shopping-list': localListWidget('✓', 'Lista de compras', 'Agregar producto…', 'deck-shopping'),
+  'shopping-list': localListWidget('✓', 'Lista de compras', 'Agregar producto…', 'shopping'),
   'expenses-today': {
     mount(el, ctx) {
-      const key = `deck-expenses-${ctx.id}-${todayKey()}`;
+      const key = scopedStorageKey(ctx, `expenses-${ctx.id}-${todayKey()}`);
       let items = storeGet(key, []);
       if (!Array.isArray(items)) items = [];
       const currency = ctx.props.currency || '$U';
@@ -2745,7 +2769,7 @@ export const RENDERERS = {
   'water-intake': {
     mount(el, ctx) {
       const goal = Math.max(1, Math.round(num(ctx.props.goal, 8)) || 8);
-      const key = `deck-water-${ctx.id}-${todayKey()}`;
+      const key = scopedStorageKey(ctx, `water-${ctx.id}-${todayKey()}`);
       let value = Math.max(0, Number(storeGet(key, 0)) || 0);
       const draw = () => {
         el.innerHTML = `${head('◍', 'Agua diaria')}<div class="big mid">${value}<small>/${goal}</small></div>
@@ -2763,7 +2787,7 @@ export const RENDERERS = {
   'steps-manual': {
     mount(el, ctx) {
       const goal = Math.max(1, Math.round(num(ctx.props.goal, 8000)) || 8000);
-      const key = `deck-steps-${ctx.id}-${todayKey()}`;
+      const key = scopedStorageKey(ctx, `steps-${ctx.id}-${todayKey()}`);
       let value = Math.max(0, Number(storeGet(key, 0)) || 0);
       const draw = () => {
         el.innerHTML = `${head('➤', 'Pasos manuales')}
@@ -3206,7 +3230,7 @@ export const RENDERERS = {
   },
   'panel-clipboard': {
     mount(el, ctx) {
-      const key = `deck-panel-clipboard-${ctx.id}`;
+      const key = scopedStorageKey(ctx, `panel-clipboard-${ctx.id}`);
       let items = storeGet(key, []);
       if (!Array.isArray(items)) items = [];
       const save = () => storeSet(key, items.slice(0, 12));
@@ -3236,7 +3260,7 @@ export const RENDERERS = {
   },
   'do-not-disturb': {
     mount(el, ctx) {
-      const key = `deck-dnd-${ctx.id}`;
+      const key = scopedStorageKey(ctx, `dnd-${ctx.id}`);
       let until = Number(storeGet(key, 0)) || 0;
       const draw = () => {
         const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
@@ -3348,22 +3372,116 @@ export const RENDERERS = {
     },
   },
   'ha-dashboard': asyncWidget('⌂', 'Resumen de la casa', async (ctx) => {
-    const r = await ctx.api('/api/ha/entities');
+    const r = await ctx.api('/api/ha/dashboard');
     if (!r.ok) {
       return emptyWidget('⌂', 'Resumen de la casa',
         r.error || t('Sin Home Assistant configurado en el agente.'));
     }
-    const entities = r.entities || [];
-    const byDomain = {};
-    for (const e of entities) byDomain[e.domain] = (byDomain[e.domain] || 0) + 1;
-    const on = entities.filter((e) => e.state === 'on').length;
-    const unavailable = entities.filter((e) => ['unavailable', 'unknown'].includes(e.state)).length;
+    const groups = r.groups || [];
+    const lights = (r.lightsOn || []).map((e) => e.name).slice(0, 3).join(', ');
+    const climate = (r.climate || [])[0];
     return `${head('⌂', 'Resumen de la casa')}
-      <div class="big mid">${entities.length}<small> ${t('entidades')}</small></div>
-      ${rowsHtml(Object.entries(byDomain).sort((a, b) => b[1] - a[1]).slice(0, 6)
-        .map(([domain, count]) => [domain, count]))}
-      <div class="sub">${t('{n} encendidas · {m} no disponibles', { n: on, m: unavailable })}</div>`;
+      <div class="big mid">${r.total || 0}<small> ${t('entidades')}</small></div>
+      ${rowsHtml(groups.slice(0, 6).map((g) => [g.domain,
+        g.on ? `${g.total} · ${g.on} on` : g.total]))}
+      <div class="sub">${t('{n} encendidas · {m} no disponibles', { n: r.on || 0, m: r.unavailable || 0 })}${lights ? `<br>💡 ${esc(lights)}` : ''}${climate ? `<br>♨ ${esc(climate.name)}: ${climate.currentTemperature ?? '—'}° → ${climate.temperature ?? '—'}°` : ''}</div>`;
   }, 60),
+  'slack-mentions': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async () => {
+        const q = ctx.props.channel
+          ? `?channel=${encodeURIComponent(ctx.props.channel)}` : '';
+        const r = await ctx.api(`/api/slack/status${q}`);
+        if (!alive) return;
+        if (!r.ok || !r.configured) {
+          el.innerHTML = `${head('#', 'Slack')}<div class="sub">${esc(r.error || t('Sin Slack configurado: cargá DECK_SLACK_TOKEN en el agente.'))}</div>`;
+          return;
+        }
+        const msgs = (r.messages || []).slice(0, 5);
+        el.innerHTML = `${head('#', 'Slack')}
+          <div class="big mid">${r.mentions || 0}<small> ${t('menciones')}</small></div>
+          <div class="ai-list">${msgs.map((m) => `<div class="ai-item">
+            <span class="ai-item-main"><b>${m.mentionsMe ? '@ ' : ''}${esc(m.text)}</b>
+            <small>${esc(r.team || '')} ${esc(r.channel || '')}</small></span></div>`).join('')
+            || `<div class="sub">${t('Sin mensajes recientes en el canal.')}</div>`}</div>
+          <div class="check-add"><input data-slack placeholder="${t('Escribir en Slack…')}" aria-label="Slack">
+          <button data-send aria-label="${t('Enviar')}">➤</button></div>`;
+        const send = async () => {
+          const input = el.querySelector('[data-slack]');
+          const text = input.value.trim();
+          if (!text) return;
+          const out = await ctx.api('/api/slack/send', { method: 'POST',
+            body: JSON.stringify({ text, channel: ctx.props.channel || null }) });
+          ctx.toast(out.ok ? `✓ ${t('Enviado a Slack')}` : `✗ ${out.error || t('No se pudo')}`);
+          if (out.ok) draw();
+        };
+        el.querySelector('[data-send]').onclick = send;
+        el.querySelector('[data-slack]').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') send();
+        });
+      };
+      draw();
+      const unsub = subscribeTick((n) => { if (n % 60 === 0) draw(); });
+      return Object.assign(draw, { stop: () => { alive = false; unsub(); } });
+    },
+  },
+  'sensors-detail': {
+    mount(el, ctx) {
+      const draw = (c = ctx) => {
+        const sensors = c.stats?.extras?.sensors;
+        const gpu = c.stats?.gpu;
+        const rows = [];
+        if (gpu) rows.push([gpu.name || 'GPU',
+          `${gpu.utilPercent ?? '—'}% · ${gpu.temperatureC ?? '—'}°C`]);
+        for (const g of sensors?.gpus || []) {
+          rows.push([g.name, `${g.utilPercent ?? '—'}%${g.memUsedMB ? ` · ${g.memUsedMB}/${g.memTotalMB} MB` : ''}`]);
+        }
+        for (const z of [...(sensors?.thermal || []), ...(sensors?.hwmonTemps || [])].slice(0, 6)) {
+          rows.push([z.label, `${z.tempC}°C`]);
+        }
+        for (const f of c.stats?.extras?.fans || []) rows.push([f.label, `${f.rpm} rpm`]);
+        el.innerHTML = `${head('♨', 'Sensores y GPU')}
+          ${rows.length ? rowsHtml(rows.slice(0, 8))
+            : `<div class="sub">${t('Este sistema no expone sensores/GPU extra (en Linux se leen de /sys; NVIDIA vía nvidia-smi).')}</div>`}`;
+      };
+      draw();
+      return draw;
+    },
+  },
+  'addon-widget': {
+    mount(el, ctx) {
+      let alive = true;
+      const draw = async (c = ctx) => {
+        const [, addonId, widgetId] = String(ctx.type || '').split(':');
+        const r = await ctx.api('/api/addons');
+        if (!alive) return;
+        const addon = (r.addons || []).find((a) => a.id === addonId);
+        const w = addon?.widgets.find((x) => x.id === widgetId);
+        if (!w) {
+          el.innerHTML = `${head('✦', 'Add-on')}<div class="sub">${t('Add-on no encontrado: revisá el manifiesto en data/addons/.')}</div>`;
+          return;
+        }
+        if (w.type === 'link') {
+          el.innerHTML = `${head(w.icon || '✦', w.name)}
+            <a class="big-btn" href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || t('Abrir'))}</a>
+            <div class="sub">${esc(addon.name)} v${esc(addon.version)}</div>`;
+        } else if (w.type === 'value') {
+          const entry = c.webhooks?.[w.webhookKey];
+          const value = entry?.value;
+          el.innerHTML = `${head(w.icon || '✦', w.name)}
+            <div class="big mid">${esc(typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—'))}${w.unit ? `<small> ${esc(w.unit)}</small>` : ''}</div>
+            <div class="sub">${entry ? esc(new Date(entry.at).toLocaleTimeString(locale())) : t('Esperando datos…')}</div>`;
+        } else {
+          el.innerHTML = `${head(w.icon || '✦', w.name)}
+            <div class="sub">${esc(w.text || '')}</div>
+            <div class="sub">${esc(addon.name)} v${esc(addon.version)}</div>`;
+        }
+      };
+      draw();
+      return Object.assign(draw, { stop: () => { alive = false; } });
+    },
+  },
   'webhook-values': {
     mount(el, ctx) {
       const draw = (c) => {

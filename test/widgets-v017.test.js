@@ -233,7 +233,7 @@ async function apiMock(path, options = {}) {
     { id: 'viaje', name: 'Viaje', enabled: false }] };
   if (path === '/api/obs/state') return { ok: true, obs: obsState };
   if (path === '/api/obs/action') return { ok: true, label: 'Hecho' };
-  if (path === '/api/update') return { ok: true, current: '0.18.0', latest: '0.18.0',
+  if (path === '/api/update') return { ok: true, current: '0.20.0', latest: '0.20.0',
     updateAvailable: false, url: 'https://github.com/jm181987/deck_knj/releases/tag/v0.17.0' };
   return { ok: true };
 }
@@ -248,10 +248,10 @@ function ctxFor(def) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
 test('v0.17.0: catálogo exacto 170, 65 nuevos, render pareado e i18n pt/en', () => {
-  assert.equal(WIDGETS.length, 170);
+  assert.equal(WIDGETS.length, 172);
   assert.equal(NEW_IDS.length, 65);
-  assert.equal(new Set(WIDGETS.map((w) => w.id)).size, 170);
-  assert.equal(Object.keys(RENDERERS).length, 170);
+  assert.equal(new Set(WIDGETS.map((w) => w.id)).size, 172);
+  assert.equal(Object.keys(RENDERERS).length, 173);
   for (const id of NEW_IDS) {
     assert.ok(WIDGET_IDS.has(id), `falta ${id}`);
     assert.equal(typeof RENDERERS[id]?.mount, 'function', `sin render ${id}`);
@@ -263,8 +263,8 @@ test('v0.17.0: catálogo exacto 170, 65 nuevos, render pareado e i18n pt/en', ()
   const byCategory = {};
   for (const w of WIDGETS) byCategory[w.category] = (byCategory[w.category] || 0) + 1;
   assert.deepEqual(byCategory, {
-    'Este dispositivo': 23, 'Esta PC / Servidor': 23, Tiempo: 17,
-    Productividad: 26, 'Web y datos': 22, Control: 19, IA: 8,
+    'Este dispositivo': 23, 'Esta PC / Servidor': 24, Tiempo: 17,
+    Productividad: 27, 'Web y datos': 22, Control: 19, IA: 8,
     'Automatización / Casa': 18, KNJ: 6, 'Streaming / OBS': 8,
   });
   assert.equal(TEMPLATE_META.length, 40);
@@ -308,7 +308,7 @@ test('v0.17.0: persistencia local de compras, agua, gastos y portapapeles', asyn
   RENDERERS['shopping-list'].mount(shopping, ctxFor(byId['shopping-list']));
   shopping.querySelector('.check-add input').value = 'Yerba';
   await shopping.querySelector('[data-add]').click();
-  assert.match(storage.get('deck-shopping-test-shopping-list'), /Yerba/);
+  assert.match(storage.get('deck:local:shopping-test-shopping-list'), /Yerba/);
   const shopping2 = new FakeEl();
   RENDERERS['shopping-list'].mount(shopping2, ctxFor(byId['shopping-list']));
   assert.match(shopping2.innerHTML, /Yerba/);
@@ -317,7 +317,7 @@ test('v0.17.0: persistencia local de compras, agua, gastos y portapapeles', asyn
   RENDERERS['water-intake'].mount(water, ctxFor(byId['water-intake']));
   await water.querySelectorAll('[data-w]').find((b) => b.dataset.w === '1').click();
   assert.equal(JSON.parse(storage.get(
-    [...storage.keys()].find((k) => k.startsWith('deck-water-')))), 1);
+    [...storage.keys()].find((k) => k.includes(':water-')))), 1);
 
   const expenses = new FakeEl();
   RENDERERS['expenses-today'].mount(expenses, ctxFor(byId['expenses-today']));
@@ -325,12 +325,12 @@ test('v0.17.0: persistencia local de compras, agua, gastos y portapapeles', asyn
   expenses.querySelector('[data-amount]').value = '120';
   await expenses.querySelector('[data-add]').click();
   assert.match(expenses.innerHTML, /120/);
-  assert.match(storage.get([...storage.keys()].find((k) => k.startsWith('deck-expenses-'))), /Café/);
+  assert.match(storage.get([...storage.keys()].find((k) => k.includes(':expenses-'))), /Café/);
 
   const clipboard = new FakeEl();
   RENDERERS['panel-clipboard'].mount(clipboard, ctxFor(byId['panel-clipboard']));
   await clipboard.querySelector('[data-paste]').click();
-  assert.match(storage.get('deck-panel-clipboard-test-panel-clipboard'), /texto pegado/);
+  assert.match(storage.get('deck:local:panel-clipboard-test-panel-clipboard'), /texto pegado/);
 });
 
 test('v0.17.0: funciones puras de tiempo, salud, texto y tokens', () => {

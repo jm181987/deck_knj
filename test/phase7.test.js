@@ -109,9 +109,9 @@ function startObsMock({ password = 'secreto-obs' } = {}) {
   });
 }
 
-test('v0.18.0: 170 widgets y registro válido', () => {
-  assert.equal(VERSION, '0.18.0');
-  assert.equal(WIDGETS.length, 170);
+test('v0.20.0: 170 widgets y registro válido', () => {
+  assert.equal(VERSION, '0.20.0');
+  assert.equal(WIDGETS.length, 172);
   for (const id of ['obs-scene', 'obs-record', 'obs-stream', 'obs-mic',
     'audio-control', 'local-ai-sessions', 'knj-status']) {
     assert.ok(WIDGETS.some((w) => w.id === id), id);
@@ -256,7 +256,7 @@ test('audio Windows: status con apps, app-vol-set y validación', async () => {
     assert.equal(r.status, 400);
   }
   assert.equal((await audioAction({ action: 'app-vol-set', pid: 1, value: 10 },
-    { local: true, platform: 'linux', execImpl })).status, 400);
+    { local: true, platform: 'darwin', execImpl })).status, 400);
   assert.equal((await audioAction({ action: 'app-vol-set', pid: 1, value: 10 },
     { local: false, platform: 'win32', execImpl })).status, 403);
   assert.equal(parseWindowsAudio('ruido\n{"ok":true,"volume":1}').volume, 1);
@@ -331,17 +331,17 @@ test('API fase 7: rutas con token, estados honestos y config-info admin', async 
   } finally { close(); }
 });
 
-test('i18n: 13 idiomas, UI principal completa 279 claves, RTL árabe', async () => {
+test('i18n: 25 idiomas, UI principal completa 337 claves, RTL árabe/hebreo', async () => {
   const i18n = await import('../public/js/i18n.js');
-  assert.equal(i18n.LANGS.length, 13);
+  assert.equal(i18n.LANGS.length, 25);
   const keys = Object.keys(i18n.TRANSLATIONS.en);
-  assert.equal(keys.length, 279);
+  assert.equal(keys.length, 337);
   for (const lang of i18n.LANGS.slice(1)) {
     const dict = i18n.TRANSLATIONS[lang];
     assert.deepEqual(Object.keys(dict).sort(), [...keys].sort(), lang);
     assert.ok(Object.values(dict).every((v) => typeof v === 'string' && v.trim()), lang);
   }
-  assert.deepEqual(i18n.RTL_LANGS, ['ar']);
+  assert.deepEqual(i18n.RTL_LANGS, ['ar', 'he']);
 });
 
 test('Android fallback + instaladores: archivos y lógica presentes', () => {

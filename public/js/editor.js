@@ -1,10 +1,10 @@
-import { RENDERERS } from './widgets.js?v=0.18.0';
-import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.18.0';
+import { RENDERERS } from './widgets.js?v=0.20.0';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.20.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.18.0';
-import { iconSvg } from './icons.js?v=0.18.0';
+  widgetHasUserData } from './reorder.js?v=0.20.0';
+import { iconSvg } from './icons.js?v=0.20.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.18.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.20.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -27,7 +27,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.18.0').then((m) => {
+import('./i18n-widgets.js?v=0.20.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -103,6 +103,9 @@ async function load() {
   loadAiConfig();
   loadObsConfig();
   loadAutomation();
+  loadOnboarding();
+  loadDiagnostics(false);
+  loadActivePage();
   const s = await api('/api/stats');
   if (s.ok) { stats = s.stats; webhooks = s.webhooks || {}; statsHistory = s.history || null; }
   setDirty(false);
@@ -314,7 +317,12 @@ function drawPalette() {
   });
 }
 
+let previewCleanups = [];
 function drawPreview() {
+  // Sin fugas: parar timers/listeners/observadores de la previa anterior
+  // antes de montar la nueva (antes cada redibujo acumulaba ticks).
+  for (const cleanup of previewCleanups) { try { cleanup(); } catch { /* ok */ } }
+  previewCleanups = [];
   const p = page();
   $('#page-name-input').value = p.name;
   $('#preview-page-name').textContent = p.name;
@@ -334,8 +342,12 @@ function drawPreview() {
     el.title = t('Tocá para editar');
     applyAppearance(el, w.appearance);
     grid.appendChild(el);
-    RENDERERS[w.type]?.mount(el, {
-      id: 'preview-' + w.id, props: w.props || {}, stats, webhooks, history: statsHistory,
+    const previewRenderer = RENDERERS[w.type]
+      || (w.type.startsWith('addon:') ? RENDERERS['addon-widget'] : null);
+    const mountedPreview = previewRenderer?.mount(el, {
+      id: 'preview-' + w.id, type: w.type,
+      deviceId: currentLayout.startsWith('device:') ? currentLayout.slice(7) : 'editor-preview',
+      props: w.props || {}, stats, webhooks, history: statsHistory,
       mode: config.mode,
       // Preview: lecturas reales (proxy/QR), acciones bloqueadas.
       api: async (path, opts) => (path.startsWith('/api/proxy') || path.startsWith('/api/qr')
@@ -348,6 +360,7 @@ function drawPreview() {
         : { ok: false, error: t('Vista previa: no ejecuta') }),
       toast: () => {},
     });
+    if (mountedPreview?.stop) previewCleanups.push(() => mountedPreview.stop());
     el.dataset.widgetId = w.id;
     el.dataset.widgetType = w.type;
     // Controles del editor sobre el módulo. Los widgets asíncronos
@@ -376,7 +389,8 @@ function drawPreview() {
       if (!el.contains(controls)) el.appendChild(controls);
     });
     observer.observe(el, { childList: true });
-    setTimeout(() => observer.disconnect(), 15000);
+    const observerTimer = setTimeout(() => observer.disconnect(), 15000);
+    previewCleanups.push(() => { clearTimeout(observerTimer); observer.disconnect(); });
     el.onclick = (e) => {
       if (e.target.closest('.widget-drag,.widget-delete')) return;
       selWidget = w.id; drawPreview(); drawSettings();
@@ -797,17 +811,38 @@ async function loadPairing() {
       hasOwnLayout: dev.hasOwnLayout ?? known.get(dev.id)?.hasOwnLayout }));
     drawLayoutSelector();
   }
+  const AVATARS = ['📱', '🖥️', '🎮', '🎙️', '🏠', '💼', '⭐', '🚀'];
+  const COLORS = ['blue', 'violet', 'green', 'amber', 'rose', 'cyan'];
   $('#devices').innerHTML = d.ok && d.devices.length
     ? d.devices.map((dev) => {
       const since = dev.createdAt
         ? new Date(dev.createdAt).toLocaleDateString(locale()) : '';
-      return `<li>${esc(dev.name)} <span class="muted small">${esc(t('desde {date}', { date: since }))}</span>
+      return `<li class="device-profile">
+        <span class="profile-avatar profile-${esc(dev.color || 'blue')}">${esc(dev.avatar || '📱')}</span>
+        <span class="device-main"><input data-profile-name="${esc(dev.id)}" value="${esc(dev.name)}" maxlength="60" aria-label="${esc(t('Nombre'))}">
+        <span class="muted small">${esc(dev.hasOwnLayout ? t('layout propio') : t('usa el compartido'))} · ${esc(t('desde {date}', { date: since }))}</span></span>
+        <select data-profile-avatar="${esc(dev.id)}" aria-label="Avatar">${AVATARS.map((a) =>
+          `<option ${a === dev.avatar ? 'selected' : ''}>${a}</option>`).join('')}</select>
+        <select data-profile-color="${esc(dev.id)}" aria-label="${esc(t('Color'))}">${COLORS.map((c) =>
+          `<option value="${c}" ${c === dev.color ? 'selected' : ''}>${esc(t(c))}</option>`).join('')}</select>
+        <button data-profile-save="${esc(dev.id)}">${esc(t('Guardar'))}</button>
         <button data-revoke="${esc(dev.id)}">${esc(t('Revocar'))}</button></li>`;
     }).join('')
     : `<li class="muted">${esc(t('Ningún teléfono emparejado todavía.'))}</li>`;
   $('#devices').querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
+    if (!confirm(t('¿Borrar este teléfono con su layout y sus datos? Los demás no se tocan.'))) return;
     await api(`/api/devices/${b.dataset.revoke}`, { method: 'DELETE' });
-    loadPairing();
+    if (currentLayout === `device:${b.dataset.revoke}`) currentLayout = 'shared';
+    load();
+  });
+  $('#devices').querySelectorAll('[data-profile-save]').forEach((b) => b.onclick = async () => {
+    const id = b.dataset.profileSave;
+    const r = await api(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({
+      name: document.querySelector(`[data-profile-name="${id}"]`).value,
+      avatar: document.querySelector(`[data-profile-avatar="${id}"]`).value,
+      color: document.querySelector(`[data-profile-color="${id}"]`).value,
+    }) });
+    if (r.ok) { loadPairing(); } else alert(r.error || t('No se pudo guardar'));
   });
 }
 
@@ -951,6 +986,8 @@ const langSelect = mountLangSelector($('#editor-lang'), () => {
     loadAiConfig();
     loadObsConfig();
     loadAutomation();
+    loadOnboarding();
+    loadDiagnostics(false);
   }
 });
 applyI18n(document);
@@ -962,6 +999,186 @@ initUpdateBanner({ api, mount: $('#update-slot') });
 initVersionBadge({ api, badge: $('#app-version'), info: $('#update-info') });
 
 load();
+
+
+
+// ---- Página automática por ventana + add-ons (v0.20.0) ----
+async function loadActivePage() {
+  const box = $('#active-page-state');
+  if (!box) return;
+  const r = await api('/api/active-page').catch(() => null);
+  if (!r?.ok) { box.textContent = '—'; return; }
+  $('#active-page-enabled').checked = Boolean(r.activePage.enabled);
+  $('#active-page-rules').value = (r.activePage.rules || [])
+    .map((rule) => `${rule.match} = ${rule.page}`).join('\n');
+  const st = r.state || {};
+  box.textContent = !r.local
+    ? t('Solo funciona con el agente local en tu PC.')
+    : st.error || (st.window
+      ? `${st.window.app || ''} ${st.window.title || ''}`.trim()
+      : t('Sin ventana detectada todavía.'));
+  const addonsBox = $('#addons-info');
+  const a = await api('/api/addons').catch(() => null);
+  if (addonsBox && a?.ok) {
+    addonsBox.innerHTML = a.addons.length
+      ? a.addons.map((addon) => `<div><b>${esc(addon.name)}</b> v${esc(addon.version)}
+          · ${addon.widgets.length} widget(s)</div>`).join('')
+        + (a.errors.length
+          ? `<div class="bad-text">${a.errors.map((e) =>
+            `${esc(e.file)}: ${esc(e.errors.join(' · '))}`).join('<br>')}</div>` : '')
+      : esc(t('Ninguno. Poné un manifiesto JSON en data/addons/ (sin código).'));
+  }
+}
+$('#active-page-save')?.addEventListener('click', async () => {
+  const rules = ($('#active-page-rules').value || '').split('\n')
+    .map((line) => line.split('='))
+    .filter((parts) => parts.length >= 2)
+    .map((parts) => ({ match: parts[0].trim(),
+      page: parts.slice(1).join('=').trim() }))
+    .filter((rule) => rule.match && rule.page);
+  const r = await api('/api/active-page', { method: 'POST',
+    body: JSON.stringify({ enabled: $('#active-page-enabled').checked, rules }) });
+  if (r.ok) loadActivePage();
+  else alert(r.error || t('No se pudo guardar'));
+});
+
+// ---- Primer uso + diagnóstico + backup + export/import (v0.20.0) ----
+async function loadOnboarding() {
+  const box = $('#onboarding-info');
+  if (!box) return;
+  const r = await api('/api/onboarding').catch(() => null);
+  if (!r?.ok) {
+    box.textContent = t('Sin acceso admin: pegá el token admin en «Acceso y teléfono».');
+    return;
+  }
+  box.innerHTML = `<ol class="onboarding-steps">${r.steps.map((step) => `
+    <li class="${step.done ? 'done' : 'pending'}">
+      <span>${step.done ? '✓' : '○'}</span>
+      <span><b>${esc(t(step.label))}</b><br><span class="muted small">${esc(step.detail)}</span>
+      ${step.fix && !step.done ? `<br><span class="muted small">→ ${esc(step.fix)}</span>` : ''}</span>
+    </li>`).join('')}</ol>`;
+  const select = $('#onboarding-template');
+  if (select && templates.length) {
+    const current = select.value || r.onboarding.templateId || 'inicio';
+    select.innerHTML = templates.map((tpl) => {
+      const local = localTemplate(tpl);
+      return `<option value="${esc(tpl.id)}">${esc(local.name)}</option>`;
+    }).join('');
+    select.value = [...select.options].some((o) => o.value === current) ? current : 'inicio';
+  }
+  const doneBtn = $('#onboarding-done');
+  if (doneBtn) doneBtn.textContent = r.onboarding.completedAt
+    ? t('✓ Primer uso completado') : t('Listo, ya funciona');
+}
+$('#onboarding-apply-template')?.addEventListener('click', async () => {
+  const id = $('#onboarding-template')?.value;
+  if (!id || !config) return;
+  const r = await api(`/api/templates/${id}`);
+  if (!r.ok) return;
+  const existing = config.pages.findIndex((pg) => pg.name === r.page.name);
+  if (existing >= 0) selPage = existing;
+  else { config.pages.push(r.page); selPage = config.pages.length - 1; }
+  selWidget = null; setDirty(true); drawAll();
+  await api('/api/onboarding', { method: 'POST',
+    body: JSON.stringify({ templateId: id }) });
+  loadOnboarding();
+});
+async function runDiagnostics() {
+  document.querySelector('.diagnostics-box').open = true;
+  await loadDiagnostics(true);
+  loadOnboarding();
+}
+$('#onboarding-test')?.addEventListener('click', runDiagnostics);
+$('#diagnostics-run')?.addEventListener('click', runDiagnostics);
+$('#onboarding-done')?.addEventListener('click', async () => {
+  await api('/api/onboarding', { method: 'POST',
+    body: JSON.stringify({ completed: true }) });
+  loadOnboarding();
+});
+function drawBackups(backups = []) {
+  const box = $('#backup-list');
+  if (!box) return;
+  box.innerHTML = backups.length
+    ? `<ul class="plain-list">${backups.slice(0, 8).map((b) => `<li>
+        <span><b>${esc(new Date(b.createdAt).toLocaleString(locale()))}</b>
+        <span class="muted small">${esc(b.reason)} · ${b.files.length} ${esc(t('archivo(s)'))}</span></span>
+        <button data-backup-restore="${esc(b.id)}">${esc(t('Restaurar'))}</button></li>`).join('')}</ul>`
+    : esc(t('Todavía no hay backups.'));
+  box.querySelectorAll('[data-backup-restore]').forEach((btn) => btn.onclick = async () => {
+    if (!confirm(t('¿Restaurar este backup? Antes se crea otro con el estado actual.'))) return;
+    const r = await api('/api/backup/restore', { method: 'POST',
+      body: JSON.stringify({ id: btn.dataset.backupRestore }) });
+    alert(r.ok
+      ? (r.restartRequired ? r.error : t('✓ Backup restaurado.'))
+      : `✗ ${r.error || t('No se pudo restaurar')}`);
+    if (r.ok && !r.restartRequired) load();
+  });
+}
+function drawLogs(logs = []) {
+  const box = $('#logs-info');
+  if (!box) return;
+  const errors = logs.filter((l) => l.level === 'error');
+  const rows = (errors.length ? errors : logs).slice(0, 12);
+  box.innerHTML = rows.length
+    ? `<ul class="plain-list log-list">${rows.map((l) => `<li>
+        <span class="${l.level === 'error' ? 'bad-text' : ''}">${l.level === 'error' ? '✗' : l.level === 'warn' ? '⚠' : '·'}</span>
+        <span><span class="muted small">${esc(new Date(l.at).toLocaleString(locale()))}</span><br>${esc(l.message)}</span>
+      </li>`).join('')}</ul>`
+    : esc(t('Sin errores registrados.'));
+}
+async function loadDiagnostics(deep = false) {
+  const box = $('#diagnostics-info');
+  if (!box) return;
+  if (deep) box.textContent = t('Probando todo…');
+  const r = await api(deep ? '/api/diagnostics?deep=1' : '/api/diagnostics')
+    .catch(() => null);
+  if (!r?.ok) {
+    box.textContent = t('Sin acceso admin: pegá el token admin en «Acceso y teléfono».');
+    return;
+  }
+  const icon = { ok: '●', warn: '●', error: '●', info: '○' };
+  box.innerHTML = `<ul class="plain-list diagnostics-list">${r.checks.map((c) => `<li>
+      <span class="diag-${esc(c.status)}">${icon[c.status] || '○'}</span>
+      <span><b>${esc(t(c.label))}</b><br><span class="muted small">${esc(c.detail)}</span>
+      ${c.fix ? `<br><span class="muted small">→ ${esc(c.fix)}</span>` : ''}</span>
+    </li>`).join('')}</ul>`;
+  drawBackups(r.backups || []);
+  drawLogs(r.logs || []);
+}
+$('#backup-create')?.addEventListener('click', async () => {
+  const r = await api('/api/backup', { method: 'POST', body: JSON.stringify({}) });
+  if (r.ok) { drawBackups(r.backups); loadDiagnostics(false); }
+  else alert(r.error || t('No se pudo crear el backup'));
+});
+$('#logs-clear')?.addEventListener('click', async () => {
+  const r = await api('/api/logs/clear', { method: 'POST' });
+  if (r.ok) drawLogs(r.logs);
+});
+$('#config-export')?.addEventListener('click', async () => {
+  const r = await api(`/api/export?layout=${encodeURIComponent(currentLayout)}`);
+  if (!r.ok) return alert(r.error || t('No se pudo exportar'));
+  const blob = new Blob([JSON.stringify(r.export, null, 2)],
+    { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `deck-knj-${currentLayout.replace(':', '-')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('#config-import')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { return alert(t('Ese archivo no es un JSON válido.')); }
+  if (!confirm(t('¿Importar esta configuración en el layout actual? Antes se crea un backup.'))) return;
+  const r = await api('/api/import', { method: 'POST',
+    body: JSON.stringify({ layout: currentLayout, data }) });
+  if (!r.ok) return alert(`✗ ${r.errors?.join(' · ') || r.error || t('No se pudo importar')}`);
+  alert(t('✓ Configuración importada.'));
+  load();
+});
 
 // Configuración IA: solo admin ve qué variables cargar. Nunca claves.
 async function loadAiConfig() {
