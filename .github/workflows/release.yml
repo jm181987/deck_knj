@@ -88,4 +88,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           find assets -type f -exec ls -lh {} \;
-          gh release create "${{ inputs.version }}" assets/release-exe/DeckKNJ-Setup.exe assets/release-apk/DeckKNJ.apk assets/release-packages/* --title "Deck KNJ ${{ inputs.version }}" --notes-file docs/release-notes.md
+          cd assets && find . -type f ! -name SHA256SUMS.txt -exec sha256sum {} + | sed 's| \./[^/]*/|  |' > SHA256SUMS.txt && cd ..
+          gh release create "${{ inputs.version }}" assets/release-exe/DeckKNJ-Setup.exe assets/release-apk/DeckKNJ.apk assets/release-packages/* assets/SHA256SUMS.txt --title "Deck KNJ ${{ inputs.version }}" --notes-file docs/release-notes.md
