@@ -1,10 +1,10 @@
-import { RENDERERS } from './widgets.js?v=0.20.0';
-import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.20.0';
+import { RENDERERS } from './widgets.js?v=0.21.0';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.21.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.20.0';
-import { iconSvg } from './icons.js?v=0.20.0';
+  widgetHasUserData } from './reorder.js?v=0.21.0';
+import { iconSvg } from './icons.js?v=0.21.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.20.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.21.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -27,7 +27,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.20.0').then((m) => {
+import('./i18n-widgets.js?v=0.21.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -89,7 +89,7 @@ async function load() {
   if (!w.ok || !cfg.ok) {
     $('#status').className = 'save-state dirty';
     $('#status').textContent = t('Sin acceso: abrí «Acceso y teléfono» y pegá el token admin.');
-    document.querySelector('.access-box').open = true;
+    showEditorSection('phone');
     return;
   }
   registry = w.widgets; templates = w.templates;
@@ -606,6 +606,7 @@ function bindStackSettings(box, w) {
 function drawSettings() {
   const box = $('#widget-settings');
   const w = widget();
+  const col = $('#widget-settings-col'); if (col) col.hidden = !w;
   if (!w) { box.innerHTML = `<p class="muted small">${esc(t('Ninguno. Tocá uno en la vista previa.'))}</p>`; return; }
   const rawDef = registry.find((r) => r.id === w.type) || { name: w.type, props: [] };
   const def = localDef(rawDef);
@@ -956,7 +957,7 @@ if (new URLSearchParams(location.search).has('select')) {
   }, 300);
 }
 if (new URLSearchParams(location.search).has('dragdemo')) {
-  document.querySelector('.access-box').open = true;
+  showEditorSection('phone');
   const check = setInterval(() => {
     const widgets = document.querySelectorAll('#preview .widget[data-widget-id]');
     if (widgets.length > 2) {
@@ -967,10 +968,104 @@ if (new URLSearchParams(location.search).has('dragdemo')) {
   }, 300);
 }
 
+
+// ---- Editor claro por pasos (v0.21.0): una sección visible por vez ----
+const EDITOR_SECTIONS = {
+  pages: { es: 'Páginas y widgets', pt: 'Páginas e widgets', en: 'Pages & widgets',
+    help: { es: 'Creá páginas y agregá widgets. Tocá uno en el teléfono para ajustarlo.', pt: 'Crie páginas e adicione widgets. Toque em um no telefone para ajustar.', en: 'Create pages and add widgets. Tap one on the phone to adjust it.' },
+    keys: 'pagina widget agregar modulo drag ordenar page add' },
+  templates: { es: 'Plantillas', pt: 'Modelos', en: 'Templates',
+    help: { es: 'Empezá con un diseño listo. Te avisa antes de reemplazar tu página.', pt: 'Comece com um design pronto. Avisamos antes de substituir sua página.', en: 'Start from a ready-made design. We warn you before replacing your page.' },
+    keys: 'plantilla modelo diseno template layout' },
+  appearance: { es: 'Apariencia', pt: 'Aparência', en: 'Appearance',
+    help: { es: 'Colores y estilo de todo el panel y de esta página.', pt: 'Cores e estilo de todo o painel e desta página.', en: 'Colors and style for the whole panel and this page.' },
+    keys: 'apariencia color tema fuente densidad esquinas appearance theme' },
+  phone: { es: 'Teléfono y acceso', pt: 'Telefone e acesso', en: 'Phone & access',
+    help: { es: 'Conectá tu teléfono con QR y elegí qué layout usa cada persona.', pt: 'Conecte seu telefone com QR e escolha o layout de cada pessoa.', en: 'Connect your phone with QR and choose each person’s layout.' },
+    keys: 'telefono qr acceso pairing emparejar perfil layout persona token phone' },
+  obs: { es: 'OBS', pt: 'OBS', en: 'OBS',
+    help: { es: 'Conectá OBS una sola vez para controlar escenas y transmisión.', pt: 'Conecte o OBS uma vez para controlar cenas e transmissão.', en: 'Connect OBS once to control scenes and streaming.' },
+    keys: 'obs escena stream grabar websocket puerto contrasena' },
+  automation: { es: 'Automatización', pt: 'Automação', en: 'Automation',
+    help: { es: 'Reglas, página automática y add-ons, todo en un lugar.', pt: 'Regras, página automática e add-ons, tudo em um lugar.', en: 'Rules, automatic page and add-ons, all in one place.' },
+    keys: 'automatizacion reglas casa mqtt home assistant pagina automatica ventana addon webhook' },
+  ai: { es: 'IA', pt: 'IA', en: 'AI',
+    help: { es: 'Proveedores y claves de IA. Las claves quedan solo en tu agente.', pt: 'Provedores e chaves de IA. As chaves ficam só no seu agente.', en: 'AI providers and keys. Keys stay only in your agent.' },
+    keys: 'ia ai proveedor clave modelo cuota chat' },
+  system: { es: 'Actualización y diagnóstico', pt: 'Atualização e diagnóstico', en: 'Update & diagnostics',
+    help: { es: 'Versión, prueba completa, backups y exportar tu configuración.', pt: 'Versão, teste completo, backups e exportar sua configuração.', en: 'Version, full test, backups and export your settings.' },
+    keys: 'actualizacion version diagnostico probar todo backup exportar importar logs errores update' },
+};
+let editorSection = 'pages';
+const editorLang = () => (['es','pt','en'].includes(getLang()) ? getLang() : 'es');
+function drawEditorNav() {
+  const lang = editorLang();
+  document.querySelectorAll('[data-nav-label]').forEach((el) => {
+    el.textContent = EDITOR_SECTIONS[el.dataset.navLabel][lang];
+  });
+  document.querySelectorAll('[data-pane-label]').forEach((el) => {
+    el.textContent = EDITOR_SECTIONS[el.dataset.paneLabel][lang];
+  });
+  document.querySelectorAll('[data-pane-help]').forEach((el) => {
+    el.textContent = EDITOR_SECTIONS[el.dataset.paneHelp].help[lang];
+  });
+  const search = $('#settings-search');
+  if (search) search.placeholder = { es: 'Buscar ajustes… (ej.: OBS, QR, backup)',
+    pt: 'Buscar ajustes… (ex.: OBS, QR, backup)', en: 'Search settings… (e.g. OBS, QR, backup)' }[lang];
+  const close = $('#settings-close');
+  if (close) close.setAttribute('aria-label',
+    { es: 'Cerrar ajustes', pt: 'Fechar ajustes', en: 'Close settings' }[lang]);
+}
+function showEditorSection(id) {
+  if (!EDITOR_SECTIONS[id]) return;
+  editorSection = id;
+  document.querySelectorAll('[data-editor-pane]').forEach((pane) => {
+    pane.hidden = pane.dataset.editorPane !== id;
+  });
+  document.querySelectorAll('[data-editor-section]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.editorSection === id));
+  });
+}
+function initEditorNav() {
+  drawEditorNav(); showEditorSection(editorSection);
+  document.querySelectorAll('[data-editor-section]').forEach((btn) => {
+    btn.onclick = () => showEditorSection(btn.dataset.editorSection);
+  });
+  $('#settings-close')?.addEventListener('click', () => {
+    selWidget = null; drawPreview(); drawSettings();
+  });
+  const search = $('#settings-search'), results = $('#settings-search-results');
+  if (!search || !results) return;
+  const norm = (v) => String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const drawResults = () => {
+    const q = norm(search.value.trim());
+    if (!q) { results.hidden = true; results.innerHTML = ''; return; }
+    const lang = editorLang();
+    const hits = Object.entries(EDITOR_SECTIONS).filter(([, s]) =>
+      norm(`${s.es} ${s.pt} ${s.en} ${s.keys}`).includes(q));
+    results.innerHTML = hits.length ? hits.map(([id, s]) =>
+      `<button type="button" data-search-section="${id}"><span>${esc(s[lang])}</span><small>${esc({es:'Ir',pt:'Ir',en:'Go'}[lang])} →</small></button>`).join('')
+      : `<button type="button" disabled><span>${esc({es:'Sin resultados. Probá OBS, QR o backup.',pt:'Sem resultados. Tente OBS, QR ou backup.',en:'No results. Try OBS, QR or backup.'}[lang])}</span></button>`;
+    results.hidden = false;
+    results.querySelectorAll('[data-search-section]').forEach((btn) => {
+      btn.onclick = () => { showEditorSection(btn.dataset.searchSection);
+        results.hidden = true; search.value = '';
+        document.querySelector(`[data-editor-pane="${btn.dataset.searchSection}"]`)
+          ?.scrollIntoView({ block: 'nearest' }); };
+    });
+  };
+  search.addEventListener('input', drawResults);
+  search.addEventListener('focus', drawResults);
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.editor-search-box')) results.hidden = true;
+  });
+}
+
 // Idioma: selector en el header. Al cambiar se re-dibuja todo sin perder
 // config, página ni widget seleccionado.
 const langSelect = mountLangSelector($('#editor-lang'), () => {
   applyI18n(document);
+  drawEditorNav();
   if (langSelect) {
     langSelect.value = getLang();
     langSelect.setAttribute('aria-label', t('Idioma'));
@@ -991,6 +1086,7 @@ const langSelect = mountLangSelector($('#editor-lang'), () => {
   }
 });
 applyI18n(document);
+initEditorNav();
 for (const id of ['#status', '#pairing-info', '#ai-config-info', '#obs-status', '#automation-info']) {
   const el = $(id);
   if (el) el.textContent = t('Cargando…');
@@ -1084,7 +1180,7 @@ $('#onboarding-apply-template')?.addEventListener('click', async () => {
   loadOnboarding();
 });
 async function runDiagnostics() {
-  document.querySelector('.diagnostics-box').open = true;
+  showEditorSection('system');
   await loadDiagnostics(true);
   loadOnboarding();
 }

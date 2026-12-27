@@ -664,3 +664,47 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .file-btn{display:inline-flex;align-items:center;min-height:38px;padding:.35rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--panel2);cursor:pointer}
 body.offline #conn{color:#fbbf24}
 #demo-banner{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:60;background:#f59e0b;color:#111;font-weight:700;font-size:.72rem;padding:.2rem .7rem;border-radius:0 0 10px 10px}
+
+/* v0.21.0: editor claro por pasos. Preview intacto en comportamiento. */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.editor-layout{grid-template-columns:minmax(300px,380px) minmax(360px,1fr) minmax(300px,360px);max-width:none;width:100%}
+.editor-layout:has(#widget-settings-col[hidden]){grid-template-columns:minmax(320px,420px) minmax(360px,1fr)}
+.col-left{position:sticky;top:60px;max-height:calc(100dvh - 68px);overflow:auto;padding-right:2px;scrollbar-width:thin}
+.editor-search-box{position:relative}
+#settings-search{min-height:46px;border-radius:13px;padding:.65rem .85rem;font-size:.95rem}
+.settings-search-results{position:absolute;z-index:30;left:0;right:0;top:52px;background:var(--panel3);border:1px solid var(--accent);border-radius:13px;padding:6px;box-shadow:0 18px 45px rgba(0,0,0,.55)}
+.settings-search-results button{display:flex;width:100%;justify-content:space-between;gap:1rem;text-align:left;border:0;background:transparent}
+.settings-search-results button:hover,.settings-search-results button:focus{background:var(--accent-soft)}
+.settings-search-results small{color:var(--muted)}
+.editor-nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.editor-nav-btn{display:flex;align-items:center;gap:.55rem;text-align:left;min-height:48px;padding:.55rem .65rem;font-weight:650;line-height:1.15}
+.editor-nav-num,.editor-pane-num{display:inline-grid;place-items:center;width:25px;height:25px;flex:none;border-radius:99px;background:var(--panel3);color:var(--accent2);font-size:.8rem;font-weight:850}
+.editor-nav-btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#04121f}
+.editor-nav-btn[aria-pressed="true"] .editor-nav-num{background:rgba(4,18,31,.16);color:#04121f}
+.editor-panes{min-width:0}
+.editor-pane{display:flex;flex-direction:column;gap:12px;min-width:0}
+.editor-pane[hidden]{display:none!important}
+.editor-pane-head{padding:2px 2px 0}
+.editor-pane-head h2{margin:0;font-size:1.18rem;letter-spacing:-.01em;text-transform:none;color:var(--text)}
+.editor-pane-head p{margin:.35rem 0 0;line-height:1.4}
+.editor-pane .panel-box{padding:16px}
+.editor-pane .panel-box>h2{font-size:.92rem;text-transform:none;letter-spacing:0;color:var(--text)}
+.col-right{position:sticky;top:60px;max-height:calc(100dvh - 68px);overflow:auto}
+.settings-head{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.settings-head h2{margin:0!important}
+.settings-close{width:40px;height:40px;min-height:40px;padding:0;border-radius:99px;font-size:1.35rem;line-height:1}
+.palette-grid{grid-template-columns:1fr 1fr}
+@media (max-width:1180px){
+ .editor-layout,.editor-layout:has(#widget-settings-col[hidden]){grid-template-columns:minmax(290px,360px) minmax(0,1fr)}
+ .col-right{grid-column:1/-1;position:static;max-height:none;overflow:visible}
+}
+@media (max-width:760px){
+ .editor-layout,.editor-layout:has(#widget-settings-col[hidden]){grid-template-columns:minmax(0,1fr);padding:10px;gap:10px}
+ .col-left{position:static;max-height:none;overflow:visible;order:1}
+ .col-center{order:2;position:static;height:min(760px,calc(100dvh - 20px));min-height:520px}
+ .col-right{order:3;position:fixed;z-index:40;left:8px;right:8px;bottom:8px;max-height:62dvh;overflow:auto;border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,.7)}
+ .editor-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .editor-nav-btn{min-height:46px;font-size:.86rem}
+ .editor-top{gap:.45rem;padding:0 9px}.editor-top .brand{font-size:.82rem}.save-state{display:none}
+ html,body{overflow-x:hidden}
+}

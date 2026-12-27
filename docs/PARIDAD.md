@@ -58,7 +58,7 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto |
+| Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto; v0.21.0 editor por 8 pasos con una sección visible, buscador de ajustes, preview intacto y ajustes del widget solo al seleccionar (panel inferior en móvil); verificado headless 1440×900/1024×768/390×844 |
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop, eliminar módulo en preview/ajustes/Supr con deshacer y confirmación si tiene datos |
 | Redimensionar widgets | ✅ | Grilla fina por página/orientación (4×6, 6×8, 12×6 o a mano) y spans libres hasta 12×8, drag and drop y preview fiel |

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.20.0">
+<link rel="stylesheet" href="/css/app.css?v=0.21.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -20,17 +20,54 @@
 
 <main class="editor-layout">
   <aside class="editor-col col-left">
-    <section class="panel-box layout-box">
-      <h2 data-i18n="Layout por teléfono">Layout por teléfono</h2>
-      <label class="field">
-        <select id="layout-select" aria-label="Layout por teléfono" data-i18n-aria="Layout por teléfono"></select>
-      </label>
-      <p id="layout-note" class="muted small layout-note"></p>
-      <button id="layout-use-shared" class="danger-ghost" hidden data-i18n="Usar compartido / borrar layout propio">Usar compartido / borrar layout propio</button>
+    <div class="editor-search-box">
+      <label class="sr-only" for="settings-search">Buscar ajustes</label>
+      <input id="settings-search" type="search" autocomplete="off" placeholder="Buscar ajustes… (ej.: OBS, QR, backup)">
+      <div id="settings-search-results" class="settings-search-results" hidden></div>
+    </div>
+    <nav class="editor-nav" aria-label="Secciones del editor">
+        <button class="editor-nav-btn" data-editor-section="pages" aria-pressed="true"><span class="editor-nav-num">1</span><span data-nav-label="pages">Páginas y widgets</span></button>
+        <button class="editor-nav-btn" data-editor-section="templates" aria-pressed="false"><span class="editor-nav-num">2</span><span data-nav-label="templates">Plantillas</span></button>
+        <button class="editor-nav-btn" data-editor-section="appearance" aria-pressed="false"><span class="editor-nav-num">3</span><span data-nav-label="appearance">Apariencia</span></button>
+        <button class="editor-nav-btn" data-editor-section="phone" aria-pressed="false"><span class="editor-nav-num">4</span><span data-nav-label="phone">Teléfono y acceso</span></button>
+        <button class="editor-nav-btn" data-editor-section="obs" aria-pressed="false"><span class="editor-nav-num">5</span><span data-nav-label="obs">OBS</span></button>
+        <button class="editor-nav-btn" data-editor-section="automation" aria-pressed="false"><span class="editor-nav-num">6</span><span data-nav-label="automation">Automatización</span></button>
+        <button class="editor-nav-btn" data-editor-section="ai" aria-pressed="false"><span class="editor-nav-num">7</span><span data-nav-label="ai">IA</span></button>
+        <button class="editor-nav-btn" data-editor-section="system" aria-pressed="false"><span class="editor-nav-num">8</span><span data-nav-label="system">Actualización y diagnóstico</span></button>
+    </nav>
+    <div class="editor-panes">
+      <section class="editor-pane" data-editor-pane="pages">
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">1</span> <span data-pane-label="pages">Páginas y widgets</span></h2><p class="muted small" data-pane-help="pages">Creá páginas y agregá widgets. Tocá uno en el teléfono para ajustarlo.</p></div>
+    <section class="panel-box">
+      <h2 data-i18n="Páginas">Páginas</h2>
+      <div id="pages-list"></div>
+      <div class="stack">
+        <button id="add-page" data-i18n="+ Página vacía">+ Página vacía</button>
+      </div>
     </section>
-
-    <details class="panel-box onboarding-box" open>
-      <summary data-i18n="Primer uso">Primer uso</summary>
+    <section class="panel-box palette-box">
+      <h2 data-i18n="Agregar widget">Agregar widget</h2>
+      <div id="palette"></div>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="templates" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">2</span> <span data-pane-label="templates">Plantillas</span></h2><p class="muted small" data-pane-help="templates">Empezá con un diseño listo. Te avisa antes de reemplazar tu página.</p></div>
+    <section class="panel-box templates-box">
+      <h2 data-i18n="Plantillas">Plantillas</h2>
+      <div id="templates" class="stack"></div>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="appearance" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">3</span> <span data-pane-label="appearance">Apariencia</span></h2><p class="muted small" data-pane-help="appearance">Colores y estilo de todo el panel y de esta página.</p></div>
+    <section class="panel-box appearance-box">
+      <h2 data-i18n="Apariencia">Apariencia</h2>
+      <div id="appearance-settings"></div>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="phone" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">4</span> <span data-pane-label="phone">Teléfono y acceso</span></h2><p class="muted small" data-pane-help="phone">Conectá tu teléfono con QR y elegí qué layout usa cada persona.</p></div>
+    <section class="panel-box onboarding-box">
+      <h2 data-i18n="Primer uso">Primer uso</h2>
       <div id="onboarding-info" class="muted small">Cargando…</div>
       <label class="field"><span data-i18n="Plantilla para empezar">Plantilla para empezar</span>
         <select id="onboarding-template"></select>
@@ -40,56 +77,17 @@
         <button id="onboarding-test" class="primary" data-i18n="Probar todo">Probar todo</button>
       </div>
       <button id="onboarding-done" data-i18n="Listo, ya funciona">Listo, ya funciona</button>
-    </details>
-
-    <details class="panel-box diagnostics-box">
-      <summary data-i18n="Diagnóstico y backup">Diagnóstico y backup</summary>
-      <div id="diagnostics-info" class="muted small">Cargando…</div>
-      <div class="ai-row">
-        <button id="diagnostics-run" class="primary" data-i18n="Probar todo">Probar todo</button>
-        <button id="backup-create" data-i18n="Crear backup ahora">Crear backup ahora</button>
-      </div>
-      <h3 data-i18n="Backups locales">Backups locales</h3>
-      <div id="backup-list" class="muted small">—</div>
-      <h3 data-i18n="Mi configuración">Mi configuración</h3>
-      <p class="muted small" data-i18n="Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.">Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.</p>
-      <div class="ai-row">
-        <button id="config-export" data-i18n="Exportar mi configuración">Exportar mi configuración</button>
-        <label class="file-btn"><span data-i18n="Importar">Importar</span>
-          <input id="config-import" type="file" accept="application/json,.json" hidden>
-        </label>
-      </div>
-      <h3 data-i18n="Últimos errores">Últimos errores</h3>
-      <div id="logs-info" class="muted small">—</div>
-      <button id="logs-clear" data-i18n="Limpiar logs">Limpiar logs</button>
-    </details>
-
-    <details class="panel-box active-page-box">
-      <summary data-i18n="Página automática por ventana">Página automática por ventana</summary>
-      <p class="muted small" data-i18n="Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.">Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.</p>
-      <label class="field check-field"><input type="checkbox" id="active-page-enabled">
-        <span data-i18n="Activar">Activar</span></label>
-      <label class="field"><span data-i18n="Reglas">Reglas</span>
-        <textarea id="active-page-rules" rows="4" placeholder="OBS = Streaming&#10;Code = Trabajo"></textarea>
-      </label>
-      <div id="active-page-state" class="muted small">—</div>
-      <button id="active-page-save" data-i18n="Guardar">Guardar</button>
-      <h3 data-i18n="Add-ons instalados">Add-ons instalados</h3>
-      <div id="addons-info" class="muted small">—</div>
-    </details>
-
-    <section class="panel-box">
-      <h2 data-i18n="Páginas">Páginas</h2>
-      <div id="pages-list"></div>
-      <div class="stack">
-        <button id="add-page" data-i18n="+ Página vacía">+ Página vacía</button>
-      </div>
-      <h3 data-i18n="Plantillas">Plantillas</h3>
-      <div id="templates" class="stack"></div>
     </section>
-
-    <details class="panel-box access-box">
-      <summary data-i18n="Acceso y teléfono">Acceso y teléfono</summary>
+    <section class="panel-box layout-box">
+      <h2 data-i18n="Layout por teléfono">Layout por teléfono</h2>
+      <label class="field">
+        <select id="layout-select" aria-label="Layout por teléfono" data-i18n-aria="Layout por teléfono"></select>
+      </label>
+      <p id="layout-note" class="muted small layout-note"></p>
+      <button id="layout-use-shared" class="danger-ghost" hidden data-i18n="Usar compartido / borrar layout propio">Usar compartido / borrar layout propio</button>
+    </section>
+    <section class="panel-box access-box">
+      <h2 data-i18n="Acceso y teléfono">Acceso y teléfono</h2>
       <label class="field"><span data-i18n="Token admin">Token admin</span>
         <span class="inline"><input id="admin-token" placeholder="Solo si entrás desde otro equipo" data-i18n-placeholder="Solo si entrás desde otro equipo">
         <button id="admin-token-btn" data-i18n="Usar">Usar</button></span>
@@ -101,20 +99,12 @@
       <h3 data-i18n="Acciones permitidas">Acciones permitidas</h3>
       <p class="muted small"><span data-i18n="Se definen en">Se definen en</span> <code>data/config.json</code><span data-i18n=", nunca desde el panel.">, nunca desde el panel.</span></p>
       <ul id="actions-list" class="plain-list"></ul>
-    </details>
-
-    <details class="panel-box update-box" open>
-      <summary data-i18n="Actualización">Actualización</summary>
-      <div id="update-info" class="muted small">Cargando…</div>
-    </details>
-
-    <details class="panel-box ai-box">
-      <summary data-i18n="IA: proveedores y claves">IA: proveedores y claves</summary>
-      <div id="ai-config-info" class="muted small">Cargando…</div>
-    </details>
-
-    <details class="panel-box obs-box" open>
-      <summary data-i18n="OBS (obs-websocket)">OBS (obs-websocket)</summary>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="obs" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">5</span> <span data-pane-label="obs">OBS</span></h2><p class="muted small" data-pane-help="obs">Conectá OBS una sola vez para controlar escenas y transmisión.</p></div>
+    <section class="panel-box obs-box">
+      <h2 data-i18n="OBS (obs-websocket)">OBS (obs-websocket)</h2>
       <div id="obs-status" class="muted small">Cargando…</div>
       <label class="field"><span data-i18n="Host / IP de OBS">Host / IP de OBS</span>
         <input id="obs-host" value="127.0.0.1" autocomplete="off" spellcheck="false">
@@ -137,10 +127,12 @@
         <button id="obs-test" data-i18n="Probar conexión">Probar conexión</button>
       </div>
       <p class="muted small" data-i18n="En OBS: Herramientas → Ajustes de obs-websocket → activar el servidor. Ahí ves el puerto (4455 por defecto) y la contraseña en «Mostrar información de conexión». Si OBS corre en esta misma PC, el host es 127.0.0.1.">En OBS: Herramientas → Ajustes de obs-websocket → activar el servidor. Ahí ves el puerto (4455 por defecto) y la contraseña en «Mostrar información de conexión». Si OBS corre en esta misma PC, el host es 127.0.0.1.</p>
-    </details>
-
-    <details class="panel-box automation-box" open>
-      <summary data-i18n="Automatización y casa">Automatización y casa</summary>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="automation" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">6</span> <span data-pane-label="automation">Automatización</span></h2><p class="muted small" data-pane-help="automation">Reglas, página automática y add-ons, todo en un lugar.</p></div>
+    <section class="panel-box automation-box">
+      <h2 data-i18n="Automatización y casa">Automatización y casa</h2>
       <div id="automation-info" class="muted small">Cargando…</div>
       <h3 data-i18n="Reglas">Reglas</h3>
       <div id="rules-list"></div>
@@ -148,7 +140,57 @@
       <div id="rule-form"></div>
       <h3 data-i18n="Historial">Historial</h3>
       <div id="rules-history" class="muted small">—</div>
-    </details>
+    </section>
+    <section class="panel-box active-page-box">
+      <h2 data-i18n="Página automática por ventana">Página automática por ventana</h2>
+      <p class="muted small" data-i18n="Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.">Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.</p>
+      <label class="field check-field"><input type="checkbox" id="active-page-enabled">
+        <span data-i18n="Activar">Activar</span></label>
+      <label class="field"><span data-i18n="Reglas">Reglas</span>
+        <textarea id="active-page-rules" rows="4" placeholder="OBS = Streaming&#10;Code = Trabajo"></textarea>
+      </label>
+      <div id="active-page-state" class="muted small">—</div>
+      <button id="active-page-save" data-i18n="Guardar">Guardar</button>
+      <h3 data-i18n="Add-ons instalados">Add-ons instalados</h3>
+      <div id="addons-info" class="muted small">—</div>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="ai" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">7</span> <span data-pane-label="ai">IA</span></h2><p class="muted small" data-pane-help="ai">Proveedores y claves de IA. Las claves quedan solo en tu agente.</p></div>
+    <section class="panel-box ai-box">
+      <h2 data-i18n="IA: proveedores y claves">IA: proveedores y claves</h2>
+      <div id="ai-config-info" class="muted small">Cargando…</div>
+    </section>
+      </section>
+      <section class="editor-pane" data-editor-pane="system" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">8</span> <span data-pane-label="system">Actualización y diagnóstico</span></h2><p class="muted small" data-pane-help="system">Versión, prueba completa, backups y exportar tu configuración.</p></div>
+    <section class="panel-box update-box">
+      <h2 data-i18n="Actualización">Actualización</h2>
+      <div id="update-info" class="muted small">Cargando…</div>
+    </section>
+    <section class="panel-box diagnostics-box">
+      <h2 data-i18n="Diagnóstico y backup">Diagnóstico y backup</h2>
+      <div id="diagnostics-info" class="muted small">Cargando…</div>
+      <div class="ai-row">
+        <button id="diagnostics-run" class="primary" data-i18n="Probar todo">Probar todo</button>
+        <button id="backup-create" data-i18n="Crear backup ahora">Crear backup ahora</button>
+      </div>
+      <h3 data-i18n="Backups locales">Backups locales</h3>
+      <div id="backup-list" class="muted small">—</div>
+      <h3 data-i18n="Mi configuración">Mi configuración</h3>
+      <p class="muted small" data-i18n="Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.">Exportá tu layout y perfil para mudarte de PC o teléfono. No incluye tokens ni claves.</p>
+      <div class="ai-row">
+        <button id="config-export" data-i18n="Exportar mi configuración">Exportar mi configuración</button>
+        <label class="file-btn"><span data-i18n="Importar">Importar</span>
+          <input id="config-import" type="file" accept="application/json,.json" hidden>
+        </label>
+      </div>
+      <h3 data-i18n="Últimos errores">Últimos errores</h3>
+      <div id="logs-info" class="muted small">—</div>
+      <button id="logs-clear" data-i18n="Limpiar logs">Limpiar logs</button>
+    </section>
+      </section>
+    </div>
   </aside>
 
   <section class="editor-col col-center">
@@ -189,22 +231,17 @@
     <p class="muted small center preview-hint" data-i18n="Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.">Arrastrá para ordenar. Tocá un módulo y eliminalo con el botón rojo o la tecla Supr. Todo se guarda solo y el panel se actualiza sin refresh.</p>
   </section>
 
-  <aside class="editor-col col-right">
-    <section class="panel-box">
-      <h2 data-i18n="Agregar widget">Agregar widget</h2>
-      <div id="palette"></div>
-    </section>
-    <section class="panel-box" id="settings-box">
-      <h2 data-i18n="Widget seleccionado">Widget seleccionado</h2>
-      <div id="widget-settings"><p class="muted small" data-i18n="Ninguno. Tocá uno en la vista previa.">Ninguno. Tocá uno en la vista previa.</p></div>
-    </section>
-    <section class="panel-box appearance-box">
-      <h2 data-i18n="Apariencia">Apariencia</h2>
-      <div id="appearance-settings"></div>
+  <aside class="editor-col col-right" id="widget-settings-col" hidden>
+    <section class="panel-box settings-box" id="settings-box">
+      <div class="settings-head">
+        <h2 data-i18n="Widget seleccionado">Widget seleccionado</h2>
+        <button id="settings-close" class="settings-close" aria-label="Cerrar ajustes">×</button>
+      </div>
+      <div id="widget-settings"></div>
     </section>
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.20.0"></script>
+<script type="module" src="/js/editor.js?v=0.21.0"></script>
 </body>
 </html>

@@ -41,7 +41,7 @@ import { AgentLog, BackupStore, check, installProcessGuards,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.20.0';
+export const VERSION = '0.21.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',

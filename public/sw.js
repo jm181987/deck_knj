@@ -1,10 +1,10 @@
 // Service worker de Deck KNJ: cachea el cascarón para que la PWA abra
 // rápido e instalable. La API nunca se cachea (datos siempre en vivo).
-const CACHE = 'deck-knj-v200';
-const SHELL = ['/', '/index.html', '/css/app.css?v=0.20.0', '/js/panel.js?v=0.20.0',
-  '/js/widgets.js?v=0.20.0', '/js/i18n.js?v=0.20.0', '/js/i18n-widgets.js?v=0.20.0',
-  '/js/reorder.js?v=0.20.0', '/js/icons.js?v=0.20.0',
-  '/js/i18n-de.js?v=0.20.0', '/js/i18n-fr.js?v=0.20.0', '/js/i18n-it.js?v=0.20.0', '/js/i18n-nl.js?v=0.20.0', '/js/i18n-pl.js?v=0.20.0', '/js/i18n-ru.js?v=0.20.0', '/js/i18n-ja.js?v=0.20.0', '/js/i18n-zh.js?v=0.20.0', '/js/i18n-ar.js?v=0.20.0', '/js/i18n-hi.js?v=0.20.0', '/js/i18n-ko.js?v=0.20.0', '/js/i18n-tr.js?v=0.20.0', '/js/i18n-uk.js?v=0.20.0', '/js/i18n-sv.js?v=0.20.0', '/js/i18n-da.js?v=0.20.0', '/js/i18n-no.js?v=0.20.0', '/js/i18n-fi.js?v=0.20.0', '/js/i18n-cs.js?v=0.20.0', '/js/i18n-ro.js?v=0.20.0', '/js/i18n-el.js?v=0.20.0', '/js/i18n-he.js?v=0.20.0', '/js/i18n-id.js?v=0.20.0',
+const CACHE = 'deck-knj-v210';
+const SHELL = ['/', '/index.html', '/css/app.css?v=0.21.0', '/js/panel.js?v=0.21.0',
+  '/js/widgets.js?v=0.21.0', '/js/i18n.js?v=0.21.0', '/js/i18n-widgets.js?v=0.21.0',
+  '/js/reorder.js?v=0.21.0', '/js/icons.js?v=0.21.0',
+  '/js/i18n-de.js?v=0.21.0', '/js/i18n-fr.js?v=0.21.0', '/js/i18n-it.js?v=0.21.0', '/js/i18n-nl.js?v=0.21.0', '/js/i18n-pl.js?v=0.21.0', '/js/i18n-ru.js?v=0.21.0', '/js/i18n-ja.js?v=0.21.0', '/js/i18n-zh.js?v=0.21.0', '/js/i18n-ar.js?v=0.21.0', '/js/i18n-hi.js?v=0.21.0', '/js/i18n-ko.js?v=0.21.0', '/js/i18n-tr.js?v=0.21.0', '/js/i18n-uk.js?v=0.21.0', '/js/i18n-sv.js?v=0.21.0', '/js/i18n-da.js?v=0.21.0', '/js/i18n-no.js?v=0.21.0', '/js/i18n-fi.js?v=0.21.0', '/js/i18n-cs.js?v=0.21.0', '/js/i18n-ro.js?v=0.21.0', '/js/i18n-el.js?v=0.21.0', '/js/i18n-he.js?v=0.21.0', '/js/i18n-id.js?v=0.21.0',
   '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
