@@ -49,12 +49,12 @@ Name: "{userstartup}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-Window
 ; /rl highest /f (idempotente) y recien ahi quita el acceso directo
 ; normal de Inicio. waituntilterminated para que el arranque de abajo
 ; no compita con la creacion de la tarea.
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\elevated-windows.ps1"" -Action Create -Root ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Creando el inicio como administrador (Windows pedira confirmacion)..."; Verb: "runas"; Flags: waituntilterminated; Tasks: elevated
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\elevated-windows.ps1"" -Action Create -Root ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Creando el inicio como administrador (Windows pedira confirmacion)..."; Verb: "runas"; Flags: shellexec waituntilterminated; Tasks: elevated
 Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; Description: "Arrancar Deck KNJ"; Flags: postinstall nowait
 [UninstallRun]
 ; Borrar la tarea elevada solo si existe: runas pide UAC, y quien
 ; nunca activo el modo administrador no tiene que verlo al desinstalar.
-Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn ""DeckKNJ"" /f"; Verb: "runas"; Flags: waituntilterminated; Check: DeckKnjElevatedTaskExists
+Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn ""DeckKNJ"" /f"; Verb: "runas"; Flags: shellexec waituntilterminated; Check: DeckKnjElevatedTaskExists
 [Code]
 function DeckKnjElevatedTaskExists(): Boolean;
 var
