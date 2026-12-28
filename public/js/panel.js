@@ -1,13 +1,15 @@
-import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.22.0';
-import { applyGrid, applySpan } from './grid.js?v=0.22.0';
+import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.23.0';
+import { applyGrid, applySpan, gridFor, paginateWidgets, panelGridBox,
+  readableRows } from './grid.js?v=0.23.0';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner, initVersionBadge,
-  mountLangSelector, t } from './i18n.js?v=0.22.0';
+  mountLangSelector, t } from './i18n.js?v=0.23.0';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
 let updaters = [];
 let stats = null, webhooks = {}, statsHistory = null, mode = 'local';
 let pageNames = [];
+let displayPages = []; // páginas reales expandidas en pantallas legibles
 let configVersion = null;
 let lastCfg = null;
 // Layout de ESTE teléfono según /api/config: 'shared' o 'device:<id>'.
@@ -63,11 +65,23 @@ function showPanel() {
 // barra del navegador móvil, pantalla completa.
 function fitAllGrids() {
   if (!lastCfg) return;
+  // Si el nuevo tamaño cambia cuántas pantallas legibles hacen falta
+  // (giro, ventana), re-expandir páginas en vez de miniaturizar.
+  const orientNow = window.matchMedia('(orientation: landscape)').matches
+    ? 'landscape' : 'portrait';
+  const boxNow = panelGridBox({ width: window.innerWidth, height: window.innerHeight });
+  const needed = lastCfg.pages.reduce((n, page) => n
+    + paginateWidgets(page.widgets || [], gridFor(page, orientNow).cols,
+      readableRows(boxNow.height)).length, 0);
+  if (displayPages.length && needed !== displayPages.length) {
+    loadPanel(false, lastCfg);
+    return;
+  }
   const orientation = window.matchMedia('(orientation: landscape)').matches
     ? 'landscape' : 'portrait';
   document.querySelectorAll('#pages .page').forEach((section, i) => {
     const grid = section.querySelector('.grid');
-    const page = lastCfg.pages[i];
+    const page = displayPages[i] || lastCfg.pages[i];
     if (grid && page) applyGrid(grid, page, orientation);
   });
 }
@@ -103,18 +117,36 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
     ? Math.round(pagesEl.scrollLeft / pagesEl.clientWidth) : 0;
   configVersion = cfg.version ?? configVersion;
   showPanel();
-  pageNames = cfg.pages.map((p) => p.name);
+  // v0.23.0 legibilidad: si una página no entra legible en esta
+  // pantalla, se parte en pantallas internas (mismo orden, swipe
+  // entre partes) en vez de achicar la fuente hasta no leerse.
+  const orientation = window.matchMedia('(orientation: landscape)').matches
+    ? 'landscape' : 'portrait';
+  const box = panelGridBox({ width: window.innerWidth, height: window.innerHeight });
+  const maxRows = readableRows(box.height);
+  displayPages = [];
+  for (const page of cfg.pages) {
+    const { cols } = gridFor(page, orientation);
+    const parts = paginateWidgets(page.widgets || [], cols, maxRows);
+    parts.forEach((widgets, i) => {
+      displayPages.push({
+        ...page, widgets,
+        name: parts.length > 1 ? `${page.name} · ${i + 1}/${parts.length}` : page.name,
+        sourceName: page.name, part: i + 1, parts: parts.length,
+      });
+    });
+  }
+  pageNames = displayPages.map((p) => p.name);
   const seen = new Set();
   const sections = [];
-  for (const page of cfg.pages) {
+  for (const page of displayPages) {
     const section = document.createElement('section');
     section.className = 'page';
     section.setAttribute('aria-label', page.name);
     applyAppearance(section, page.appearance);
     const grid = document.createElement('div');
     grid.className = 'grid';
-    const cols = applyGrid(grid, page,
-      window.matchMedia('(orientation: landscape)').matches ? 'landscape' : 'portrait');
+    const cols = applyGrid(grid, page, orientation);
     section.appendChild(grid);
     for (const w of page.widgets) {
       seen.add(w.id);
@@ -142,6 +174,7 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
       // Reusar el elemento montado preserva estado local: notas, tareas,
       // pomodoro en marcha. Solo cambia clase de tamaño y posición.
       entry.el.className = `widget span-${w.span || '1x1'}`;
+      entry.el.dataset.span = w.span || '1x1';
       applySpan(entry.el, w.span || '1x1', cols);
       applyAppearance(entry.el, w.appearance);
       grid.appendChild(entry.el);
@@ -155,8 +188,8 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
   pagesEl.replaceChildren(...sections);
   fitAllGrids();
   queueFit();
-  drawDots(cfg.pages.length);
-  const target = Math.max(0, Math.min(cfg.pages.length - 1, keepPage));
+  drawDots(displayPages.length);
+  const target = Math.max(0, Math.min(displayPages.length - 1, keepPage));
   if (target > 0) pagesEl.scrollTo({ left: target * pagesEl.clientWidth });
   refreshStats();
 }
@@ -212,8 +245,8 @@ async function startLiveUpdates() {
             if (eventType === 'page') {
               const idx = Number.isInteger(data.pageIndex)
                 ? data.pageIndex
-                : pageNames.findIndex((n) =>
-                  n.toLowerCase() === String(data.page || data.pageName || '').toLowerCase());
+                : displayPages.findIndex((pg) =>
+                  (pg.sourceName || pg.name).toLowerCase() === String(data.page || data.pageName || '').toLowerCase());
               if (idx >= 0) {
                 const pagesEl = $('#pages');
                 pagesEl.scrollTo({ left: idx * pagesEl.clientWidth, behavior: 'smooth' });

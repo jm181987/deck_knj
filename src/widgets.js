@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (v0.17.0: 170 widgets).
+// Registro de widgets de Deck KNJ (172 widgets; minSpan v0.23.0).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -190,6 +190,17 @@ export const WIDGETS = [
   {"id": "sensors-detail", "name": "Sensores y GPU", "category": "Esta PC / Servidor", "description": "Zonas térmicas, hwmon y GPU AMD/Intel/NVIDIA que el SO exponga.", "icon": "♨", "defaultSpan": "2x2", "props": []},
   {"id": "knj-release", "name": "Versión Deck KNJ", "category": "KNJ", "description": "Versión instalada, última release y actualización disponible.", "icon": "⬢", "defaultSpan": "2x1", "props": []},
 ];
+
+// Tamaño mínimo recomendado para que se lea sin cortarse (v0.23.0):
+// por defecto el defaultSpan; los de lista/teclado/texto largo piden
+// 2x2 aunque su default histórico fuera más chico. El editor avisa
+// si un widget queda por debajo de este tamaño.
+const MIN_SPAN_OVERRIDES = {
+  calculator: '2x2', notes: '2x2', clipboard: '2x2',
+  'audio-control': '2x2', volume: '2x1', media: '2x1',
+  converter: '2x1', 'password-gen': '2x1',
+};
+for (const w of WIDGETS) w.minSpan = MIN_SPAN_OVERRIDES[w.id] || w.defaultSpan;
 
 export const WIDGET_IDS = new Set(WIDGETS.map((w) => w.id));
 export const SPANS = ['1x1', '2x1', '1x2', '2x2'];

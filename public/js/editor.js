@@ -1,11 +1,13 @@
-import { RENDERERS } from './widgets.js?v=0.22.0';
-import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.22.0';
+import { RENDERERS } from './widgets.js?v=0.23.0';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS, gridFor,
+  paginateWidgets, pageReadability, panelGridBox, readableRows, splitPage }
+  from './grid.js?v=0.23.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.22.0';
-import { iconSvg } from './icons.js?v=0.22.0';
+  widgetHasUserData } from './reorder.js?v=0.23.0';
+import { iconSvg } from './icons.js?v=0.23.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.22.0';
-import { createConnectionsUI } from './connections.js?v=0.22.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.23.0';
+import { createConnectionsUI } from './connections.js?v=0.23.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -18,6 +20,7 @@ let adminToken = localStorage.getItem('deck-admin-token');
 let registry = [], templates = [], config = null, stats = null, webhooks = {}, statsHistory = null, aiProviders = [];
 let actionCatalog = []; // integradas de PC + allowlist (GET /api/actions/catalog)
 let selPage = 0, selWidget = null, dirty = false;
+let previewPart = 0; // pantalla interna visible en la previa (v0.23.0)
 // Layout en edición: 'shared' o 'device:<id>'. Todo el autoguardado va ahí.
 let currentLayout = 'shared';
 let layoutDevices = [];
@@ -28,7 +31,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.22.0').then((m) => {
+import('./i18n-widgets.js?v=0.23.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -246,7 +249,7 @@ function drawPages() {
   $('#pages-list').querySelectorAll('[data-page]').forEach((b) => {
     b.onclick = (e) => {
       if (e.target.closest('[data-drag-page]')) return;
-      selPage = Number(b.dataset.page); selWidget = null; drawAll();
+      selPage = Number(b.dataset.page); selWidget = null; previewPart = 0; drawAll();
     };
     b.onkeydown = (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); }
@@ -258,6 +261,7 @@ function drawPages() {
       selPage = to; selWidget = null;
       setDirty(true); drawAll();
     }));
+  drawPageWarning();
   $('#templates').innerHTML = templates.map((tpl) => {
     const local = localTemplate(tpl);
     return `<button class="template-btn" data-template="${tpl.id}"><b>+ ${esc(local.name)}</b><span>${esc(local.description || '')}</span></button>`;
@@ -286,6 +290,53 @@ function drawPages() {
   $('#actions-list').innerHTML = config.actions.length
     ? config.actions.map((a) => `<li><code>${esc(a.id)}</code> — ${esc(a.label)}</li>`).join('')
     : `<li class="muted">${esc(t('Sin acciones todavía.'))}</li>`;
+}
+
+// v0.23.0: aviso de legibilidad. Si la página no entra legible en
+// un teléfono típico, en el panel se parte en pantallas internas;
+// acá se avisa y se ofrece dividirla en páginas reales con un botón.
+function previewParts() {
+  const orient = $('#phone-frame')?.dataset.orientation === 'landscape'
+    ? 'landscape' : 'portrait';
+  const logical = orient === 'landscape'
+    ? { width: 844, height: 390 } : { width: 390, height: 844 };
+  const box = panelGridBox(logical);
+  const { cols } = gridFor(page(), orient);
+  return paginateWidgets(page().widgets || [], cols, readableRows(box.height));
+}
+function drawPageWarning() {
+  const box = $('#page-warning');
+  if (!box || !config) return;
+  const info = pageReadability(page(), 'portrait');
+  const parts = previewParts();
+  if (!info.overloaded && parts.length < 2) { box.innerHTML = ''; return; }
+  const n = Math.max(info.parts, parts.length);
+  box.innerHTML = `<div class="page-warning" role="alert">
+    <strong>${esc(t('Esta página está sobrecargada para leerse bien.'))}</strong><br>
+    ${esc(t('En el teléfono se muestra en {n} pantallas para no achicar la letra. Podés dividirla en páginas reales:', { n }))}
+    <button type="button" id="split-page-btn">${esc(t('Dividir en {n} páginas', { n: info.parts }))}</button>
+    ${parts.length > 1 ? `<div class="subpage-nav">
+      <button type="button" id="subpage-prev">← ${esc(t('Parte anterior'))}</button>
+      <button type="button" id="subpage-next">${esc(t('Parte siguiente'))} →</button>
+    </div>` : ''}
+  </div>`;
+  const splitBtn = box.querySelector('#split-page-btn');
+  if (splitBtn) splitBtn.onclick = () => {
+    const divided = splitPage(page());
+    if (!divided) return;
+    config.pages.splice(selPage, 1, ...divided);
+    previewPart = 0; selWidget = null;
+    setDirty(true); drawAll();
+  };
+  const prev = box.querySelector('#subpage-prev');
+  const next = box.querySelector('#subpage-next');
+  if (prev) prev.onclick = () => {
+    previewPart = Math.max(0, previewPart - 1); drawPreview(); drawPageWarning();
+  };
+  if (next) next.onclick = () => {
+    previewPart = Math.min(parts.length - 1, previewPart + 1);
+    drawPreview(); drawPageWarning();
+  };
 }
 
 let paletteQuery = '';
@@ -352,12 +403,26 @@ function drawPreview() {
   applyAppearance($('#phone-screen'), config.appearance);
   const grid = document.createElement('div');
   grid.className = 'grid';
-  const cols = applyGrid(grid, p,
-    $('#phone-frame').dataset.orientation === 'landscape' ? 'landscape' : 'portrait');
+  const orient = $('#phone-frame').dataset.orientation === 'landscape'
+    ? 'landscape' : 'portrait';
+  const parts = previewParts();
+  if (selWidget) {
+    const idx = parts.findIndex((part) => part.some((w) => w.id === selWidget));
+    if (idx >= 0) previewPart = idx;
+  }
+  previewPart = Math.max(0, Math.min(parts.length - 1, previewPart));
+  const partWidgets = parts[previewPart] || [];
+  if (parts.length > 1) {
+    $('#preview-page-name').textContent =
+      `${p.name} · ${previewPart + 1}/${parts.length}`;
+  }
+  const partPage = { ...p, widgets: partWidgets };
+  const cols = applyGrid(grid, partPage, orient);
   applyAppearance(grid, p.appearance);
-  for (const w of p.widgets) {
+  for (const w of partWidgets) {
     const el = document.createElement('div');
     el.className = `widget span-${w.span || '1x1'}${w.id === selWidget ? ' selected' : ''}`;
+    el.dataset.span = w.span || '1x1';
     applySpan(el, w.span || '1x1', cols);
     el.title = t('Tocá para editar');
     applyAppearance(el, w.appearance);
@@ -416,12 +481,16 @@ function drawPreview() {
       selWidget = w.id; drawPreview(); drawSettings();
     };
     attachDrag(handle, () => [...grid.querySelectorAll('.widget[data-widget-id]')], (from, to) => {
-      page().widgets = moveItem(page().widgets, from, to);
+      const partIds = partWidgets.map((x) => x.id);
+      const globalFrom = page().widgets.findIndex((x) => x.id === partIds[from]);
+      const targetId = partIds[Math.min(to, partIds.length - 1)];
+      const globalTo = page().widgets.findIndex((x) => x.id === targetId);
+      page().widgets = moveItem(page().widgets, globalFrom, globalTo);
       selWidget = w.id;
       setDirty(true); drawPreview(); drawSettings();
     });
   }
-  if (!p.widgets.length) {
+  if (!partWidgets.length) {
     grid.innerHTML = `<div class="widget span-2x2 empty-state" style="grid-column:1/-1;grid-row:1/-1">
       <span class="w-icon big-icon">${iconSvg('layers')}</span>
       <div class="empty-title">${esc(t('Página vacía'))}</div>
@@ -431,9 +500,8 @@ function drawPreview() {
   // v0.18.0: vista previa fiel al panel: la grilla se ajusta a la caja
   // real de la pantalla simulada (sin scroll, todo visible), igual que
   // en el teléfono. El transform de escala no afecta clientWidth/Height.
-  applyGrid(grid, p.widgets.length ? p
-    : { ...p, widgets: [{ span: `${cols}x2` }] },
-  $('#phone-frame').dataset.orientation === 'landscape' ? 'landscape' : 'portrait');
+  applyGrid(grid, partWidgets.length ? partPage
+    : { ...p, widgets: [{ span: `${cols}x2` }] }, orient);
 }
 
 // ---- Apariencia: global, página actual y widget seleccionado ----
@@ -623,6 +691,19 @@ function bindStackSettings(box, w) {
   };
 }
 
+// Aviso si el widget quedó más chico que su tamaño mínimo legible.
+function spanWarningHtml(w, rawDef) {
+  const min = rawDef.minSpan || rawDef.defaultSpan || '1x1';
+  const cur = parseSpan(w.span || '1x1');
+  const need = parseSpan(min);
+  if (cur.cols >= need.cols && cur.rows >= need.rows) return '';
+  return `<div class="span-warning" role="alert">
+    ${esc(t('Este widget se lee mejor en {min} o más grande; ahora está en {cur} y el contenido puede cortarse.',
+      { min, cur: w.span || '1x1' }))}
+    <br><button type="button" id="apply-min-span">${esc(t('Usar tamaño recomendado {min}', { min }))}</button>
+  </div>`;
+}
+
 function drawSettings() {
   const box = $('#widget-settings');
   const w = widget();
@@ -701,6 +782,7 @@ function drawSettings() {
         <label class="field">${esc(t('Alto'))}
           <input id="span-rows" type="number" min="1" max="8" value="${parseSpan(w.span).rows}"></label>
       </div></div>
+    ${spanWarningHtml(w, rawDef)}
     ${propFields}
     ${isStack ? stackSettingsHtml(w) : ''}
     <h3>${esc(t('Apariencia del widget'))}</h3>
@@ -710,8 +792,13 @@ function drawSettings() {
       <button data-down ${wi === page().widgets.length - 1 ? 'disabled' : ''}>${esc(t('↓ Después'))}</button>
       <button data-del class="danger-ghost">${esc(t('Eliminar módulo'))}</button>
     </div>`;
+  const minBtn = box.querySelector('#apply-min-span');
+  if (minBtn) minBtn.onclick = () => {
+    w.span = rawDef.minSpan || rawDef.defaultSpan || '1x1';
+    setDirty(true); drawPreview(); drawSettings(); drawPages();
+  };
   box.querySelectorAll('[data-span]').forEach((b) => b.onclick = () => {
-    w.span = b.dataset.span; setDirty(true); drawPreview(); drawSettings();
+    w.span = b.dataset.span; setDirty(true); drawPreview(); drawSettings(); drawPages();
   });
   const applySpanInputs = () => {
     const cols = Math.max(1, Math.min(12,

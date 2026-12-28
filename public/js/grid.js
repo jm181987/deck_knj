@@ -1,4 +1,4 @@
-// Grilla del panel (v0.18.0: todo entra en pantalla, sin scroll).
+// Grilla del panel (v0.18.0 sin scroll; v0.23.0 legible de verdad).
 //
 // Cómo se calcula:
 // 1. Columnas: clásico 2 en vertical / 4 en horizontal, o las de la
@@ -11,10 +11,11 @@
 // 3. El alto/ancho disponible de la página (ya descontados topbar,
 //    puntos, banner y safe areas por el layout flex) se reparte entre
 //    columnas/filas con 1fr: la grilla mide exactamente la pantalla.
-// 4. Escala fluida: según el tamaño de celda resultante se achican
-//    fuente, padding, gap, iconos y botones con clamp (escala
-//    0.5..1.15) antes que scrollear. El contenido interno que igual
-//    no entra se recorta con ellipsis/overflow hidden, nunca desborda.
+// 4. Legibilidad primero (v0.23.0): la escala tiene piso legible
+//    (fuente base >=13px, secundaria >=11px, valor principal >=18px,
+//    botones >=40px). Si la página no entra legible en una pantalla,
+//    se pagina internamente (paginateWidgets): menos widgets por
+//    pantalla, nunca miniaturizar ni cortar valores principales.
 export function parseSpan(span) {
   const m = String(span || '').match(/^(\d{1,2})x(\d{1,2})$/);
   if (!m) return { cols: 1, rows: 1 };
@@ -87,6 +88,79 @@ export function panelGridBox(viewport, safe = {}) {
   };
 }
 
+// Pisos de legibilidad (v0.23.0). Una celda más baja que minCellH no
+// puede mostrar título + valor principal + secundario sin cortarlos;
+// una más angosta que minCellW parte los valores. Con esos pisos, en
+// un teléfono típico entran 7 filas verticales / 4 horizontales.
+export const READABLE = {
+  minCellH: 84, minCellW: 132, minFontPx: 13, minSubPx: 11,
+  minBigPx: 18, minButtonPx: 40, gap: 8,
+};
+// Filas legibles que entran en una caja: alto / (celda mínima + gap).
+export function readableRows(height, gap = READABLE.gap) {
+  const h = Math.max(0, Number(height) || 0);
+  if (!h) return 1;
+  return Math.max(1, Math.floor((h + gap) / (READABLE.minCellH + gap)));
+}
+// ¿La página entra legible en una pantalla? Devuelve diagnóstico:
+// filas que ocupa, filas legibles, si está sobrecargada y en cuántas
+// pantallas internas se parte.
+export function pageReadability(page, orientation, box = null) {
+  const { cols, rows: declaredRows } = gridFor(page, orientation);
+  const logical = orientation === 'landscape'
+    ? { width: 844, height: 390 } : { width: 390, height: 844 };
+  const measured = box || panelGridBox(logical);
+  const widgets = page?.widgets || [];
+  const packed = packGrid(widgets, cols).rows;
+  const rows = Math.max(packed, Number(declaredRows) || 0);
+  const maxRows = readableRows(measured.height);
+  const cellW = cols > 0
+    ? (measured.width - READABLE.gap * (cols - 1)) / cols : 0;
+  const parts = paginateWidgets(widgets, cols, maxRows);
+  return {
+    cols, rows, packedRows: packed, maxRows, cellW,
+    narrow: cellW > 0 && cellW < READABLE.minCellW,
+    overloaded: rows > maxRows || parts.length > 1,
+    parts: parts.length,
+  };
+}
+// Parte los widgets en pantallas internas legibles preservando el
+// orden: cada parte empaqueta en <= maxRows filas. Un widget más alto
+// que maxRows va solo en su parte (no se parte un widget).
+export function paginateWidgets(widgets, cols, maxRows) {
+  const list = [...(widgets || [])];
+  if (!list.length) return [[]];
+  const limit = Math.max(1, Number(maxRows) || 1);
+  const parts = [];
+  let current = [];
+  for (const w of list) {
+    const candidate = [...current, w];
+    if (current.length && packGrid(candidate, cols).rows > limit) {
+      parts.push(current);
+      current = [w];
+    } else {
+      current = candidate;
+    }
+  }
+  if (current.length) parts.push(current);
+  return parts;
+}
+// Divide una página sobrecargada en páginas reales (editor): primera
+// parte con el nombre original, resto «Nombre 2», «Nombre 3»… usando
+// el peor caso vertical (390x844) para que entre legible en el
+// teléfono típico. Devuelve null si no hace falta dividir.
+export function splitPage(page, box = null) {
+  const info = pageReadability(page, 'portrait', box);
+  if (!info.overloaded) return null;
+  const parts = paginateWidgets(page.widgets || [], info.cols, info.maxRows);
+  if (parts.length < 2) return null;
+  return parts.map((widgets, i) => ({
+    ...page,
+    name: i === 0 ? page.name : `${page.name} ${i + 1}`,
+    widgets,
+  }));
+}
+
 // Layout completo para una caja dada: filas, celda, gap y escala fluida.
 export function fitLayout({ widgets = [], cols = 2, rows: declaredRows = 0,
   width = 0, height = 0, baseGap = 8 } = {}) {
@@ -120,7 +194,7 @@ export function fitLayout({ widgets = [], cols = 2, rows: declaredRows = 0,
     // Alto manda (es el eje que antes scrolleaba); el ancho entra con
     // raíz para no miniaturizar la grilla fina, donde cada widget
     // ocupa varias celdas angostas.
-    return clamp(0.5, Math.min(effH / 94, Math.sqrt(effW / 176)), 1.15);
+    return clamp(0.86, Math.min(effH / 94, Math.sqrt(effW / 176)), 1.15);
   };
   let gap = gapBase;
   let cell = cellWith(gap);
@@ -138,14 +212,29 @@ export function fitLayout({ widgets = [], cols = 2, rows: declaredRows = 0,
     cellW: cell.cellW,
     cellH: cell.cellH,
     scale: Math.round(scale * 1000) / 1000,
-    fontPx: Math.round(clamp(7, 14 * scale, 16.1) * 10) / 10,
-    padY: Math.round(clamp(4, 10 * scale, 12) * 10) / 10,
-    padX: Math.round(clamp(5, 11 * scale, 13) * 10) / 10,
+    fontPx: Math.round(clamp(READABLE.minFontPx, 14 * scale, 16.1) * 10) / 10,
+    padY: Math.round(clamp(7, 10 * scale, 12) * 10) / 10,
+    padX: Math.round(clamp(8, 11 * scale, 13) * 10) / 10,
     // Verificación aritmética: grilla total <= caja (con epsilon).
     totalW: cell.cellW * columns + gap * (columns - 1),
     totalH: cell.cellH * rows + gap * (rows - 1),
     fits: cell.cellW * columns + gap * (columns - 1) <= boxW + 0.01
       && cell.cellH * rows + gap * (rows - 1) <= boxH + 0.01,
+    // Legibilidad: celda suficiente y fuente sobre el piso. Si no,
+    // la página debe paginarse (paginateWidgets), no achicarse.
+    // En grilla fina la celda es angosta pero el widget ocupa varias:
+    // manda el tamaño real del widget más chico de la página.
+    readable: (widgets || []).every((w) => {
+      const sp = parseSpan(w?.span);
+      const sc = Math.min(sp.cols, columns);
+      return cell.cellW * sc + gap * (sc - 1) >= READABLE.minCellW - 12
+        && cell.cellH * sp.rows + gap * (sp.rows - 1) >= READABLE.minCellH - 6;
+    }),
+    maxRows: readableRows(boxH, gap),
+    subPx: Math.round(Math.max(READABLE.minSubPx,
+      clamp(READABLE.minFontPx, 14 * scale, 16.1) * 0.92) * 10) / 10,
+    bigPx: Math.round(Math.max(READABLE.minBigPx,
+      clamp(READABLE.minFontPx, 14 * scale, 16.1) * 1.55) * 10) / 10,
   };
 }
 
@@ -180,6 +269,20 @@ export function applyGrid(gridEl, page, orientation, box = null) {
   gridEl.style.setProperty('--fit-pad-x', `${fit.padX}px`);
   gridEl.style.setProperty('--fit-cell-h', `${Math.round(fit.cellH)}px`);
   gridEl.dataset.cols = String(fit.cols);
+  gridEl.dataset.readable = fit.readable ? '1' : '';
+  gridEl.dataset.maxRows = String(fit.maxRows);
+  // Tamaño real de cada widget: el CSS adapta el interior (oculta
+  // secundarios, resume listas) según la caja, no según el span.
+  for (const el of gridEl.children || []) {
+    const span = parseSpan(el.dataset?.span
+      || [...(el.classList || [])].find((c) => /^span-\d+x\d+$/.test(c))?.slice(5));
+    const wPx = fit.cellW * Math.min(span.cols, fit.cols)
+      + fit.gap * (Math.min(span.cols, fit.cols) - 1);
+    const hPx = fit.cellH * span.rows + fit.gap * (span.rows - 1);
+    el.dataset.size = hPx < 104 || wPx < 150 ? 'compact'
+      : hPx < 176 ? 'regular' : 'roomy';
+    el.dataset.wide = wPx >= 260 ? '1' : '';
+  }
   gridEl.dataset.rows = String(fit.rows);
   gridEl.dataset.fine = fine ? '1' : '';
   gridEl.dataset.fitScale = String(fit.scale);

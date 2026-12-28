@@ -3,28 +3,28 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.22.0';
-import frDict from './i18n-fr.js?v=0.22.0';
-import itDict from './i18n-it.js?v=0.22.0';
-import nlDict from './i18n-nl.js?v=0.22.0';
-import plDict from './i18n-pl.js?v=0.22.0';
-import ruDict from './i18n-ru.js?v=0.22.0';
-import jaDict from './i18n-ja.js?v=0.22.0';
-import zhDict from './i18n-zh.js?v=0.22.0';
-import arDict from './i18n-ar.js?v=0.22.0';
-import hiDict from './i18n-hi.js?v=0.22.0';
-import koDict from './i18n-ko.js?v=0.22.0';
-import trDict from './i18n-tr.js?v=0.22.0';
-import ukDict from './i18n-uk.js?v=0.22.0';
-import svDict from './i18n-sv.js?v=0.22.0';
-import daDict from './i18n-da.js?v=0.22.0';
-import noDict from './i18n-no.js?v=0.22.0';
-import fiDict from './i18n-fi.js?v=0.22.0';
-import csDict from './i18n-cs.js?v=0.22.0';
-import roDict from './i18n-ro.js?v=0.22.0';
-import elDict from './i18n-el.js?v=0.22.0';
-import heDict from './i18n-he.js?v=0.22.0';
-import idDict from './i18n-id.js?v=0.22.0';
+import deDict from './i18n-de.js?v=0.23.0';
+import frDict from './i18n-fr.js?v=0.23.0';
+import itDict from './i18n-it.js?v=0.23.0';
+import nlDict from './i18n-nl.js?v=0.23.0';
+import plDict from './i18n-pl.js?v=0.23.0';
+import ruDict from './i18n-ru.js?v=0.23.0';
+import jaDict from './i18n-ja.js?v=0.23.0';
+import zhDict from './i18n-zh.js?v=0.23.0';
+import arDict from './i18n-ar.js?v=0.23.0';
+import hiDict from './i18n-hi.js?v=0.23.0';
+import koDict from './i18n-ko.js?v=0.23.0';
+import trDict from './i18n-tr.js?v=0.23.0';
+import ukDict from './i18n-uk.js?v=0.23.0';
+import svDict from './i18n-sv.js?v=0.23.0';
+import daDict from './i18n-da.js?v=0.23.0';
+import noDict from './i18n-no.js?v=0.23.0';
+import fiDict from './i18n-fi.js?v=0.23.0';
+import csDict from './i18n-cs.js?v=0.23.0';
+import roDict from './i18n-ro.js?v=0.23.0';
+import elDict from './i18n-el.js?v=0.23.0';
+import heDict from './i18n-he.js?v=0.23.0';
+import idDict from './i18n-id.js?v=0.23.0';
 // 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md).
@@ -413,6 +413,14 @@ export const TRANSLATIONS = {
     "Página automática por ventana": "Página automática por janela",
     "Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.": "Quando o app ativo no seu PC coincide, o painel salta para essa página. Uma regra por linha: texto = nome da página.",
     "Add-ons instalados": "Add-ons instalados",
+    // ---- Legibilidad (v0.23.0) ----
+    "Esta página está sobrecargada para leerse bien.": "Esta página está sobrecarregada para ler bem.",
+    "En el teléfono se muestra en {n} pantallas para no achicar la letra. Podés dividirla en páginas reales:": "No telefone ela aparece em {n} telas para não encolher a letra. Você pode dividi-la em páginas reais:",
+    "Dividir en {n} páginas": "Dividir em {n} páginas",
+    "Parte anterior": "Parte anterior",
+    "Parte siguiente": "Parte seguinte",
+    "Este widget se lee mejor en {min} o más grande; ahora está en {cur} y el contenido puede cortarse.": "Este widget lê melhor em {min} ou maior; agora está em {cur} e o conteúdo pode cortar.",
+    "Usar tamaño recomendado {min}": "Usar tamanho recomendado {min}",
     // ---- Conexiones desde el panel (v0.22.0) ----
     "desde el panel": "desde o painel",
     "viene del entorno": "vem do ambiente",
@@ -886,6 +894,14 @@ export const TRANSLATIONS = {
     "Página automática por ventana": "Automatic page by window",
     "Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.": "When the active app on your PC matches, the panel jumps to that page. One rule per line: text = page name.",
     "Add-ons instalados": "Installed add-ons",
+    // ---- Legibilidad (v0.23.0) ----
+    "Esta página está sobrecargada para leerse bien.": "This page is too crowded to read well.",
+    "En el teléfono se muestra en {n} pantallas para no achicar la letra. Podés dividirla en páginas reales:": "On the phone it shows across {n} screens so text stays readable. You can split it into real pages:",
+    "Dividir en {n} páginas": "Split into {n} pages",
+    "Parte anterior": "Previous part",
+    "Parte siguiente": "Next part",
+    "Este widget se lee mejor en {min} o más grande; ahora está en {cur} y el contenido puede cortarse.": "This widget reads better at {min} or larger; it is now {cur} and content may be cut off.",
+    "Usar tamaño recomendado {min}": "Use recommended size {min}",
     // ---- Conexiones desde el panel (v0.22.0) ----
     "desde el panel": "from the panel",
     "viene del entorno": "from the environment",

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read=(f)=>readFileSync(f,'utf8');
-test('v0.22.0 editor: 9 pasos, una sección visible, buscador y preview intacto',()=>{
+test('v0.23.0 editor: 9 pasos, una sección visible, buscador y preview intacto',()=>{
  const html=read('public/editor.html'),js=read('public/js/editor.js'),css=read('public/css/app.css');
  const panes=[...html.matchAll(/data-editor-pane="([^"]+)"/g)].map(m=>m[1]);
  assert.deepEqual(panes,['pages','templates','appearance','phone','obs','automation','connections','ai','system']);
@@ -18,7 +18,7 @@ test('v0.22.0 editor: 9 pasos, una sección visible, buscador y preview intacto'
  assert.match(css,/\.editor-pane\[hidden\]/); assert.match(css,/@media \(max-width:760px\)[\s\S]*\.col-right\{order:3;position:fixed/);
  assert.match(css,/overflow-x:hidden/);
 });
-test('v0.22.0 editor: anchos 1440/1024/390 sin desborde por diseño',()=>{
+test('v0.23.0 editor: anchos 1440/1024/390 sin desborde por diseño',()=>{
  const css=read('public/css/app.css');
  // 1440: izquierda 320-420 + preview flexible; 1024: 290-360 + flexible;
  // 390: una columna minmax(0,1fr), nav 2 columnas y ajustes fixed inferior.

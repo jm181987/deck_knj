@@ -43,13 +43,13 @@ test('v0.20.0: fitLayout reparte la caja y escala con clamp', () => {
   assert.equal(dense.rows, 12);
   assert.ok(dense.fits);
   assert.ok(dense.totalH <= box.height + 0.01);
-  assert.ok(dense.scale >= 0.5 && dense.scale < 0.7, `escala ${dense.scale}`);
-  assert.ok(dense.fontPx >= 7 && dense.gap < 8 && dense.padY < 10);
+  assert.ok(dense.scale >= 0.86, `escala ${dense.scale}`); // v0.23 piso legible
+  assert.ok(dense.fontPx >= 13 && dense.readable === false);
   // Extremo: 40 widgets igual entran (celdas chicas, escala piso).
   const extreme = fitLayout({
     widgets: Array.from({ length: 40 }, () => ({ span: '1x1' })),
     cols: 2, ...box });
-  assert.ok(extreme.fits && extreme.scale === 0.5 && extreme.fontPx === 7);
+  assert.ok(extreme.fits && extreme.fontPx >= 13 && extreme.readable === false);
   // Grilla fina declarada manda si sobra; si los widgets piden más
   // filas que las declaradas, mandan las necesarias (sin implícitas fuera).
   const declared = fitLayout({ widgets: [{ span: '2x1' }], cols: 4, rows: 6,
@@ -76,8 +76,8 @@ test('v0.20.0: las 40 plantillas entran sin scroll a tamaños reales', () => {
       assert.ok(fit.fits, `${id} en ${w}x${h}: total ${fit.totalW}x${fit.totalH} > caja ${box.width}x${box.height}`);
       assert.ok(fit.totalH <= box.height + 0.01, `${id} alto ${w}x${h}`);
       assert.ok(fit.totalW <= box.width + 0.01, `${id} ancho ${w}x${h}`);
-      assert.ok(fit.scale >= 0.5 && fit.scale <= 1.15, `${id} escala`);
-      assert.ok(fit.fontPx >= 7, `${id} fuente ${fit.fontPx}`);
+      assert.ok(fit.scale >= 0.86 && fit.scale <= 1.15, `${id} escala`);
+      assert.ok(fit.fontPx >= 13, `${id} fuente ${fit.fontPx}`);
       assert.ok(fit.cellH > 0 && fit.cellW > 0, `${id} celda`);
     }
   }
@@ -92,7 +92,7 @@ test('v0.20.0: applyGrid escribe filas/escala y la vista previa lo usa', () => {
   assert.equal(style.gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
   assert.equal(style.gridTemplateRows, 'repeat(8, minmax(0, 1fr))');
   assert.equal(gridEl.dataset.rows, '8');
-  assert.ok(Number(style.props['--fit-scale']) < 1);
+  assert.ok(Number(style.props['--fit-scale']) >= 0.86);
   assert.match(style.props['--fit-font'], /^\d+(\.\d+)?px$/);
   const panel = read('public/js/panel.js');
   assert.match(panel, /fitAllGrids/);
@@ -105,7 +105,7 @@ test('v0.20.0: applyGrid escribe filas/escala y la vista previa lo usa', () => {
 
 test('v0.20.0: CSS sin scroll vertical/horizontal en panel y previa', () => {
   const css = read('public/css/app.css');
-  assert.equal(VERSION, '0.22.0');
+  assert.equal(VERSION, '0.23.0');
   // Panel 100dvh con safe areas; página y grilla overflow hidden.
   assert.match(css, /#panel\{height:100dvh;max-height:100dvh/);
   assert.match(css, /env\(safe-area-inset-top/);
@@ -124,8 +124,8 @@ test('v0.20.0: CSS sin scroll vertical/horizontal en panel y previa', () => {
   // Escala fluida con clamp en fuente/padding/botones/iconos.
   assert.match(css, /--fit-scale/);
   assert.match(css, /font-size:calc\(var\(--fit-font\) \* var\(--widget-font,1\)\)/);
-  assert.match(css, /\.widget button\{min-height:clamp\(/);
-  assert.match(css, /\.w-icon\{width:clamp\(/);
+  assert.match(css, /\.widget button\{min-height:40px/);
+  assert.match(css, /\.w-icon\{width:24px/);
   assert.match(css, /text-overflow:ellipsis/);
   // Topbar/puntos compactos incluidos en el alto.
   assert.match(css, /#topbar\{height:clamp\(38px,7dvh,44px\)\}/);

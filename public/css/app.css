@@ -65,7 +65,7 @@ a{color:var(--accent2)}
 .widget h3{margin:0;font-size:.7em;font-weight:700;text-transform:uppercase;
   letter-spacing:.07em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .widget .big{font-size:1.85em;font-weight:800;line-height:1.05;letter-spacing:-.01em;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  white-space:normal;overflow-wrap:break-word}
 .widget .big.mid{font-size:1.3em}
 .widget .sub{color:var(--muted);font-size:.86em;line-height:1.3;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -758,3 +758,90 @@ body.offline #conn{color:#fbbf24}
   .connection-actions button{flex:1 1 42%}
   .connection-actions .danger-ghost{flex-basis:100%}
 }
+
+/* ============ v0.23.0: legibilidad real, sin cortar ============
+   Causa del corte: la escala bajaba a 0,5 (fuente 7px, títulos ~5px,
+   botones 26px) y .big recortaba con ellipsis en una línea.
+   Ahora: pisos legibles, valor principal que envuelve (nunca
+   ellipsis, números enteros), secundarios >=11px, botones >=40px,
+   y el interior se adapta al tamaño REAL del widget (data-size que
+   pone grid.js): en compacto se ocultan secundarios y las listas
+   muestran menos ítems completos, nunca medio ítem cortado. */
+.widget{container-type:inline-size;line-height:1.35}
+.widget h3{font-size:max(11px,.8em);line-height:1.25;letter-spacing:.05em;
+  white-space:normal;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;text-overflow:clip}
+.w-icon{width:24px;height:24px;flex:none}
+.w-icon svg{width:15px;height:15px}
+.widget .big{font-size:clamp(18px,11cqw,32px);line-height:1.12;
+  white-space:normal;overflow:visible;text-overflow:clip;
+  overflow-wrap:break-word;word-break:normal;hyphens:none;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.widget .big.mid{font-size:clamp(15px,8.5cqw,23px);line-height:1.2}
+.widget .big small{font-size:.55em}
+.widget .sub{font-size:max(11px,.92em);line-height:1.35;color:var(--muted)}
+.widget .text-body{font-size:max(12px,1em);line-height:1.45}
+.widget table{font-size:max(11px,.92em);line-height:1.35}
+.widget td{padding:.22rem 0;white-space:normal;overflow-wrap:break-word;
+  text-overflow:clip}
+.widget td:last-child{white-space:nowrap}
+.widget button{min-height:40px;font-size:max(12px,.94em);line-height:1.2;
+  padding:.45rem .6rem;white-space:normal;overflow-wrap:break-word;
+  text-overflow:clip}
+.widget button.big-btn{min-height:48px;font-size:clamp(15px,6cqw,20px)}
+.btn-row button{min-height:40px}
+.media-row button{min-height:44px}
+.widget input,.widget select{min-height:40px;font-size:max(12px,.96em)}
+.check-add input{height:40px}
+.check-add button{width:44px;min-height:40px}
+.check-item{font-size:max(12px,.98em);line-height:1.3;padding:.3rem 0;min-height:32px}
+.check-item span{white-space:normal;overflow-wrap:break-word;text-overflow:clip}
+.check-item input[type=checkbox]{width:22px;height:22px}
+.calc-display{font-size:clamp(18px,9cqw,28px);white-space:normal;
+  overflow-wrap:anywhere;text-overflow:clip;line-height:1.15}
+.calc-grid button{min-height:40px;font-size:1em}
+.habit-row{font-size:max(12px,.92em)}
+.habit-dot{width:32px;height:32px;min-height:32px;font-size:max(11px,.78em)}
+.cal-grid{font-size:max(11px,.88em)}
+.cal-grid .cal-dow{font-size:11px}
+.ai-msg{font-size:max(12px,.94em);line-height:1.4;-webkit-line-clamp:4}
+.ai-item b{font-size:max(12px,.94em);white-space:normal;text-overflow:clip}
+.ai-item small{font-size:11px;white-space:normal;text-overflow:clip}
+.ai-item button,.ai-ping,.ai-new{min-height:40px}
+.rss-list p{font-size:max(12px,.94em);line-height:1.35}
+.mono-box{font-size:max(11px,.88em);line-height:1.4}
+.obs-scenes button,.link-list button{min-height:40px}
+.stack-dots button{width:40px;min-height:40px}
+.sparkline{height:clamp(22px,calc(34px * var(--fit-scale)),38px);flex:none}
+/* Compacto (celda baja/angosta): título + valor principal mandan.
+   Secundarios largos y barras se ocultan; listas/tablas muestran
+   solo los primeros ítems completos. */
+.widget[data-size="compact"]{gap:3px}
+.widget[data-size="compact"] .sub{display:-webkit-box;-webkit-line-clamp:1}
+.widget[data-size="compact"] .bar{display:none}
+.widget[data-size="compact"] .sparkline{display:none}
+.widget[data-size="compact"] table tr:nth-child(n+4){display:none}
+.widget[data-size="compact"] .check-list .check-item:nth-child(n+4),
+.widget[data-size="compact"] .ai-list .ai-item:nth-child(n+3),
+.widget[data-size="compact"] .rss-list p:nth-child(n+3),
+.widget[data-size="compact"] .knj-items>div:nth-child(n+4),
+.widget[data-size="compact"] .habits .habit-row:nth-child(n+4){display:none}
+.widget[data-size="compact"] .ai-msgs .ai-msg:nth-child(n+3){display:none}
+.widget[data-size="regular"] table tr:nth-child(n+7){display:none}
+.widget[data-size="regular"] .check-list .check-item:nth-child(n+7),
+.widget[data-size="regular"] .ai-list .ai-item:nth-child(n+5),
+.widget[data-size="regular"] .rss-list p:nth-child(n+5),
+.widget[data-size="regular"] .knj-items>div:nth-child(n+7){display:none}
+/* Ancho: valor y secundario lado a lado aprovechan el espacio. */
+.widget[data-wide="1"] .sub{-webkit-line-clamp:3}
+/* Aviso de página sobrecargada en el editor + botón dividir. */
+.page-warning{border:1px solid rgba(251,191,36,.55);
+  background:rgba(251,191,36,.10);border-radius:13px;
+  padding:.7rem .8rem;margin:.6rem 0;font-size:.88rem;line-height:1.45}
+.page-warning button{width:100%;min-height:44px;margin-top:.55rem;font-weight:700}
+.page-warning .subpage-nav{display:flex;gap:.45rem;margin-top:.45rem}
+.page-warning .subpage-nav button{flex:1;margin-top:0}
+.span-warning{border:1px solid rgba(251,191,36,.55);
+  background:rgba(251,191,36,.10);border-radius:11px;
+  padding:.55rem .7rem;margin:.4rem 0 .7rem;font-size:.86rem;line-height:1.4}
+.span-warning button{min-height:40px;margin-top:.45rem;font-weight:700}
