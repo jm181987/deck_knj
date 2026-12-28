@@ -183,15 +183,64 @@ export class UpdateChecker {
     this.etag = null;
     this.timer = null;
     this.inFlight = null;
+    this.running = false; // intención de marcha (main o panel)
+  }
+  statusSnapshot() {
+    const cached = this.cache?.result || null;
+    return {
+      enabled: this.enabled,
+      intervalHours: this.intervalMs / 3600_000,
+      intervalMs: this.intervalMs,
+      running: Boolean(this.timer),
+      current: this.current,
+      latest: cached?.latest || null,
+      updateAvailable: Boolean(cached?.updateAvailable),
+      checkedAt: cached?.checkedAt || null,
+      error: cached?.error || null,
+    };
+  }
+  // Configuración en caliente desde el panel (v0.22.0). start=true
+  // expresa intención de marcha; sin eso solo cambia enabled/intervalo
+  // y el arranque principal sigue mandando.
+  configure({ enabled = undefined, intervalMs = undefined,
+    intervalHours = undefined, start = undefined } = {}) {
+    const wasEnabled = this.enabled;
+    const wasInterval = this.intervalMs;
+    if (enabled !== undefined) this.enabled = Boolean(enabled);
+    const nextInterval = intervalMs !== undefined
+      ? Number(intervalMs)
+      : (intervalHours !== undefined ? Number(intervalHours) * 3600_000 : undefined);
+    if (nextInterval !== undefined && Number.isFinite(nextInterval) && nextInterval > 0) {
+      this.intervalMs = Math.max(60 * 60_000,
+        Math.min(168 * 3600_000, Math.round(nextInterval)));
+      this.cacheMs = this.intervalMs;
+    }
+    if (start !== undefined) this.running = Boolean(start);
+    if (wasEnabled !== this.enabled || wasInterval !== this.intervalMs) {
+      this.cache = null;
+      this.etag = null;
+    }
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (this.running && this.enabled) {
+      this.check().catch(() => {});
+      this.timer = setInterval(() => { this.check().catch(() => {}); }, this.intervalMs);
+      this.timer.unref?.();
+    }
+    return this.statusSnapshot();
   }
   // Chequeo al arrancar + periódico. No bloquea el arranque.
   start() {
+    this.running = true;
     if (!this.enabled || this.timer) return;
     this.check().catch(() => {});
     this.timer = setInterval(() => { this.check().catch(() => {}); }, this.intervalMs);
     this.timer.unref?.();
   }
   stop() {
+    this.running = false;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }

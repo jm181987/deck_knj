@@ -186,6 +186,11 @@ export class AutomationStore {
     this.siteCache = new Map();
   }
   save() { writeJsonAtomic(this.path, this.state, { mode: 0o600 }); }
+  setWebhookHosts(hosts = []) {
+    this.webhookHosts = [...new Set((Array.isArray(hosts) ? hosts : [])
+      .map((h) => String(h || '').trim().toLowerCase()).filter(Boolean))];
+    return [...this.webhookHosts];
+  }
   reload() {
     if (existsSync(this.path)) this.state = JSON.parse(readFileSync(this.path, 'utf8'));
     this.state.rules ||= []; this.state.history ||= [];
@@ -542,7 +547,7 @@ export class AutomationStore {
       history: this.history(10),
       unreadNotifications: this.unreadCount(),
       deviceReport: this.deviceReport,
-      webhookHosts: this.webhookHosts,
+      webhookHosts: [...this.webhookHosts],
     };
   }
 }

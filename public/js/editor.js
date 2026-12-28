@@ -1,10 +1,11 @@
-import { RENDERERS } from './widgets.js?v=0.21.0';
-import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.21.0';
+import { RENDERERS } from './widgets.js?v=0.22.0';
+import { applyGrid, applySpan, parseSpan, GRID_PRESETS } from './grid.js?v=0.22.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.21.0';
-import { iconSvg } from './icons.js?v=0.21.0';
+  widgetHasUserData } from './reorder.js?v=0.22.0';
+import { iconSvg } from './icons.js?v=0.22.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.21.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.22.0';
+import { createConnectionsUI } from './connections.js?v=0.22.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -27,7 +28,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.21.0').then((m) => {
+import('./i18n-widgets.js?v=0.22.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -47,6 +48,24 @@ async function api(path, opts = {}) {
   return res.json();
 }
 const uid = () => 'w' + Math.random().toString(36).slice(2, 10);
+// v0.22.0: configuración desde el panel (IA/Conexiones/Sistema). Al
+// guardar se refresca lo que depende de cada sección, sin recargar.
+const connectionsUI = createConnectionsUI({
+  getAdminToken: () => adminToken,
+  showSection: (id) => showEditorSection(id),
+  onSectionSaved: async (section) => {
+    if (section === 'ai') {
+      const ai = await api('/api/ai/providers').catch(() => null);
+      if (ai?.ok) { aiProviders = ai.providers; if (config) drawSettings(); }
+    }
+    if (['homeAssistant', 'mqtt', 'webhooks'].includes(section)) loadAutomation();
+    if (section === 'update') {
+      initVersionBadge({ api, badge: $('#app-version'), info: $('#update-info') });
+      initUpdateBanner({ api, mount: $('#update-slot') });
+    }
+    if (section === 'system') loadDiagnostics(false);
+  },
+});
 const page = () => config.pages[selPage];
 const widget = () => page()?.widgets.find((w) => w.id === selWidget) || null;
 
@@ -90,6 +109,7 @@ async function load() {
     $('#status').className = 'save-state dirty';
     $('#status').textContent = t('Sin acceso: abrí «Acceso y teléfono» y pegá el token admin.');
     showEditorSection('phone');
+    connectionsUI.load();
     return;
   }
   registry = w.widgets; templates = w.templates;
@@ -100,7 +120,7 @@ async function load() {
   if (ai?.ok) aiProviders = ai.providers;
   const cat = await api('/api/actions/catalog').catch(() => null);
   if (cat?.ok) actionCatalog = cat.actions;
-  loadAiConfig();
+  connectionsUI.load();
   loadObsConfig();
   loadAutomation();
   loadOnboarding();
@@ -969,7 +989,7 @@ if (new URLSearchParams(location.search).has('dragdemo')) {
 }
 
 
-// ---- Editor claro por pasos (v0.21.0): una sección visible por vez ----
+// ---- Editor claro por pasos (v0.22.0; Conexiones v0.22.0) ----
 const EDITOR_SECTIONS = {
   pages: { es: 'Páginas y widgets', pt: 'Páginas e widgets', en: 'Pages & widgets',
     help: { es: 'Creá páginas y agregá widgets. Tocá uno en el teléfono para ajustarlo.', pt: 'Crie páginas e adicione widgets. Toque em um no telefone para ajustar.', en: 'Create pages and add widgets. Tap one on the phone to adjust it.' },
@@ -988,13 +1008,16 @@ const EDITOR_SECTIONS = {
     keys: 'obs escena stream grabar websocket puerto contrasena' },
   automation: { es: 'Automatización', pt: 'Automação', en: 'Automation',
     help: { es: 'Reglas, página automática y add-ons, todo en un lugar.', pt: 'Regras, página automática e add-ons, tudo em um lugar.', en: 'Rules, automatic page and add-ons, all in one place.' },
-    keys: 'automatizacion reglas casa mqtt home assistant pagina automatica ventana addon webhook' },
+    keys: 'automatizacion reglas casa pagina automatica ventana addon' },
+  connections: { es: 'Conexiones', pt: 'Conexões', en: 'Connections',
+    help: { es: 'Casa, mensajes y servicios externos, configurados desde acá sin tocar variables.', pt: 'Casa, mensagens e serviços externos, configurados daqui sem mexer em variáveis.', en: 'Home, messaging and external services, configured here without touching variables.' },
+    keys: 'conexiones home assistant mqtt slack knj webhook token casa broker canal' },
   ai: { es: 'IA', pt: 'IA', en: 'AI',
-    help: { es: 'Proveedores y claves de IA. Las claves quedan solo en tu agente.', pt: 'Provedores e chaves de IA. As chaves ficam só no seu agente.', en: 'AI providers and keys. Keys stay only in your agent.' },
-    keys: 'ia ai proveedor clave modelo cuota chat' },
+    help: { es: 'Proveedores, claves, cuotas y precios de IA. Las claves quedan solo en tu agente.', pt: 'Provedores, chaves, cotas e preços de IA. As chaves ficam só no seu agente.', en: 'AI providers, keys, quotas and prices. Keys stay only in your agent.' },
+    keys: 'ia ai proveedor clave api modelo cuota precio limite chat' },
   system: { es: 'Actualización y diagnóstico', pt: 'Atualização e diagnóstico', en: 'Update & diagnostics',
     help: { es: 'Versión, prueba completa, backups y exportar tu configuración.', pt: 'Versão, teste completo, backups e exportar sua configuração.', en: 'Version, full test, backups and export your settings.' },
-    keys: 'actualizacion version diagnostico probar todo backup exportar importar logs errores update' },
+    keys: 'actualizacion version diagnostico probar todo backup exportar importar logs errores update demo mdns carpetas claude codex opencode cursor sistema' },
 };
 let editorSection = 'pages';
 const editorLang = () => (['es','pt','en'].includes(getLang()) ? getLang() : 'es');
@@ -1010,8 +1033,8 @@ function drawEditorNav() {
     el.textContent = EDITOR_SECTIONS[el.dataset.paneHelp].help[lang];
   });
   const search = $('#settings-search');
-  if (search) search.placeholder = { es: 'Buscar ajustes… (ej.: OBS, QR, backup)',
-    pt: 'Buscar ajustes… (ex.: OBS, QR, backup)', en: 'Search settings… (e.g. OBS, QR, backup)' }[lang];
+  if (search) search.placeholder = { es: 'Buscar ajustes… (ej.: OBS, MQTT, backup)',
+    pt: 'Buscar ajustes… (ex.: OBS, MQTT, backup)', en: 'Search settings… (e.g. OBS, MQTT, backup)' }[lang];
   const close = $('#settings-close');
   if (close) close.setAttribute('aria-label',
     { es: 'Cerrar ajustes', pt: 'Fechar ajustes', en: 'Close settings' }[lang]);
@@ -1031,27 +1054,69 @@ function initEditorNav() {
   document.querySelectorAll('[data-editor-section]').forEach((btn) => {
     btn.onclick = () => showEditorSection(btn.dataset.editorSection);
   });
+  $('#go-connections')?.addEventListener('click', () => showEditorSection('connections'));
   $('#settings-close')?.addEventListener('click', () => {
     selWidget = null; drawPreview(); drawSettings();
   });
   const search = $('#settings-search'), results = $('#settings-search-results');
   if (!search || !results) return;
   const norm = (v) => String(v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // v0.22.0: el buscador también encuentra cada conexión y lleva a su
+  // tarjeta (resaltada), no solo al paso.
+  const SEARCH_ITEMS = [
+    { section: 'connections', target: 'connection-homeAssistant',
+      label: { es: 'Home Assistant', pt: 'Home Assistant', en: 'Home Assistant' },
+      keys: 'home assistant ha token casa url' },
+    { section: 'connections', target: 'connection-mqtt',
+      label: { es: 'MQTT', pt: 'MQTT', en: 'MQTT' },
+      keys: 'mqtt broker topics usuario contrasena client id' },
+    { section: 'connections', target: 'connection-slack',
+      label: { es: 'Slack', pt: 'Slack', en: 'Slack' },
+      keys: 'slack token bot canal xoxb' },
+    { section: 'connections', target: 'connection-knj',
+      label: { es: 'Estado KNJ', pt: 'Estado KNJ', en: 'KNJ status' },
+      keys: 'knj estado crm bots json bearer token' },
+    { section: 'connections', target: 'connection-webhooks',
+      label: { es: 'Webhooks salientes', pt: 'Webhooks de saída', en: 'Outgoing webhooks' },
+      keys: 'webhook hosts permitidos post reglas' },
+    { section: 'ai', target: 'connection-ai',
+      label: { es: 'Proveedores de IA', pt: 'Provedores de IA', en: 'AI providers' },
+      keys: 'ia ai proveedor clave api key modelo cuota precio limite' },
+    { section: 'system', target: 'connection-update',
+      label: { es: 'Actualización automática', pt: 'Atualização automática', en: 'Automatic updates' },
+      keys: 'actualizacion automatica update horas releases' },
+    { section: 'system', target: 'connection-system',
+      label: { es: 'Sistema: demo, mDNS y carpetas', pt: 'Sistema: demo, mDNS e pastas', en: 'System: demo, mDNS and folders' },
+      keys: 'sistema demo mdns carpetas sesiones claude codex opencode cursor' },
+  ];
   const drawResults = () => {
     const q = norm(search.value.trim());
     if (!q) { results.hidden = true; results.innerHTML = ''; return; }
     const lang = editorLang();
-    const hits = Object.entries(EDITOR_SECTIONS).filter(([, s]) =>
-      norm(`${s.es} ${s.pt} ${s.en} ${s.keys}`).includes(q));
-    results.innerHTML = hits.length ? hits.map(([id, s]) =>
-      `<button type="button" data-search-section="${id}"><span>${esc(s[lang])}</span><small>${esc({es:'Ir',pt:'Ir',en:'Go'}[lang])} →</small></button>`).join('')
-      : `<button type="button" disabled><span>${esc({es:'Sin resultados. Probá OBS, QR o backup.',pt:'Sem resultados. Tente OBS, QR ou backup.',en:'No results. Try OBS, QR or backup.'}[lang])}</span></button>`;
+    const sectionHits = Object.entries(EDITOR_SECTIONS).filter(([, s]) =>
+      norm(`${s.es} ${s.pt} ${s.en} ${s.keys}`).includes(q))
+      .map(([id, s]) => ({ section: id, target: null, label: s[lang] }));
+    const itemHits = SEARCH_ITEMS.filter((item) =>
+      norm(`${item.label.es} ${item.label.pt} ${item.label.en} ${item.keys}`).includes(q))
+      .map((item) => ({ section: item.section, target: item.target,
+        label: item.label[lang] }));
+    const hits = [...itemHits, ...sectionHits].slice(0, 10);
+    results.innerHTML = hits.length ? hits.map((hit) =>
+      `<button type="button" data-search-section="${hit.section}" ${hit.target ? `data-search-target="${hit.target}"` : ''}><span>${esc(hit.label)}</span><small>${esc(EDITOR_SECTIONS[hit.section][lang])} →</small></button>`).join('')
+      : `<button type="button" disabled><span>${esc({es:'Sin resultados. Probá OBS, MQTT o backup.',pt:'Sem resultados. Tente OBS, MQTT ou backup.',en:'No results. Try OBS, MQTT or backup.'}[lang])}</span></button>`;
     results.hidden = false;
     results.querySelectorAll('[data-search-section]').forEach((btn) => {
       btn.onclick = () => { showEditorSection(btn.dataset.searchSection);
         results.hidden = true; search.value = '';
-        document.querySelector(`[data-editor-pane="${btn.dataset.searchSection}"]`)
-          ?.scrollIntoView({ block: 'nearest' }); };
+        const target = btn.dataset.searchTarget
+          ? document.getElementById(btn.dataset.searchTarget)
+          : document.querySelector(`[data-editor-pane="${btn.dataset.searchSection}"]`);
+        target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (btn.dataset.searchTarget && target) {
+          target.classList.add('connection-highlight');
+          target.focus({ preventScroll: true });
+          setTimeout(() => target.classList.remove('connection-highlight'), 1800);
+        } };
     });
   };
   search.addEventListener('input', drawResults);
@@ -1078,7 +1143,7 @@ const langSelect = mountLangSelector($('#editor-lang'), () => {
     drawAll();
     setDirty(dirty);
     loadPairing();
-    loadAiConfig();
+    connectionsUI.render();
     loadObsConfig();
     loadAutomation();
     loadOnboarding();
@@ -1087,7 +1152,7 @@ const langSelect = mountLangSelector($('#editor-lang'), () => {
 });
 applyI18n(document);
 initEditorNav();
-for (const id of ['#status', '#pairing-info', '#ai-config-info', '#obs-status', '#automation-info']) {
+for (const id of ['#status', '#pairing-info', '#obs-status', '#automation-info']) {
   const el = $(id);
   if (el) el.textContent = t('Cargando…');
 }
@@ -1276,23 +1341,6 @@ $('#config-import')?.addEventListener('change', async (e) => {
   load();
 });
 
-// Configuración IA: solo admin ve qué variables cargar. Nunca claves.
-async function loadAiConfig() {
-  const box = $('#ai-config-info');
-  if (!box) return;
-  const r = await api('/api/ai/config-info').catch(() => null);
-  if (!r?.ok) {
-    box.textContent = t('Sin acceso admin: pegá el token admin en «Acceso y teléfono» para ver la configuración de IA.');
-    return;
-  }
-  const prov = r.providers.length
-    ? r.providers.map((a) => `<li><b>${esc(a.name)}</b> · ${esc(a.host)} · ${esc(t('modelo {model}', { model: a.model || t('sin cargar') }))} · ${esc(a.configured ? t('✓ clave cargada en el agente') : t('✗ sin clave configurada'))}</li>`).join('')
-    : `<li>${esc(t('Sin proveedores todavía: cargá las variables de abajo en Coolify o en el entorno del agente y redeployá/reiniciá.'))}</li>`;
-  box.innerHTML = `<ul class="plain-list">${prov}</ul>
-    <p class="muted small">${esc(t('La clave vive solo en el agente: nunca en el panel ni en GitHub.'))}</p>
-    <ul class="plain-list">${r.envVars.map((v) => `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul>`;
-}
-
 // ---- OBS: configuración desde el editor (v0.15.1) ----
 let obsHasPassword = false;
 function obsStatusText(obs) {
@@ -1469,17 +1517,14 @@ async function loadAutomation() {
           state: mqtt.connected ? t('● conectado') : t('○ sin conexión'),
           host: mqtt.host, port: mqtt.port, n: mqtt.subscriptions.length,
         }))}${mqtt.lastError ? `<br><span class="muted small">${esc(mqtt.lastError)}</span>` : ''}`
-      : esc(t('sin configurar (DECK_MQTT_URL / DECK_MQTT_TOPICS)'))}</li>
+      : esc(t('sin configurar: cargalo en Conexiones'))}</li>
     <li><b>Home Assistant:</b> ${ha.configured
       ? esc(t('configurado ({host})', { host: ha.host }))
-      : esc(ha.error || t('sin configurar (DECK_HA_URL / DECK_HA_TOKEN)'))}</li>
+      : esc(ha.error || t('sin configurar: cargalo en Conexiones'))}</li>
     <li><b>${esc(t('Webhooks salientes:'))}</b> ${cfg.webhookHosts.length
       ? esc(t('hosts permitidos: {hosts}', { hosts: cfg.webhookHosts.join(', ') }))
-      : esc(t('ningún host permitido todavía (DECK_WEBHOOK_HOSTS)'))}</li>
+      : esc(t('ningún host permitido todavía: cargalos en Conexiones'))}</li>
     </ul>
-    <details><summary class="muted small">${esc(t('Variables del agente'))}</summary>
-    <ul class="plain-list">${cfg.envVars.map((v) =>
-      `<li><code>${esc(v.name)}</code><br><span class="muted small">${esc(v.description)}</span></li>`).join('')}</ul></details>
     ${ha.configured ? `<button id="ha-discover">${esc(t('Descubrir entidades HA'))}</button><div id="ha-entities" class="muted small"></div>` : ''}`;
   const discover = $('#ha-discover');
   if (discover) discover.onclick = async () => {

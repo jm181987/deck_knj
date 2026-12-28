@@ -56,6 +56,11 @@ export class KnjStatus {
     this.cache = { at: 0, value: null };
   }
   get configured() { return Boolean(this.config?.url); }
+  setConfig(config) {
+    this.config = config;
+    this.cache = { at: 0, value: null };
+    return this.status();
+  }
   status() {
     if (!this.config) {
       return { configured: false,
@@ -91,5 +96,20 @@ export class KnjStatus {
       return { ok: false, configured: true, host: this.config.host,
         error: 'No pude leer tu JSON de estado KNJ.' };
     }
+  }
+  // Prueba sin exponer el JSON crudo: solo host y resumen saneado.
+  async test() {
+    const started = Date.now();
+    const state = await this.state({ refresh: true });
+    return {
+      ok: Boolean(state.ok), configured: Boolean(state.configured),
+      host: state.host || this.config?.host || null,
+      hasToken: Boolean(this.config?.token),
+      items: state.items || [],
+      code: state.ok ? 'ok' : (state.configured ? 'error' : 'sin-configurar'),
+      error: state.ok ? null : state.error,
+      latencyMs: Date.now() - started,
+      checkedAt: new Date().toISOString(),
+    };
   }
 }

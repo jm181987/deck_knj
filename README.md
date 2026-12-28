@@ -285,7 +285,25 @@ HTTPS de verdad.
 - Hacé backup del volumen `/app/data` si te importan las páginas y los
   teléfonos emparejados.
 
-### Variables de entorno (resumen)
+### Configuración desde el panel (v0.22.0)
+
+Todo se configura desde el editor, sin tocar el entorno: paso
+**Conexiones** (Home Assistant, MQTT, Slack, estado KNJ, hosts webhook),
+paso **IA** (proveedores, claves, límites, precios, moneda, rate), paso
+**OBS** y paso **Actualización y diagnóstico** (chequeo automático,
+demo, mDNS, carpetas de sesiones). Guardar/probar/borrar aplica sin
+reiniciar. Los secretos viven solo en el agente
+(`data/connections.json`, 0600) y nunca vuelven al panel.
+
+Las variables de entorno de abajo quedan como **respaldo/override**:
+si están cargadas mandan sobre el panel y la tarjeta lo avisa
+(«viene del entorno»). Solo quedan solo-por-entorno el arranque
+(`PORT`, `HOST`, `DATA_DIR`, `DECK_PUBLIC`, `DECK_PUBLIC_URL`,
+`DECK_ADMIN_TOKEN`) y las acciones personalizadas tipo app de
+`data/config.json` (allowlist de comandos: por seguridad no se crean
+desde el panel).
+
+### Variables de entorno (resumen, respaldo/override)
 
 | Variable | Default | Qué hace |
 |---|---|---|
@@ -310,8 +328,10 @@ Ollama/LM Studio, etc.). La **clave vive solo en el agente**: nunca viaja
 al panel, nunca va en GitHub y no se loguea. El agente hace de proxy solo
 hacia los hosts que vos configuraste.
 
-**Para activarla** cargá en Coolify (Environment Variables) o en el
-entorno del agente local, y redeployá/reiniciá:
+**Para activarla** cargala en el editor → paso **IA** (proveedores,
+clave, modelo, límites y precios; guardar/probar sin reiniciar).
+Opcionalmente, las variables de entorno equivalentes quedan como
+override:
 
 | Variable | Para qué |
 |---|---|
@@ -324,10 +344,8 @@ entorno del agente local, y redeployá/reiniciá:
 | `DECK_AI_PROVIDERS_JSON` | Proveedores extra: `[{"id":"openrouter","name":"OpenRouter","baseUrl":"https://openrouter.ai/api/v1","model":"...","apiKeyEnv":"OPENROUTER_API_KEY"}]` (la clave va en la variable nombrada) |
 | `DECK_AI_RATE_PER_MIN` | Máximo de pedidos de chat por minuto (default 20) |
 
-También podés definir proveedores en `data/config.json` local del agente
-(`"ai": { "providers": [...] }`, con `apiKey` o `apiKeyEnv`): ese archivo
-está fuera de git. En el editor, la sección **«IA: proveedores y claves»**
-(solo admin) muestra qué está cargado y qué falta, sin mostrar claves.
+La config legada en `data/config.json` (`"ai": { "providers": [...] }`)
+sigue leyéndose como respaldo debajo del panel y del entorno.
 
 Sin clave, los widgets de IA muestran el estado honesto «Sin clave
 configurada en el agente» y el resto del panel funciona igual.
@@ -353,13 +371,13 @@ configurada en el agente» y el resto del panel funciona igual.
 ## Automatización y casa (v0.8.0)
 
 Reglas en el agente, MQTT propio y Home Assistant. **Todas las claves
-viven solo en el agente** (variables de entorno en Coolify o en el entorno
-del agente local): nunca viajan al panel, nunca van en GitHub y no se
-loguean. Sin configurar, los widgets muestran el estado honesto con la
-variable que falta y el resto del panel funciona igual.
+viven solo en el agente**: nunca viajan al panel, nunca van en GitHub y
+no se loguean. Sin configurar, los widgets muestran el estado honesto
+y el resto del panel funciona igual.
 
-**Para activarlo** cargá en Coolify (Environment Variables) o en el
-entorno del agente local, y redeployá/reiniciá:
+**Para activarlo** cargalo en el editor → paso **Conexiones**
+(Home Assistant, MQTT, Slack, KNJ, webhooks; guardar/probar/borrar sin
+reiniciar). Las variables equivalentes quedan como override:
 
 | Variable | Para qué |
 |---|---|

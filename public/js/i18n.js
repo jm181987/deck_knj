@@ -3,28 +3,28 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.21.0';
-import frDict from './i18n-fr.js?v=0.21.0';
-import itDict from './i18n-it.js?v=0.21.0';
-import nlDict from './i18n-nl.js?v=0.21.0';
-import plDict from './i18n-pl.js?v=0.21.0';
-import ruDict from './i18n-ru.js?v=0.21.0';
-import jaDict from './i18n-ja.js?v=0.21.0';
-import zhDict from './i18n-zh.js?v=0.21.0';
-import arDict from './i18n-ar.js?v=0.21.0';
-import hiDict from './i18n-hi.js?v=0.21.0';
-import koDict from './i18n-ko.js?v=0.21.0';
-import trDict from './i18n-tr.js?v=0.21.0';
-import ukDict from './i18n-uk.js?v=0.21.0';
-import svDict from './i18n-sv.js?v=0.21.0';
-import daDict from './i18n-da.js?v=0.21.0';
-import noDict from './i18n-no.js?v=0.21.0';
-import fiDict from './i18n-fi.js?v=0.21.0';
-import csDict from './i18n-cs.js?v=0.21.0';
-import roDict from './i18n-ro.js?v=0.21.0';
-import elDict from './i18n-el.js?v=0.21.0';
-import heDict from './i18n-he.js?v=0.21.0';
-import idDict from './i18n-id.js?v=0.21.0';
+import deDict from './i18n-de.js?v=0.22.0';
+import frDict from './i18n-fr.js?v=0.22.0';
+import itDict from './i18n-it.js?v=0.22.0';
+import nlDict from './i18n-nl.js?v=0.22.0';
+import plDict from './i18n-pl.js?v=0.22.0';
+import ruDict from './i18n-ru.js?v=0.22.0';
+import jaDict from './i18n-ja.js?v=0.22.0';
+import zhDict from './i18n-zh.js?v=0.22.0';
+import arDict from './i18n-ar.js?v=0.22.0';
+import hiDict from './i18n-hi.js?v=0.22.0';
+import koDict from './i18n-ko.js?v=0.22.0';
+import trDict from './i18n-tr.js?v=0.22.0';
+import ukDict from './i18n-uk.js?v=0.22.0';
+import svDict from './i18n-sv.js?v=0.22.0';
+import daDict from './i18n-da.js?v=0.22.0';
+import noDict from './i18n-no.js?v=0.22.0';
+import fiDict from './i18n-fi.js?v=0.22.0';
+import csDict from './i18n-cs.js?v=0.22.0';
+import roDict from './i18n-ro.js?v=0.22.0';
+import elDict from './i18n-el.js?v=0.22.0';
+import heDict from './i18n-he.js?v=0.22.0';
+import idDict from './i18n-id.js?v=0.22.0';
 // 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md).
@@ -413,7 +413,100 @@ export const TRANSLATIONS = {
     "Página automática por ventana": "Página automática por janela",
     "Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.": "Quando o app ativo no seu PC coincide, o painel salta para essa página. Uma regra por linha: texto = nome da página.",
     "Add-ons instalados": "Add-ons instalados",
-
+    // ---- Conexiones desde el panel (v0.22.0) ----
+    "desde el panel": "desde o painel",
+    "viene del entorno": "vem do ambiente",
+    "por defecto": "por padrão",
+    "fuente mixta": "fonte mista",
+    "{n} proveedor(es)": "{n} provedor(es)",
+    "Sin configurar": "Sem configurar",
+    "Configurada": "Configurada",
+    "Incompleta": "Incompleta",
+    "{n} host(s) permitido(s)": "{n} host(s) permitido(s)",
+    "Activa": "Ativa",
+    "Desactivada": "Desativada",
+    "activado": "ativado",
+    "desactivado": "desativado",
+    "Guardada (vacío = conservar)": "Salva (vazio = manter)",
+    "✓ Secreto guardado en el agente": "✓ Segredo salvo no agente",
+    "Sin secreto guardado": "Sem segredo salvo",
+    "Proveedor {n}": "Provedor {n}",
+    "Quitar proveedor": "Remover provedor",
+    "ID": "ID",
+    "El ID identifica al proveedor y conserva su clave: en uno ya guardado no se cambia.": "O ID identifica o provedor e mantém sua chave: em um já salvo ele não muda.",
+    "Nombre visible": "Nome visível",
+    "URL base (OpenAI-compatible)": "URL base (compatível com OpenAI)",
+    "Modelo": "Modelo",
+    "Clave API": "Chave API",
+    "Pegá la clave API": "Cole a chave API",
+    "Borrar la clave guardada": "Excluir a chave salva",
+    "Límite mensual de tokens": "Limite mensal de tokens",
+    "Opcional: vacío = sin límite": "Opcional: vazio = sem limite",
+    "Límite mensual de pedidos": "Limite mensal de pedidos",
+    "Precio entrada / 1M tokens": "Preço entrada / 1M tokens",
+    "Opcional, para costo estimado": "Opcional, para custo estimado",
+    "Precio salida / 1M tokens": "Preço saída / 1M tokens",
+    "Moneda": "Moeda",
+    "Sin proveedores todavía: agregá el primero.": "Sem provedores ainda: adicione o primeiro.",
+    "Agregar proveedor": "Adicionar provedor",
+    "Pedidos de chat por minuto": "Pedidos de chat por minuto",
+    "Sacá la clave en la consola de tu proveedor (sección API keys). La URL base y el modelo tienen que ser los exactos de ese proveedor. La clave se guarda solo en el agente y nunca se vuelve a mostrar.": "Pegue a chave no console do seu provedor (seção API keys). A URL base e o modelo precisam ser os exatos desse provedor. A chave é salva só no agente e nunca é mostrada de novo.",
+    "URL de Home Assistant": "URL do Home Assistant",
+    "Token de larga duración": "Token de longa duração",
+    "Borrar el token guardado": "Excluir o token salvo",
+    "Pegá el token": "Cole o token",
+    "En Home Assistant: tu perfil → Seguridad → Tokens de larga duración → Crear token. Pegalo acá; no se vuelve a mostrar.": "No Home Assistant: seu perfil → Segurança → Tokens de longa duração → Criar token. Cole aqui; ele não é mostrado de novo.",
+    "URL del broker": "URL do broker",
+    "Usuario": "Usuário",
+    "Contraseña": "Senha",
+    "Contraseña del broker (si la pide)": "Senha do broker (se ele pedir)",
+    "Topics (uno por línea)": "Tópicos (um por linha)",
+    "Usá los datos de tu broker (ej. Mosquitto o el add-on de Home Assistant): mqtt://host:1883 o mqtts://host:8883. Usuario y contraseña son los del broker, si los pide.": "Use os dados do seu broker (ex. Mosquitto ou o add-on do Home Assistant): mqtt://host:1883 ou mqtts://host:8883. Usuário e senha são os do broker, se ele pedir.",
+    "Token del bot": "Token do bot",
+    "Canal por defecto": "Canal padrão",
+    "Creá o abrí tu app en api.slack.com/apps → OAuth & Permissions y copiá el Bot User OAuth Token (xoxb-…). Invitá el bot al canal que pongas acá.": "Crie ou abra seu app em api.slack.com/apps → OAuth & Permissions e copie o Bot User OAuth Token (xoxb-…). Convide o bot para o canal que você colocar aqui.",
+    "URL del JSON de estado": "URL do JSON de estado",
+    "Token Bearer (si lo pide)": "Token Bearer (se ele pedir)",
+    "Solo si el endpoint pide token": "Só se o endpoint pedir token",
+    "Apuntá a tu JSON de estado KNJ (CRM/bots). El token es el Bearer que exige ese endpoint; si no pide token, dejalo vacío.": "Aponte para seu JSON de estado KNJ (CRM/bots). O token é o Bearer que esse endpoint exige; se não pedir token, deixe vazio.",
+    "Hosts permitidos (uno por línea)": "Hosts permitidos (um por linha)",
+    "Solo host o host:puerto, sin ruta. Las reglas solo pueden hacer POST a estos hosts.": "Só host ou host:porta, sem caminho. As regras só podem fazer POST para estes hosts.",
+    "Buscar actualizaciones": "Buscar atualizações",
+    "Cada cuántas horas": "A cada quantas horas",
+    "El agente busca releases nuevas de Deck KNJ. En servidor/Coolify la actualización se hace por deploy.": "O agente busca releases novas do Deck KNJ. Em servidor/Coolify a atualização é feita por deploy.",
+    "Modo demo": "Modo demo",
+    "Descubrimiento mDNS": "Descoberta mDNS",
+    "Carpetas de sesiones": "Pastas de sessões",
+    "Vacío = carpeta por defecto": "Vazio = pasta padrão",
+    "Demo muestra datos de ejemplo y bloquea acciones reales. mDNS anuncia el agente en tu red local. Las carpetas son donde cada herramienta guarda sus sesiones; vacío = carpeta por defecto.": "Demo mostra dados de exemplo e bloqueia ações reais. mDNS anuncia o agente na sua rede local. As pastas são onde cada ferramenta guarda suas sessões; vazio = pasta padrão.",
+    "No se pudieron cargar las conexiones.": "Não foi possível carregar as conexões.",
+    "Reintentar": "Tentar de novo",
+    "Cambios sin guardar": "Alterações sem salvar",
+    "El entorno manda sobre {fields}: lo que guardes en el panel se aplicará cuando quites esa variable.": "O ambiente manda sobre {fields}: o que você salvar no painel vale quando remover essa variável.",
+    "El entorno manda en esta conexión: lo que guardes en el panel se aplicará cuando quites la variable.": "O ambiente manda nesta conexão: o que você salvar no painel vale quando remover a variável.",
+    "Probar": "Testar",
+    "Borrar configuración": "Excluir configuração",
+    "Sin acceso admin: pegá el token admin en «Teléfono y acceso» y volvé a esta sección.": "Sem acesso admin: cole o token admin em «Telefone e acesso» e volte a esta seção.",
+    "Ir a Teléfono y acceso": "Ir para Telefone e acesso",
+    "Modo público/servidor: esta configuración exige token admin. Los secretos quedan en el agente, no en el navegador.": "Modo público/servidor: esta configuração exige token admin. Os segredos ficam no agente, não no navegador.",
+    "Los secretos se guardan solo en el agente y nunca se muestran. Dejá el campo vacío para conservar el guardado.": "Os segredos são salvos só no agente e nunca são mostrados. Deixe o campo vazio para manter o salvo.",
+    "Puede hacer falta reiniciar el agente para aplicar este cambio.": "Pode ser preciso reiniciar o agente para aplicar esta alteração.",
+    "Estado KNJ": "Estado KNJ",
+    "Webhooks salientes": "Webhooks de saída",
+    "Actualización automática": "Atualização automática",
+    "Sistema": "Sistema",
+    "Home Assistant, MQTT y webhooks se configuran en el paso Conexiones.": "Home Assistant, MQTT e webhooks são configurados no passo Conexões.",
+    "Configurar conexiones": "Configurar conexões",
+    "sin configurar: cargalo en Conexiones": "não configurado: configure em Conexões",
+    "ningún host permitido todavía: cargalos en Conexiones": "nenhum host permitido ainda: configure em Conexões",
+    "Guardando…": "Salvando…",
+    "Probando…": "Testando…",
+    "Borrando…": "Excluindo…",
+    "✓ Guardado": "✓ Salvo",
+    "✓ Conexión OK": "✓ Conexão OK",
+    "✓ Configuración borrada": "✓ Configuração excluída",
+    "¿Borrar la configuración de {name} guardada en el panel? Si viene del entorno, seguirá activa hasta quitar la variable.": "Excluir a configuração de {name} salva no painel? Se vem do ambiente, continua ativa até remover a variável.",
+    "¿Quitar el proveedor «{name}»? Se borra al tocar Guardar.": "Remover o provedor «{name}»? Ele é excluído ao tocar em Salvar.",
   },
   en: {
     // ---- Panel / pairing ----
@@ -793,7 +886,100 @@ export const TRANSLATIONS = {
     "Página automática por ventana": "Automatic page by window",
     "Cuando la app activa en tu PC coincide, el panel salta a esa página. Una regla por línea: texto = nombre de página.": "When the active app on your PC matches, the panel jumps to that page. One rule per line: text = page name.",
     "Add-ons instalados": "Installed add-ons",
-
+    // ---- Conexiones desde el panel (v0.22.0) ----
+    "desde el panel": "from the panel",
+    "viene del entorno": "from the environment",
+    "por defecto": "default",
+    "fuente mixta": "mixed source",
+    "{n} proveedor(es)": "{n} provider(s)",
+    "Sin configurar": "Not configured",
+    "Configurada": "Configured",
+    "Incompleta": "Incomplete",
+    "{n} host(s) permitido(s)": "{n} allowed host(s)",
+    "Activa": "Active",
+    "Desactivada": "Disabled",
+    "activado": "on",
+    "desactivado": "off",
+    "Guardada (vacío = conservar)": "Saved (blank = keep)",
+    "✓ Secreto guardado en el agente": "✓ Secret saved on the agent",
+    "Sin secreto guardado": "No secret saved",
+    "Proveedor {n}": "Provider {n}",
+    "Quitar proveedor": "Remove provider",
+    "ID": "ID",
+    "El ID identifica al proveedor y conserva su clave: en uno ya guardado no se cambia.": "The ID identifies the provider and keeps its key: it cannot change on a saved one.",
+    "Nombre visible": "Display name",
+    "URL base (OpenAI-compatible)": "Base URL (OpenAI-compatible)",
+    "Modelo": "Model",
+    "Clave API": "API key",
+    "Pegá la clave API": "Paste the API key",
+    "Borrar la clave guardada": "Delete the saved key",
+    "Límite mensual de tokens": "Monthly token limit",
+    "Opcional: vacío = sin límite": "Optional: blank = no limit",
+    "Límite mensual de pedidos": "Monthly request limit",
+    "Precio entrada / 1M tokens": "Input price / 1M tokens",
+    "Opcional, para costo estimado": "Optional, for estimated cost",
+    "Precio salida / 1M tokens": "Output price / 1M tokens",
+    "Moneda": "Currency",
+    "Sin proveedores todavía: agregá el primero.": "No providers yet: add the first one.",
+    "Agregar proveedor": "Add provider",
+    "Pedidos de chat por minuto": "Chat requests per minute",
+    "Sacá la clave en la consola de tu proveedor (sección API keys). La URL base y el modelo tienen que ser los exactos de ese proveedor. La clave se guarda solo en el agente y nunca se vuelve a mostrar.": "Get the key from your provider console (API keys section). The base URL and model must be that provider’s exact ones. The key is saved only on the agent and is never shown again.",
+    "URL de Home Assistant": "Home Assistant URL",
+    "Token de larga duración": "Long-lived token",
+    "Borrar el token guardado": "Delete the saved token",
+    "Pegá el token": "Paste the token",
+    "En Home Assistant: tu perfil → Seguridad → Tokens de larga duración → Crear token. Pegalo acá; no se vuelve a mostrar.": "In Home Assistant: your profile → Security → Long-lived access tokens → Create token. Paste it here; it is never shown again.",
+    "URL del broker": "Broker URL",
+    "Usuario": "Username",
+    "Contraseña": "Password",
+    "Contraseña del broker (si la pide)": "Broker password (if it asks for one)",
+    "Topics (uno por línea)": "Topics (one per line)",
+    "Usá los datos de tu broker (ej. Mosquitto o el add-on de Home Assistant): mqtt://host:1883 o mqtts://host:8883. Usuario y contraseña son los del broker, si los pide.": "Use your broker details (e.g. Mosquitto or the Home Assistant add-on): mqtt://host:1883 or mqtts://host:8883. Username and password are the broker’s, if it asks for them.",
+    "Token del bot": "Bot token",
+    "Canal por defecto": "Default channel",
+    "Creá o abrí tu app en api.slack.com/apps → OAuth & Permissions y copiá el Bot User OAuth Token (xoxb-…). Invitá el bot al canal que pongas acá.": "Create or open your app at api.slack.com/apps → OAuth & Permissions and copy the Bot User OAuth Token (xoxb-…). Invite the bot to the channel you enter here.",
+    "URL del JSON de estado": "Status JSON URL",
+    "Token Bearer (si lo pide)": "Bearer token (if required)",
+    "Solo si el endpoint pide token": "Only if the endpoint requires a token",
+    "Apuntá a tu JSON de estado KNJ (CRM/bots). El token es el Bearer que exige ese endpoint; si no pide token, dejalo vacío.": "Point to your KNJ status JSON (CRM/bots). The token is the Bearer that endpoint requires; if it needs no token, leave it blank.",
+    "Hosts permitidos (uno por línea)": "Allowed hosts (one per line)",
+    "Solo host o host:puerto, sin ruta. Las reglas solo pueden hacer POST a estos hosts.": "Host or host:port only, no path. Rules can only POST to these hosts.",
+    "Buscar actualizaciones": "Check for updates",
+    "Cada cuántas horas": "Every how many hours",
+    "El agente busca releases nuevas de Deck KNJ. En servidor/Coolify la actualización se hace por deploy.": "The agent checks for new Deck KNJ releases. On a server/Coolify, updates happen by deploy.",
+    "Modo demo": "Demo mode",
+    "Descubrimiento mDNS": "mDNS discovery",
+    "Carpetas de sesiones": "Session folders",
+    "Vacío = carpeta por defecto": "Blank = default folder",
+    "Demo muestra datos de ejemplo y bloquea acciones reales. mDNS anuncia el agente en tu red local. Las carpetas son donde cada herramienta guarda sus sesiones; vacío = carpeta por defecto.": "Demo shows sample data and blocks real actions. mDNS announces the agent on your local network. The folders are where each tool stores its sessions; blank = default folder.",
+    "No se pudieron cargar las conexiones.": "Connections could not be loaded.",
+    "Reintentar": "Retry",
+    "Cambios sin guardar": "Unsaved changes",
+    "El entorno manda sobre {fields}: lo que guardes en el panel se aplicará cuando quites esa variable.": "The environment overrides {fields}: what you save in the panel will apply once you remove that variable.",
+    "El entorno manda en esta conexión: lo que guardes en el panel se aplicará cuando quites la variable.": "The environment overrides this connection: what you save in the panel will apply once you remove the variable.",
+    "Probar": "Test",
+    "Borrar configuración": "Delete configuration",
+    "Sin acceso admin: pegá el token admin en «Teléfono y acceso» y volvé a esta sección.": "No admin access: paste the admin token under “Phone & access” and come back to this section.",
+    "Ir a Teléfono y acceso": "Go to Phone & access",
+    "Modo público/servidor: esta configuración exige token admin. Los secretos quedan en el agente, no en el navegador.": "Public/server mode: this configuration requires the admin token. Secrets stay on the agent, not in the browser.",
+    "Los secretos se guardan solo en el agente y nunca se muestran. Dejá el campo vacío para conservar el guardado.": "Secrets are saved only on the agent and never shown. Leave the field blank to keep the saved one.",
+    "Puede hacer falta reiniciar el agente para aplicar este cambio.": "The agent may need a restart to apply this change.",
+    "Estado KNJ": "KNJ status",
+    "Webhooks salientes": "Outgoing webhooks",
+    "Actualización automática": "Automatic updates",
+    "Sistema": "System",
+    "Home Assistant, MQTT y webhooks se configuran en el paso Conexiones.": "Home Assistant, MQTT and webhooks are configured in the Connections step.",
+    "Configurar conexiones": "Configure connections",
+    "sin configurar: cargalo en Conexiones": "not configured: set it up in Connections",
+    "ningún host permitido todavía: cargalos en Conexiones": "no allowed hosts yet: add them in Connections",
+    "Guardando…": "Saving…",
+    "Probando…": "Testing…",
+    "Borrando…": "Deleting…",
+    "✓ Guardado": "✓ Saved",
+    "✓ Conexión OK": "✓ Connection OK",
+    "✓ Configuración borrada": "✓ Configuration deleted",
+    "¿Borrar la configuración de {name} guardada en el panel? Si viene del entorno, seguirá activa hasta quitar la variable.": "Delete the {name} configuration saved in the panel? If it comes from the environment, it stays active until you remove the variable.",
+    "¿Quitar el proveedor «{name}»? Se borra al tocar Guardar.": "Remove the “{name}” provider? It is deleted when you tap Save.",
   },
 };
 

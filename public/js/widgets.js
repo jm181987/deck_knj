@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.21.0';
-import { t as tBase, locale } from './i18n.js?v=0.21.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.21.0';
+import { iconSvg } from './icons.js?v=0.22.0';
+import { t as tBase, locale } from './i18n.js?v=0.22.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.22.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {

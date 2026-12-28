@@ -4,12 +4,16 @@
 // Sin token responde honesto «sin configurar»; nunca se inventan
 // menciones. El token no viaja al panel ni se loguea.
 
-export function loadSlackConfig(env = {}) {
-  const token = String(env.DECK_SLACK_TOKEN || '').trim();
-  if (!token) return null;
+export function loadSlackConfig(env = {}, configSlack = null) {
+  const token = String(env.DECK_SLACK_TOKEN || '').trim()
+    || (configSlack?.tokenEnv ? String(env[configSlack.tokenEnv] || '').trim() : '')
+    || String(configSlack?.token || '').trim();
+  const channel = String(env.DECK_SLACK_CHANNEL || '').trim()
+    || String(configSlack?.channel || '').trim() || null;
+  if (!token && !channel) return null;
   return {
-    token,
-    channel: String(env.DECK_SLACK_CHANNEL || '').trim() || null,
+    token: token || null,
+    channel,
     apiBase: 'https://slack.com/api',
   };
 }
@@ -25,12 +29,43 @@ export class Slack {
     this.channelIdCache = null;
   }
   get configured() { return Boolean(this.config?.token); }
+  setConfig(config) {
+    this.config = config;
+    this.channelIdCache = null;
+    return this.status();
+  }
   status() {
     if (!this.configured) {
-      return { configured: false,
-        error: 'Sin Slack configurado: cargá DECK_SLACK_TOKEN (y DECK_SLACK_CHANNEL) en el agente. Sin token no se muestran menciones.' };
+      return { configured: false, channel: this.config?.channel || null,
+        hasToken: false,
+        error: 'Sin Slack configurado: cargá el token en Conexiones o DECK_SLACK_TOKEN (y el canal) en el agente. Sin token no se muestran menciones.' };
     }
-    return { configured: true, channel: this.config.channel };
+    return { configured: true, channel: this.config.channel, hasToken: true };
+  }
+  async test() {
+    const started = Date.now();
+    if (!this.configured) {
+      return { ok: false, ...this.status(), code: 'sin-configurar',
+        latencyMs: null, checkedAt: new Date().toISOString() };
+    }
+    const auth = await this.api('auth.test');
+    if (!auth.ok) {
+      return { ok: false, configured: true, channel: this.config.channel,
+        hasToken: true, code: auth.code || 'error', error: auth.error,
+        latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
+    }
+    let channelId = null;
+    let channelError = null;
+    if (this.config.channel) {
+      const resolved = await this.resolveChannel();
+      if (resolved.ok) channelId = resolved.channelId;
+      else channelError = resolved.error;
+    }
+    return { ok: !channelError, configured: true,
+      channel: this.config.channel, channelId, hasToken: true,
+      team: auth.data.team || null, user: auth.data.user || null,
+      code: channelError ? 'canal' : 'ok', error: channelError,
+      latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
   }
   async api(method, params = {}, { post = false } = {}) {
     if (!this.configured) return { ok: false, code: 'sin-configurar', error: this.status().error };

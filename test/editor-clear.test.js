@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read=(f)=>readFileSync(f,'utf8');
-test('v0.21.0 editor: 8 pasos, una sección visible, buscador y preview intacto',()=>{
+test('v0.22.0 editor: 9 pasos, una sección visible, buscador y preview intacto',()=>{
  const html=read('public/editor.html'),js=read('public/js/editor.js'),css=read('public/css/app.css');
  const panes=[...html.matchAll(/data-editor-pane="([^"]+)"/g)].map(m=>m[1]);
- assert.deepEqual(panes,['pages','templates','appearance','phone','obs','automation','ai','system']);
- assert.equal((html.match(/data-editor-pane="[^"]+" hidden/g)||[]).length,7);
- for(const label of ['Páginas y widgets','Plantillas','Apariencia','Teléfono y acceso','OBS','Automatización','IA','Actualización y diagnóstico']) assert.ok(html.includes(label),label);
+ assert.deepEqual(panes,['pages','templates','appearance','phone','obs','automation','connections','ai','system']);
+ assert.equal((html.match(/data-editor-pane="[^"]+" hidden/g)||[]).length,8);
+ for(const label of ['Páginas y widgets','Plantillas','Apariencia','Teléfono y acceso','OBS','Automatización','Conexiones','IA','Actualización y diagnóstico']) assert.ok(html.includes(label),label);
  assert.match(html,/id="settings-search"/); assert.match(html,/id="settings-search-results"/);
  assert.match(html,/id="phone-frame" data-orientation="portrait"/);
  assert.match(html,/id="orient-landscape"/); assert.match(html,/id="preview"/);
@@ -18,7 +18,7 @@ test('v0.21.0 editor: 8 pasos, una sección visible, buscador y preview intacto'
  assert.match(css,/\.editor-pane\[hidden\]/); assert.match(css,/@media \(max-width:760px\)[\s\S]*\.col-right\{order:3;position:fixed/);
  assert.match(css,/overflow-x:hidden/);
 });
-test('v0.21.0 editor: anchos 1440/1024/390 sin desborde por diseño',()=>{
+test('v0.22.0 editor: anchos 1440/1024/390 sin desborde por diseño',()=>{
  const css=read('public/css/app.css');
  // 1440: izquierda 320-420 + preview flexible; 1024: 290-360 + flexible;
  // 390: una columna minmax(0,1fr), nav 2 columnas y ajustes fixed inferior.

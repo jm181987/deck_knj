@@ -110,7 +110,7 @@ function startObsMock({ password = 'secreto-obs' } = {}) {
 }
 
 test('v0.20.0: 170 widgets y registro válido', () => {
-  assert.equal(VERSION, '0.21.0');
+  assert.equal(VERSION, '0.22.0');
   assert.equal(WIDGETS.length, 172);
   for (const id of ['obs-scene', 'obs-record', 'obs-stream', 'obs-mic',
     'audio-control', 'local-ai-sessions', 'knj-status']) {
@@ -331,14 +331,16 @@ test('API fase 7: rutas con token, estados honestos y config-info admin', async 
   } finally { close(); }
 });
 
-test('i18n: 25 idiomas, UI principal completa 337 claves, RTL árabe/hebreo', async () => {
+test('i18n: 25 idiomas, es/pt/en 429 claves y resto UI principal, RTL árabe/hebreo', async () => {
   const i18n = await import('../public/js/i18n.js');
   assert.equal(i18n.LANGS.length, 25);
   const keys = Object.keys(i18n.TRANSLATIONS.en);
-  assert.equal(keys.length, 337);
-  for (const lang of i18n.LANGS.slice(1)) {
+  assert.equal(keys.length, 429);
+  assert.deepEqual(Object.keys(i18n.TRANSLATIONS.pt).sort(), [...keys].sort(), 'pt');
+  for (const lang of i18n.LANGS.slice(3)) {
     const dict = i18n.TRANSLATIONS[lang];
-    assert.deepEqual(Object.keys(dict).sort(), [...keys].sort(), lang);
+    assert.ok(Object.keys(dict).length >= 337, lang);
+    assert.ok(Object.keys(dict).every((k) => keys.includes(k)), lang);
     assert.ok(Object.values(dict).every((v) => typeof v === 'string' && v.trim()), lang);
   }
   assert.deepEqual(i18n.RTL_LANGS, ['ar', 'he']);

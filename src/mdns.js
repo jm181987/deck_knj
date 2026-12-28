@@ -139,5 +139,6 @@ export function startMdns({ port, hostname = os.hostname(), log = () => {} } = {
   }
   const timer = setInterval(announce, 60_000);
   timer.unref?.();
-  return { host, service: SERVICE, close: () => { clearInterval(timer); try { socket.close(); } catch { /* ya cerrado */ } } };
+  const stop = () => { clearInterval(timer); try { socket.close(); } catch { /* ya cerrado */ } };
+  return { host, service: SERVICE, close: stop, stop };
 }

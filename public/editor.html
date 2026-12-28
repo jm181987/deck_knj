@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.21.0">
+<link rel="stylesheet" href="/css/app.css?v=0.22.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -22,7 +22,7 @@
   <aside class="editor-col col-left">
     <div class="editor-search-box">
       <label class="sr-only" for="settings-search">Buscar ajustes</label>
-      <input id="settings-search" type="search" autocomplete="off" placeholder="Buscar ajustes… (ej.: OBS, QR, backup)">
+      <input id="settings-search" type="search" autocomplete="off" placeholder="Buscar ajustes… (ej.: OBS, MQTT, backup)">
       <div id="settings-search-results" class="settings-search-results" hidden></div>
     </div>
     <nav class="editor-nav" aria-label="Secciones del editor">
@@ -32,8 +32,9 @@
         <button class="editor-nav-btn" data-editor-section="phone" aria-pressed="false"><span class="editor-nav-num">4</span><span data-nav-label="phone">Teléfono y acceso</span></button>
         <button class="editor-nav-btn" data-editor-section="obs" aria-pressed="false"><span class="editor-nav-num">5</span><span data-nav-label="obs">OBS</span></button>
         <button class="editor-nav-btn" data-editor-section="automation" aria-pressed="false"><span class="editor-nav-num">6</span><span data-nav-label="automation">Automatización</span></button>
-        <button class="editor-nav-btn" data-editor-section="ai" aria-pressed="false"><span class="editor-nav-num">7</span><span data-nav-label="ai">IA</span></button>
-        <button class="editor-nav-btn" data-editor-section="system" aria-pressed="false"><span class="editor-nav-num">8</span><span data-nav-label="system">Actualización y diagnóstico</span></button>
+        <button class="editor-nav-btn" data-editor-section="connections" aria-pressed="false"><span class="editor-nav-num">7</span><span data-nav-label="connections">Conexiones</span></button>
+        <button class="editor-nav-btn" data-editor-section="ai" aria-pressed="false"><span class="editor-nav-num">8</span><span data-nav-label="ai">IA</span></button>
+        <button class="editor-nav-btn" data-editor-section="system" aria-pressed="false"><span class="editor-nav-num">9</span><span data-nav-label="system">Actualización y diagnóstico</span></button>
     </nav>
     <div class="editor-panes">
       <section class="editor-pane" data-editor-pane="pages">
@@ -133,6 +134,8 @@
         <div class="editor-pane-head"><h2><span class="editor-pane-num">6</span> <span data-pane-label="automation">Automatización</span></h2><p class="muted small" data-pane-help="automation">Reglas, página automática y add-ons, todo en un lugar.</p></div>
     <section class="panel-box automation-box">
       <h2 data-i18n="Automatización y casa">Automatización y casa</h2>
+      <p class="muted small" data-i18n="Home Assistant, MQTT y webhooks se configuran en el paso Conexiones.">Home Assistant, MQTT y webhooks se configuran en el paso Conexiones.</p>
+      <button id="go-connections" type="button" data-i18n="Configurar conexiones">Configurar conexiones</button>
       <div id="automation-info" class="muted small">Cargando…</div>
       <h3 data-i18n="Reglas">Reglas</h3>
       <div id="rules-list"></div>
@@ -155,18 +158,33 @@
       <div id="addons-info" class="muted small">—</div>
     </section>
       </section>
+      <section class="editor-pane" data-editor-pane="connections" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">7</span> <span data-pane-label="connections">Conexiones</span></h2><p class="muted small" data-pane-help="connections">Casa, mensajes y servicios externos, configurados desde acá sin tocar variables.</p></div>
+        <div data-connection-global="full"></div>
+        <section class="panel-box connection-card" id="connection-homeAssistant" tabindex="-1"><div data-connection-mount="homeAssistant"><p class="muted small">Cargando…</p></div></section>
+        <section class="panel-box connection-card" id="connection-mqtt" tabindex="-1"><div data-connection-mount="mqtt"><p class="muted small">Cargando…</p></div></section>
+        <section class="panel-box connection-card" id="connection-slack" tabindex="-1"><div data-connection-mount="slack"><p class="muted small">Cargando…</p></div></section>
+        <section class="panel-box connection-card" id="connection-knj" tabindex="-1"><div data-connection-mount="knj"><p class="muted small">Cargando…</p></div></section>
+        <section class="panel-box connection-card" id="connection-webhooks" tabindex="-1"><div data-connection-mount="webhooks"><p class="muted small">Cargando…</p></div></section>
+      </section>
       <section class="editor-pane" data-editor-pane="ai" hidden>
-        <div class="editor-pane-head"><h2><span class="editor-pane-num">7</span> <span data-pane-label="ai">IA</span></h2><p class="muted small" data-pane-help="ai">Proveedores y claves de IA. Las claves quedan solo en tu agente.</p></div>
-    <section class="panel-box ai-box">
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">8</span> <span data-pane-label="ai">IA</span></h2><p class="muted small" data-pane-help="ai">Proveedores, claves, cuotas y precios de IA. Las claves quedan solo en tu agente.</p></div>
+    <div data-connection-global="ai"></div>
+    <section class="panel-box ai-box connection-card" id="connection-ai" tabindex="-1">
       <h2 data-i18n="IA: proveedores y claves">IA: proveedores y claves</h2>
-      <div id="ai-config-info" class="muted small">Cargando…</div>
+      <div id="ai-config-info" data-connection-mount="ai" data-static-heading="1"><p class="muted small">Cargando…</p></div>
     </section>
       </section>
       <section class="editor-pane" data-editor-pane="system" hidden>
-        <div class="editor-pane-head"><h2><span class="editor-pane-num">8</span> <span data-pane-label="system">Actualización y diagnóstico</span></h2><p class="muted small" data-pane-help="system">Versión, prueba completa, backups y exportar tu configuración.</p></div>
-    <section class="panel-box update-box">
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">9</span> <span data-pane-label="system">Actualización y diagnóstico</span></h2><p class="muted small" data-pane-help="system">Versión, prueba completa, backups y exportar tu configuración.</p></div>
+    <div data-connection-global="system"></div>
+    <section class="panel-box update-box connection-card" id="connection-update" tabindex="-1">
       <h2 data-i18n="Actualización">Actualización</h2>
       <div id="update-info" class="muted small">Cargando…</div>
+      <div data-connection-mount="update" data-static-heading="1"><p class="muted small">Cargando…</p></div>
+    </section>
+    <section class="panel-box connection-card" id="connection-system" tabindex="-1">
+      <div data-connection-mount="system"><p class="muted small">Cargando…</p></div>
     </section>
     <section class="panel-box diagnostics-box">
       <h2 data-i18n="Diagnóstico y backup">Diagnóstico y backup</h2>
@@ -242,6 +260,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.21.0"></script>
+<script type="module" src="/js/editor.js?v=0.22.0"></script>
 </body>
 </html>

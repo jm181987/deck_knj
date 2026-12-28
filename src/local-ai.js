@@ -15,23 +15,23 @@ import { join } from 'node:path';
 //   (CODEX_HOME default ~/.codex).
 // Overrides del dueño: DECK_CLAUDE_DIR / DECK_CODEX_DIR.
 
-export function localAiDirs(env = {}, home = homedir()) {
+export function localAiDirs(env = {}, home = homedir(), dirs = {}) {
   return [
     { id: 'claude-code', name: 'Claude Code',
-      dir: env.DECK_CLAUDE_DIR
+      dir: env.DECK_CLAUDE_DIR || dirs.claude
         || join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'projects') },
     { id: 'codex', name: 'Codex',
-      dir: env.DECK_CODEX_DIR
+      dir: env.DECK_CODEX_DIR || dirs.codex
         || join(env.CODEX_HOME || join(home, '.codex'), 'sessions') },
     // v0.20.0: OpenCode guarda sesiones en su data dir; Cursor en
     // ~/.cursor/projects (transcripts) — solo metadatos, como el resto.
     { id: 'opencode', name: 'OpenCode',
-      dir: env.DECK_OPENCODE_DIR
+      dir: env.DECK_OPENCODE_DIR || dirs.opencode
         || join(env.XDG_DATA_HOME || join(home, '.local', 'share'),
           'opencode', 'storage', 'session'),
       extensions: ['.json', '.jsonl'] },
     { id: 'cursor', name: 'Cursor',
-      dir: env.DECK_CURSOR_DIR || join(home, '.cursor', 'projects'),
+      dir: env.DECK_CURSOR_DIR || dirs.cursor || join(home, '.cursor', 'projects'),
       extensions: ['.jsonl', '.json', '.txt'] },
   ];
 }
@@ -62,12 +62,12 @@ function scanSessions(dir, { maxDepth = 5, maxFiles = 5000, extensions = ['.json
   return { count, lastAt: lastAt || null, active };
 }
 
-export function localAiSessions({ env = {}, home = homedir(), local = true } = {}) {
+export function localAiSessions({ env = {}, home = homedir(), local = true, dirs = {} } = {}) {
   if (!local) {
     return { ok: false, local: false,
       error: 'Las sesiones locales de IA son de tu PC: solo con el agente local.' };
   }
-  const tools = localAiDirs(env, home).map(({ id, name, dir, extensions }) => {
+  const tools = localAiDirs(env, home, dirs).map(({ id, name, dir, extensions }) => {
     const found = existsSync(dir);
     const scan = found ? scanSessions(dir, { extensions }) : { count: 0, lastAt: null, active: 0 };
     return { id, name, found, ...scan,

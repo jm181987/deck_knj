@@ -13,15 +13,22 @@ const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
+const price = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
 const slug = (s, fallback) => String(s || fallback).toLowerCase()
   .replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback;
 
-function normalizeProvider(raw, env, fallbackId) {
+export function normalizeProvider(raw, env = {}, fallbackId = 'principal') {
   if (!raw || typeof raw !== 'object') return null;
   let baseUrl;
   try {
     const u = new URL(String(raw.baseUrl || 'https://api.openai.com/v1'));
-    if (!['http:', 'https:'].includes(u.protocol)) return null;
+    if (!['http:', 'https:'].includes(u.protocol) || !u.hostname) return null;
+    // La vista del panel muestra baseUrl: credenciales/query nunca salen.
+    u.username = ''; u.password = ''; u.search = ''; u.hash = '';
     baseUrl = u.toString().replace(/\/$/, '');
   } catch { return null; }
   const apiKey = raw.apiKeyEnv ? (env[raw.apiKeyEnv] || null)
@@ -35,8 +42,8 @@ function normalizeProvider(raw, env, fallbackId) {
     apiKey: apiKey ? String(apiKey) : null,
     monthlyTokenLimit: num(raw.monthlyTokenLimit),
     monthlyRequestLimit: num(raw.monthlyRequestLimit),
-    priceInputPer1M: num(raw.priceInputPer1M),
-    priceOutputPer1M: num(raw.priceOutputPer1M),
+    priceInputPer1M: price(raw.priceInputPer1M),
+    priceOutputPer1M: price(raw.priceOutputPer1M),
     currency: String(raw.currency || 'USD').slice(0, 8),
   };
 }
@@ -45,7 +52,7 @@ function normalizeProvider(raw, env, fallbackId) {
 // - Principal: DECK_AI_API_KEY + DECK_AI_BASE_URL + DECK_AI_MODEL (+DECK_AI_NAME)
 // - Extra: DECK_AI_PROVIDERS_JSON = [{"id","name","baseUrl","model","apiKeyEnv",...}]
 // - Local: data/config.json -> "ai": { "providers": [ ... ] } (apiKey o apiKeyEnv)
-export function loadProviders(env = {}, configAi = null) {
+export function loadEnvProviders(env = {}) {
   const providers = [];
   const seen = new Set();
   const add = (p) => { if (p && !seen.has(p.id)) { seen.add(p.id); providers.push(p); } };
@@ -67,8 +74,24 @@ export function loadProviders(env = {}, configAi = null) {
       if (Array.isArray(list)) list.forEach((raw, i) => add(normalizeProvider(raw, env, `proveedor-${i + 1}`)));
     } catch { /* JSON inválido: se ignora, el estado honesto lo muestra */ }
   }
+  return providers;
+}
+
+export function loadLegacyProviders(env = {}, configAi = null) {
+  const providers = [];
+  const seen = new Set();
   for (const [i, raw] of (configAi?.providers || []).entries()) {
-    add(normalizeProvider(raw, env, `proveedor-${i + 1}`));
+    const p = normalizeProvider(raw, env, `proveedor-${i + 1}`);
+    if (p && !seen.has(p.id)) { seen.add(p.id); providers.push(p); }
+  }
+  return providers;
+}
+
+export function loadProviders(env = {}, configAi = null) {
+  const providers = loadEnvProviders(env);
+  const seen = new Set(providers.map((p) => p.id));
+  for (const p of loadLegacyProviders(env, configAi)) {
+    if (!seen.has(p.id)) { seen.add(p.id); providers.push(p); }
   }
   return providers;
 }
@@ -77,7 +100,7 @@ export function loadProviders(env = {}, configAi = null) {
 export function providerView(p) {
   return {
     id: p.id, name: p.name, baseUrl: p.baseUrl, host: p.host, model: p.model,
-    configured: Boolean(p.apiKey), hasModel: Boolean(p.model),
+    configured: Boolean(p.apiKey), hasApiKey: Boolean(p.apiKey), hasModel: Boolean(p.model),
     monthlyTokenLimit: p.monthlyTokenLimit, monthlyRequestLimit: p.monthlyRequestLimit,
     priceInputPer1M: p.priceInputPer1M, priceOutputPer1M: p.priceOutputPer1M,
     currency: p.currency,
@@ -182,6 +205,30 @@ export class AiStore {
     return this.providers.find((p) => p.id === id) || this.providers[0] || null;
   }
   providersView() { return this.providers.map(providerView); }
+  // Configuración en caliente desde el panel (v0.22.0): reemplaza la
+  // lista efectiva y/o el rate sin reiniciar ni tocar sesiones/uso.
+  setProviders(providers = [], ratePerMin = undefined) {
+    const seen = new Set();
+    this.providers = (Array.isArray(providers) ? providers : [])
+      .map((raw, i) => normalizeProvider(raw,
+        raw?.apiKeyEnv && raw?.apiKey ? { [raw.apiKeyEnv]: raw.apiKey } : {},
+        `proveedor-${i + 1}`))
+      .filter((p) => p && !seen.has(p.id) && seen.add(p.id));
+    if (ratePerMin !== undefined) this.setRatePerMin(ratePerMin);
+    return this.providersView();
+  }
+  setRatePerMin(ratePerMin) {
+    const n = Number(ratePerMin);
+    this.ratePerMin = Number.isFinite(n) && n > 0 ? n : 20;
+    return this.ratePerMin;
+  }
+  status() {
+    return {
+      configured: this.providers.some((p) => Boolean(p.apiKey)),
+      providers: this.providersView(),
+      ratePerMin: this.ratePerMin,
+    };
+  }
 
   usageSummary({ providerId = null, model = null, monthlyTokenLimit = null,
     monthlyRequestLimit = null, priceInputPer1M = null, priceOutputPer1M = null,
@@ -299,10 +346,11 @@ export class AiStore {
     return approval;
   }
 
-  async health(providerId = null) {
-    const list = providerId ? [this.provider(providerId)].filter(Boolean) : this.providers;
+  // Prueba de proveedores sin guardar estado: la usa el test de
+  // conexiones con una lista candidata y health() con la efectiva.
+  async testProviders(providers = this.providers) {
     const out = [];
-    for (const p of list) {
+    for (const p of providers || []) {
       if (!p.apiKey) {
         out.push({ providerId: p.id, name: p.name, configured: false,
           ok: false, code: 'sin-clave', error: 'Sin clave configurada en el agente',
@@ -326,9 +374,15 @@ export class AiStore {
           error: 'No se pudo conectar con el proveedor',
           latencyMs: Date.now() - started, checkedAt: new Date().toISOString() };
       }
-      this.state.health[p.id] = entry;
       out.push(entry);
     }
+    return out;
+  }
+
+  async health(providerId = null) {
+    const list = providerId ? [this.provider(providerId)].filter(Boolean) : this.providers;
+    const out = await this.testProviders(list);
+    for (const entry of out) this.state.health[entry.providerId] = entry;
     this.save();
     return out;
   }

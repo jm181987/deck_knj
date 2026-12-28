@@ -127,15 +127,20 @@ export function loadMqttConfig(env = {}, configMqtt = null) {
   const topics = String(env.DECK_MQTT_TOPICS || '')
     .split(',').map((t) => t.trim()).filter(Boolean);
   for (const t of configMqtt?.topics || []) if (!topics.includes(t)) topics.push(t);
+  const urlUsername = url.username ? decodeURIComponent(url.username) : null;
+  const urlPassword = url.password ? decodeURIComponent(url.password) : null;
+  // La URL visible nunca lleva credenciales ni query.
+  url.username = ''; url.password = ''; url.search = ''; url.hash = '';
+  if (url.pathname === '/') url.pathname = '';
   return {
-    url: url.toString(),
+    url: url.toString().replace(/\/$/, ''),
     protocol: url.protocol.replace(':', ''),
     host: url.hostname,
     port: Number(url.port) || (url.protocol === 'mqtts:' ? 8883 : 1883),
-    username: env.DECK_MQTT_USERNAME || configMqtt?.username || null,
+    username: env.DECK_MQTT_USERNAME || configMqtt?.username || urlUsername || null,
     password: env.DECK_MQTT_PASSWORD
       || (configMqtt?.passwordEnv ? env[configMqtt.passwordEnv] : null)
-      || configMqtt?.password || null,
+      || configMqtt?.password || urlPassword || null,
     clientId: env.DECK_MQTT_CLIENT_ID || configMqtt?.clientId
       || `deck-knj-${randomBytes(4).toString('hex')}`,
     topics: topics.slice(0, 50),
@@ -166,6 +171,8 @@ export class MqttClient {
     this.pingTimer = null;
     this.attempt = 0;
     this.stopped = false;
+    this.desiredRunning = false;
+    this.generation = 0;
   }
   status() {
     if (!this.config) {
@@ -176,6 +183,7 @@ export class MqttClient {
       configured: true, connected: this.connected,
       host: this.config.host, port: this.config.port,
       protocol: this.config.protocol,
+      hasPassword: Boolean(this.config.password),
       subscriptions: [...this.subscriptions],
       lastError: this.lastError, lastConnectedAt: this.lastConnectedAt,
       values: [...this.values.entries()].map(([topic, v]) => ({ topic, ...v })),
@@ -189,20 +197,90 @@ export class MqttClient {
     return null;
   }
   start() {
-    if (!this.config || this.socket) return;
+    this.desiredRunning = true;
     this.stopped = false;
+    if (!this.config || this.socket) return;
     this.connect();
   }
-  stop() {
-    this.stopped = true;
+  teardownSocket() {
+    this.generation += 1;
     clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
     clearInterval(this.pingTimer);
-    try { this.socket?.write(buildDisconnect()); } catch { /* ya cerrado */ }
-    this.socket?.destroy();
+    this.pingTimer = null;
+    const socket = this.socket;
     this.socket = null;
     this.connected = false;
+    for (const { reject } of this.pendingPuback.values()) {
+      reject(new Error('Conexión MQTT cerrada'));
+    }
+    this.pendingPuback.clear();
+    if (socket && !socket.destroyed) {
+      try { socket.write(buildDisconnect()); } catch { /* ya cerrado */ }
+      socket.destroy();
+    }
+  }
+  stop() {
+    this.desiredRunning = false;
+    this.stopped = true;
+    this.teardownSocket();
+  }
+  // Cambiar config en caliente: cierra la conexión anterior y abre UNA
+  // nueva si el cliente estaba (o debe estar) en marcha.
+  setConfig(config, { start = null } = {}) {
+    const shouldStart = start === null ? this.desiredRunning : Boolean(start);
+    this.teardownSocket();
+    this.config = config;
+    this.subscriptions = new Set(config?.topics || []);
+    this.values.clear();
+    this.lastError = null;
+    this.lastConnectedAt = null;
+    this.attempt = 0;
+    this.desiredRunning = shouldStart;
+    this.stopped = !shouldStart;
+    if (shouldStart && this.config) this.connect();
+    return this.status();
+  }
+  async waitConnected(timeoutMs = 3000) {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      if (this.connected) break;
+      if (this.lastError && !this.socket) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return {
+      ok: Boolean(this.connected), configured: Boolean(this.config),
+      connected: this.connected,
+      host: this.config?.host || null, port: this.config?.port || null,
+      protocol: this.config?.protocol || null,
+      code: this.connected ? 'ok' : (this.config ? 'conexion' : 'sin-configurar'),
+      error: this.connected ? null
+        : (this.lastError || this.status().error || 'No se pudo conectar con el broker MQTT.'),
+      latencyMs: Date.now() - started,
+      checkedAt: new Date().toISOString(),
+    };
+  }
+  // Prueba una config candidata con un cliente temporal y clientId
+  // distinto: no pisa la conexión principal ni guarda nada.
+  async test(config = this.config, { timeoutMs = 5000 } = {}) {
+    if (!config) {
+      return { ok: false, configured: false, connected: false,
+        code: 'sin-configurar', error: this.status().error,
+        latencyMs: null, checkedAt: new Date().toISOString() };
+    }
+    const probe = new MqttClient({
+      ...config,
+      clientId: `${config.clientId || 'deck-knj'}-test-${randomBytes(3).toString('hex')}`,
+    }, { reconnectBaseMs: Math.max(1000, timeoutMs) });
+    try {
+      probe.start();
+      return await probe.waitConnected(timeoutMs);
+    } finally {
+      probe.stop();
+    }
   }
   connect() {
+    if (!this.config || this.socket) return;
     const { protocol, host, port } = this.config;
     const parser = new MqttParser();
     const socket = protocol === 'mqtts'
@@ -211,6 +289,7 @@ export class MqttClient {
     this.socket = socket;
     socket.setTimeout(15000);
     const onReady = () => {
+      if (this.socket !== socket) return;
       socket.write(buildConnect({
         clientId: this.config.clientId,
         username: this.config.username, password: this.config.password,
@@ -218,53 +297,65 @@ export class MqttClient {
     };
     socket.once(protocol === 'mqtts' ? 'secureConnect' : 'connect', onReady);
     socket.on('data', (chunk) => {
+      if (this.socket !== socket) return;
       let packets;
       try { packets = parser.push(chunk); } catch (e) {
         this.lastError = `Protocolo MQTT inválido: ${e.message}`;
         socket.destroy();
         return;
       }
-      for (const p of packets) this.handle(p);
+      for (const p of packets) this.handle(p, socket);
     });
-    socket.on('timeout', () => socket.destroy(new Error('timeout')));
-    socket.on('error', (e) => { this.lastError = `MQTT: ${e.message}`; });
+    socket.on('timeout', () => {
+      if (this.socket === socket) socket.destroy(new Error('timeout'));
+    });
+    socket.on('error', (e) => {
+      if (this.socket === socket) this.lastError = `MQTT: ${e.message}`;
+    });
     socket.on('close', () => {
+      if (this.socket !== socket) return; // socket viejo de otra config
       const wasConnected = this.connected;
       this.connected = false;
+      this.socket = null;
       clearInterval(this.pingTimer);
+      this.pingTimer = null;
       for (const { reject } of this.pendingPuback.values()) {
         reject(new Error('Conexión MQTT cerrada'));
       }
       this.pendingPuback.clear();
-      if (this.socket === socket) this.socket = null;
-      if (!this.stopped) {
+      if (this.desiredRunning && !this.stopped && this.config) {
         if (!wasConnected) this.attempt += 1; else this.attempt = 0;
         const delay = Math.min(60000, this.reconnectBaseMs * 2 ** Math.min(5, this.attempt));
-        this.reconnectTimer = setTimeout(() => this.connect(), delay);
+        this.reconnectTimer = setTimeout(() => {
+          if (this.desiredRunning && !this.stopped && this.config && !this.socket) {
+            this.connect();
+          }
+        }, delay);
         this.reconnectTimer.unref?.();
       }
     });
   }
-  handle(p) {
+  handle(p, socket = this.socket) {
+    if (!socket || this.socket !== socket) return;
     if (p.type === 2) { // CONNACK
       const code = p.body[1];
       if (code !== 0) {
         this.lastError = `MQTT: el broker rechazó la conexión (código ${code}). Revisá usuario/clave.`;
-        this.socket?.destroy();
+        socket.destroy();
         return;
       }
       this.connected = true;
       this.attempt = 0;
       this.lastError = null;
       this.lastConnectedAt = new Date().toISOString();
-      this.socket.setTimeout(0);
+      socket.setTimeout(0);
       if (this.subscriptions.size) {
-        this.socket.write(buildSubscribe(this.nextId(),
+        socket.write(buildSubscribe(this.nextId(),
           [...this.subscriptions].map((topic) => ({ topic, qos: 1 }))));
       }
       clearInterval(this.pingTimer);
       this.pingTimer = setInterval(() => {
-        try { this.socket?.write(buildPing()); } catch { /* close lo maneja */ }
+        try { socket.write(buildPing()); } catch { /* close lo maneja */ }
       }, 30000);
       this.pingTimer.unref?.();
     } else if (p.type === 3) { // PUBLISH entrante
@@ -276,7 +367,7 @@ export class MqttClient {
         this.values.delete(this.values.keys().next().value);
       }
       if (msg.qos === 1 && msg.packetId) {
-        try { this.socket?.write(buildPuback(msg.packetId)); } catch { /* ok */ }
+        try { socket.write(buildPuback(msg.packetId)); } catch { /* ok */ }
       }
       try { this.onMessage?.({ topic: msg.topic, ...entry }); } catch { /* aislado */ }
     } else if (p.type === 4) { // PUBACK

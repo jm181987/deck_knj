@@ -1,5 +1,5 @@
 import {
-  appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync,
+  appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync,
   readdirSync, renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 
 export const DATA_FILES = [
   'config.json', 'state.json', 'ai-state.json', 'automation.json', 'obs.json',
+  'connections.json',
 ];
 
 const SECRET_PATTERNS = [
@@ -167,6 +168,9 @@ export class BackupStore {
       // Solo JSON válido entra al backup: restaurar basura no ayuda.
       try { JSON.parse(readFileSync(source, 'utf8')); } catch { continue; }
       copyFileSync(source, join(path, file));
+      if (['obs.json', 'connections.json'].includes(file)) {
+        try { chmodSync(join(path, file), 0o600); } catch { /* Windows */ }
+      }
       files.push(file);
     }
     const meta = { id, createdAt: now.toISOString(), reason: String(reason).slice(0, 80), files };
@@ -201,7 +205,7 @@ export class BackupStore {
       try { parsed = JSON.parse(readFileSync(source, 'utf8')); }
       catch { return { ok: false, error: `El backup trae ${file} corrupto; no se restauró nada.` }; }
       writeJsonAtomic(join(this.dataDir, file), parsed,
-        file === 'obs.json' ? { mode: 0o600 } : {});
+        ['obs.json', 'connections.json'].includes(file) ? { mode: 0o600 } : {});
       restored.push(file);
     }
     if (!restored.length) return { ok: false, error: 'Ese backup no trae datos.' };
@@ -233,7 +237,7 @@ export function recoverCorruptDataFiles(dataDir, { log = null } = {}) {
       if (!existsSync(candidate)) continue;
       try {
         const parsed = JSON.parse(readFileSync(candidate, 'utf8'));
-        writeJsonAtomic(path, parsed, file === 'obs.json' ? { mode: 0o600 } : {});
+        writeJsonAtomic(path, parsed, ['obs.json', 'connections.json'].includes(file) ? { mode: 0o600 } : {});
         from = backup.id;
         break;
       } catch { /* probar backup anterior */ }

@@ -63,6 +63,11 @@ export class HomeAssistant {
     this.cache = { at: 0, entities: null };
   }
   get configured() { return Boolean(this.config?.url && this.config?.token); }
+  setConfig(config) {
+    this.config = config;
+    this.cache = { at: 0, entities: null };
+    return this.status();
+  }
   status() {
     if (!this.config) {
       return { configured: false,
@@ -70,9 +75,10 @@ export class HomeAssistant {
     }
     if (!this.config.token) {
       return { configured: false, host: this.config.host,
-        error: 'Falta DECK_HA_TOKEN en el agente (token de larga duración de Home Assistant).' };
+        hasToken: false,
+        error: 'Falta el token de Home Assistant en el agente: cargalo en Conexiones o DECK_HA_TOKEN (token de larga duración).' };
     }
-    return { configured: true, host: this.config.host };
+    return { configured: true, host: this.config.host, hasToken: true };
   }
   async request(path, { method = 'GET', body = null } = {}) {
     if (!this.configured) return { ok: false, code: 'sin-configurar', error: this.status().error };
@@ -101,9 +107,15 @@ export class HomeAssistant {
     }
   }
   async health() {
+    const started = Date.now();
     const r = await this.request('/api/');
-    return { ...this.status(), ok: r.ok, error: r.ok ? null : r.error };
+    return { ...this.status(), ok: r.ok,
+      code: r.ok ? 'ok' : (r.code || 'error'),
+      error: r.ok ? null : r.error,
+      latencyMs: Date.now() - started,
+      checkedAt: new Date().toISOString() };
   }
+  async test() { return this.health(); }
   // Descubrimiento para el editor: elegir entidad sin tipear IDs a ciegas.
   async entities({ domain = null, refresh = false } = {}) {
     if (!refresh && this.cache.entities && Date.now() - this.cache.at < 30000) {

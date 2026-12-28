@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConfigStore, TEMPLATES, TEMPLATE_META } from './config.js';
@@ -13,12 +14,12 @@ import { ensureIcons } from './icons.js';
 import { qrAscii, qrSvg } from './qr.js';
 import { adbReverse, adbStatus, connectionUrls, primaryPairingUrl } from './connection.js';
 import { startMdns } from './mdns.js';
-import { AiStore, loadProviders, AI_ENV_VARS } from './ai.js';
+import { AiStore, AI_ENV_VARS } from './ai.js';
 import { AutomationStore, ruleView, AUTOMATION_ENV_VARS } from './automation.js';
-import { MqttClient, loadMqttConfig, MQTT_ENV_VARS } from './mqtt.js';
-import { HomeAssistant, loadHaConfig, HA_ENV_VARS } from './homeassistant.js';
+import { MqttClient, MQTT_ENV_VARS } from './mqtt.js';
+import { HomeAssistant, HA_ENV_VARS } from './homeassistant.js';
 import { StatsHistory } from './history.js';
-import { AutoUpdater, UpdateChecker, updateConfigFromEnv } from './update.js';
+import { AutoUpdater, UpdateChecker } from './update.js';
 import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
 import { ObsClient, ObsConfigStore, loadObsConfig, normalizeObsSettings,
@@ -26,12 +27,14 @@ import { ObsClient, ObsConfigStore, loadObsConfig, normalizeObsSettings,
 import { audioStatus, audioAction } from './audio.js';
 import { findPcAction, pcActionCatalog, runPcAction } from './pc-actions.js';
 import { localAiSessions, LOCAL_AI_ENV_VARS } from './local-ai.js';
-import { KnjStatus, loadKnjStatusConfig, KNJ_ENV_VARS } from './knj-status.js';
-import { Slack, loadSlackConfig, SLACK_ENV_VARS } from './slack.js';
+import { KnjStatus, KNJ_ENV_VARS } from './knj-status.js';
+import { Slack, SLACK_ENV_VARS } from './slack.js';
 import { loadAddons, addonWidgetDefs } from './addons.js';
 import { activeWindow, matchActivePage } from './active-window.js';
 import { AgentLog, BackupStore, check, installProcessGuards,
   listenWithFallback, recoverCorruptDataFiles, summarizeChecks } from './robustness.js';
+import { CONNECTION_SECTIONS, ConnectionsStore, normalizeConnectionSection,
+  resolveConnections } from './connections.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -41,7 +44,7 @@ import { AgentLog, BackupStore, check, installProcessGuards,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.21.0';
+export const VERSION = '0.22.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -78,7 +81,9 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   controlExec = null, processName = null,
   pingLookup = null, pingConnect = null, controlPlatform = process.platform,
   diagnosticsAudio = null, diagnosticsObs = null, demoMode = null,
-  activeWindowExec = null, slackFetch = null } = {}) {
+  activeWindowExec = null, slackFetch = null,
+  connectionsFetch = null, aiFetch = null, haFetch = null, knjFetch = null,
+  mqttTestTimeoutMs = 3000, mdnsImpl = null } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
@@ -93,19 +98,31 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   if (publicMode !== null) runtime.publicMode = publicMode;
   if (adminToken !== undefined) runtime.adminToken = adminToken;
   const auth = new AuthStore(dir, { adminToken: runtime.adminToken });
-  // IA: proveedores del entorno/config local; la clave nunca sale del agente.
+  // Conexiones desde el panel (v0.22.0): entorno > panel > config
+  // legacy > defecto, por campo. Los secretos nunca salen del agente.
+  const connectionsStore = new ConnectionsStore(dir, { log });
+  const defaultMqttClientId = `deck-knj-${randomBytes(4).toString('hex')}`;
+  let resolvedConnections = resolveConnections({
+    env, legacy: store.config, panel: connectionsStore.sections,
+    publicMode: runtime.publicMode, demoMode, defaultMqttClientId,
+  });
+  let demo = resolvedConnections.effective.system.demo;
+  let localAiDirOverrides = { ...resolvedConnections.effective.system.dirs };
+  runtime.mdns = resolvedConnections.effective.system.mdns && !runtime.publicMode;
+  const fetchFor = (specific) => specific || connectionsFetch || undefined;
   const ai = new AiStore(dir, {
-    providers: loadProviders(env, store.config.ai),
-    ratePerMin: Number(env.DECK_AI_RATE_PER_MIN) > 0 ? Number(env.DECK_AI_RATE_PER_MIN) : 20,
+    providers: resolvedConnections.effective.ai.providers,
+    ratePerMin: resolvedConnections.effective.ai.ratePerMin,
+    fetchImpl: fetchFor(aiFetch),
   });
   // Histórico de stats (última hora) y aviso de actualización.
   const history = new StatsHistory(dir);
   history.start(() => collectStats());
-  const updateCfg = updateConfigFromEnv(env);
   const updateChecker = new UpdateChecker({
     current: VERSION, fetchImpl: updateFetch,
-    enabled: updateCfg.enabled, intervalMs: updateCfg.intervalMs,
-    cacheMs: updateCfg.intervalMs,
+    enabled: resolvedConnections.effective.update.enabled,
+    intervalMs: resolvedConnections.effective.update.intervalMs,
+    cacheMs: resolvedConnections.effective.update.intervalMs,
   });
   const autoUpdater = new AutoUpdater({
     checker: updateChecker, current: VERSION,
@@ -134,17 +151,13 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     broadcast('config', { version: store.version, layout, deviceId }, affected);
   };
   // Automatización / casa (v0.8.0): claves solo en el agente.
-  const ha = new HomeAssistant(loadHaConfig(env, store.config.homeAssistant));
-  const mqtt = new MqttClient(loadMqttConfig(env, store.config.mqtt), {
+  const ha = new HomeAssistant(resolvedConnections.effective.homeAssistant,
+    { fetchImpl: fetchFor(haFetch) });
+  const mqtt = new MqttClient(resolvedConnections.effective.mqtt, {
     onMessage: (m) => broadcast('mqtt', m),
   });
-  const webhookHosts = [
-    ...String(env.DECK_WEBHOOK_HOSTS || '').split(','),
-    ...String(env.DECK_AI_WEBHOOK_HOSTS || '').split(','),
-    ...(store.config.webhookHosts || []),
-  ].map((h) => h.trim()).filter(Boolean);
   const automation = new AutomationStore(dir, {
-    webhookHosts,
+    webhookHosts: resolvedConnections.effective.webhooks.hosts,
     isPrivateHost,
     statsProvider: async () => {
       const stats = await collectStats();
@@ -170,10 +183,12 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Fase 7: OBS, audio local, sesiones IA locales y estado KNJ.
   const obsConfigStore = new ObsConfigStore(dir);
   const obs = new ObsClient(loadObsConfig(env, store.config.obs, obsConfigStore.settings));
-  const knjStatus = new KnjStatus(loadKnjStatusConfig(env, store.config.knj));
-  const slack = new Slack(loadSlackConfig(env), { fetchImpl: slackFetch });
-  // Demo pública (v0.20.0): sin datos reales, acciones bloqueadas.
-  const demo = demoMode ?? (env.DECK_DEMO === '1');
+  const knjStatus = new KnjStatus(resolvedConnections.effective.knj,
+    { fetchImpl: fetchFor(knjFetch) });
+  const slack = new Slack(resolvedConnections.effective.slack,
+    { fetchImpl: slackFetch || connectionsFetch || undefined });
+  // Demo pública: mutable desde conexiones; health/config/stats y las
+  // acciones leen esta variable en cada pedido.
   // Página automática por ventana activa: poll local cada 2 s.
   let activePageState = { window: null, pageIndex: null, error: null };
   let activePageTimer = null;
@@ -255,11 +270,351 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     return { layout: `device:${m[1]}`, deviceId: m[1] };
   };
 
+  // --- Conexiones desde el panel (v0.22.0) ---
+  let mdnsHandle = null;
+  let mdnsSyncEnabled = false;
+  const syncMdns = ({ explicit = false } = {}) => {
+    if (explicit) mdnsSyncEnabled = true;
+    const shouldRun = mdnsSyncEnabled && !runtime.publicMode
+      && resolvedConnections.effective.system.mdns && server.listening;
+    if (shouldRun && !mdnsHandle) {
+      try {
+        mdnsHandle = (mdnsImpl || startMdns)({
+          port: server.address()?.port || runtime.port,
+          log: (message) => log.info(message),
+        });
+      } catch (e) {
+        mdnsHandle = null;
+        log.warn('mDNS no disponible', { error: e.message });
+      }
+    } else if (!shouldRun && mdnsHandle) {
+      try { (mdnsHandle.stop || mdnsHandle.close)?.call(mdnsHandle); } catch { /* ya cerrado */ }
+      mdnsHandle = null;
+    }
+    return {
+      active: Boolean(mdnsHandle),
+      host: mdnsHandle?.host || null,
+      service: mdnsHandle?.service || '_deck-knj._tcp.local',
+    };
+  };
+  const refreshResolvedConnections = () => {
+    resolvedConnections = resolveConnections({
+      env, legacy: store.config, panel: connectionsStore.sections,
+      publicMode: runtime.publicMode, demoMode, defaultMqttClientId,
+    });
+    return resolvedConnections;
+  };
+  const connectionStatuses = (resolved = resolvedConnections) => {
+    const mqttStatus = mqtt.status();
+    delete mqttStatus.values;
+    const dirs = resolved.effective.system.dirs;
+    return {
+      ai: { ...ai.status(),
+        ...(resolved.configErrors.ai
+          ? { configError: resolved.configErrors.ai } : {}) },
+      homeAssistant: { ...ha.status(), url: resolved.connections.homeAssistant.url,
+        ...(resolved.configErrors.homeAssistant
+          ? { configError: resolved.configErrors.homeAssistant } : {}) },
+      mqtt: { ...mqttStatus,
+        url: resolved.connections.mqtt.url,
+        username: resolved.connections.mqtt.username,
+        clientId: resolved.connections.mqtt.clientId,
+        topics: [...resolved.connections.mqtt.topics],
+        ...(resolved.configErrors.mqtt
+          ? { configError: resolved.configErrors.mqtt } : {}) },
+      slack: slack.status(),
+      knj: { ...knjStatus.status(), url: resolved.connections.knj.url,
+        ...(resolved.configErrors.knj
+          ? { configError: resolved.configErrors.knj } : {}) },
+      webhooks: { configured: automation.webhookHosts.length > 0,
+        hosts: [...automation.webhookHosts],
+        ...(resolved.configErrors.webhooks
+          ? { configError: resolved.configErrors.webhooks } : {}) },
+      update: updateChecker.statusSnapshot(),
+      system: {
+        demo,
+        mdns: resolved.effective.system.mdns,
+        mdnsActive: Boolean(mdnsHandle),
+        mdnsAvailable: !runtime.publicMode,
+        local: !runtime.publicMode,
+        dirs: { ...dirs },
+        dirsFound: Object.fromEntries(Object.entries(dirs)
+          .map(([key, dirPath]) => [key, Boolean(dirPath && existsSync(dirPath))])),
+      },
+    };
+  };
+  const connectionsPayload = (resolved = resolvedConnections) => ({
+    ok: true,
+    connections: {
+      ai: resolved.connections.ai,
+      homeAssistant: resolved.connections.homeAssistant,
+      mqtt: { ...resolved.connections.mqtt,
+        configured: Boolean(mqtt.config), connected: mqtt.connected },
+      slack: resolved.connections.slack,
+      knj: resolved.connections.knj,
+      webhooks: resolved.connections.webhooks,
+      update: resolved.connections.update,
+      system: resolved.connections.system,
+    },
+    sources: resolved.sources,
+    envOverrides: resolved.envOverrides,
+    envOverridesBySection: resolved.envOverridesBySection,
+    publicMode: runtime.publicMode,
+    statuses: connectionStatuses(resolved),
+  });
+  const applyConnectionSection = (section, resolved = resolvedConnections, {
+    explicitMdns = false, startUpdate = false,
+  } = {}) => {
+    const effective = resolved.effective;
+    switch (section) {
+      case 'ai':
+        ai.setProviders(effective.ai.providers, effective.ai.ratePerMin);
+        break;
+      case 'homeAssistant':
+        ha.setConfig(effective.homeAssistant);
+        break;
+      case 'mqtt':
+        mqtt.setConfig(effective.mqtt, { start: true });
+        break;
+      case 'slack':
+        slack.setConfig(effective.slack);
+        break;
+      case 'knj':
+        knjStatus.setConfig(effective.knj);
+        break;
+      case 'webhooks':
+        automation.setWebhookHosts(effective.webhooks.hosts);
+        break;
+      case 'update':
+        updateChecker.configure({
+          enabled: effective.update.enabled,
+          intervalMs: effective.update.intervalMs,
+          ...(startUpdate ? { start: true } : {}),
+        });
+        break;
+      case 'system':
+        demo = effective.system.demo;
+        localAiDirOverrides = { ...effective.system.dirs };
+        runtime.mdns = effective.system.mdns && !runtime.publicMode;
+        syncMdns({ explicit: explicitMdns });
+        break;
+      default:
+        break;
+    }
+    return connectionStatuses(resolved)[section];
+  };
+  const applyAllConnections = () => {
+    for (const section of CONNECTION_SECTIONS) {
+      applyConnectionSection(section, resolvedConnections);
+    }
+  };
+  const testConnectionSection = async (section, resolved) => {
+    const effective = resolved.effective;
+    const checkedAt = new Date().toISOString();
+    switch (section) {
+      case 'ai': {
+        const providers = await ai.testProviders(effective.ai.providers);
+        const ok = providers.some((entry) => entry.ok);
+        return {
+          ok,
+          code: ok
+            ? (providers.every((entry) => entry.ok) ? 'ok' : 'parcial')
+            : (providers[0]?.code || 'sin-configurar'),
+          error: ok ? null
+            : (resolved.configErrors.ai
+              || providers.find((entry) => entry.error)?.error
+              || 'Sin proveedores de IA configurados'),
+          providers, checkedAt,
+        };
+      }
+      case 'homeAssistant':
+        return new HomeAssistant(effective.homeAssistant,
+          { fetchImpl: fetchFor(haFetch) }).test();
+      case 'mqtt':
+        return mqtt.test(effective.mqtt, { timeoutMs: mqttTestTimeoutMs });
+      case 'slack':
+        return new Slack(effective.slack,
+          { fetchImpl: slackFetch || connectionsFetch || undefined }).test();
+      case 'knj':
+        return new KnjStatus(effective.knj,
+          { fetchImpl: fetchFor(knjFetch) }).test();
+      case 'webhooks': {
+        const error = resolved.configErrors.webhooks;
+        return { ok: !error, code: error ? 'config' : 'ok', error,
+          hosts: [...effective.webhooks.hosts],
+          message: 'Hosts válidos; no se envió ningún webhook.', checkedAt };
+      }
+      case 'update': {
+        if (!effective.update.enabled) {
+          return { ok: true, code: 'desactivado', error: null,
+            enabled: false, intervalHours: effective.update.intervalHours,
+            latest: null, updateAvailable: false, checkedAt };
+        }
+        const checker = new UpdateChecker({
+          current: VERSION, fetchImpl: updateFetch, enabled: true,
+          intervalMs: effective.update.intervalMs,
+          cacheMs: effective.update.intervalMs,
+        });
+        const result = await checker.check({ force: true });
+        return { ok: !result.error, code: result.error ? 'error' : 'ok',
+          error: result.error, enabled: true,
+          intervalHours: effective.update.intervalHours,
+          latest: result.latest, updateAvailable: result.updateAvailable,
+          checkedAt: result.checkedAt || checkedAt };
+      }
+      case 'system': {
+        const dirs = effective.system.dirs;
+        const localAi = runtime.publicMode ? null : localAiSessions({
+          env, local: true, dirs,
+        });
+        return { ok: true, code: 'ok', error: null,
+          demo: effective.system.demo, mdns: effective.system.mdns,
+          mdnsActive: Boolean(mdnsHandle),
+          mdnsAvailable: !runtime.publicMode,
+          dirs: { ...dirs },
+          dirsFound: Object.fromEntries(Object.entries(dirs)
+            .map(([key, dirPath]) => [key, Boolean(dirPath && existsSync(dirPath))])),
+          localAi, checkedAt };
+      }
+      default:
+        return { ok: false, code: 'seccion', error: 'Sección desconocida', checkedAt };
+    }
+  };
+  const testAfterSave = async (section, resolved) => {
+    if (section === 'mqtt') {
+      return mqtt.config
+        ? mqtt.waitConnected(mqttTestTimeoutMs)
+        : { ok: false, configured: false, connected: false,
+            code: 'sin-configurar', error: mqtt.status().error,
+            latencyMs: null, checkedAt: new Date().toISOString() };
+    }
+    if (section === 'update') {
+      const status = updateChecker.statusSnapshot();
+      return { ok: true, code: 'aplicado', error: null,
+        enabled: status.enabled, intervalHours: status.intervalHours,
+        running: status.running, checkedAt: new Date().toISOString() };
+    }
+    return testConnectionSection(section, resolved);
+  };
+
   async function api(req, res, url) {
     const path = url.pathname;
     const method = req.method;
 
     if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ', version: VERSION, demo });
+
+    // Conexiones desde el panel (v0.22.0): solo admin. En público sin
+    // token admin y para dispositivos es 403 (no 401): la ruta existe,
+    // pero configurar conexiones no es cosa del panel del teléfono.
+    if (path === '/api/connections' || path.startsWith('/api/connections/')) {
+      if (!isAdmin(req)) {
+        const error = 'Solo admin puede ver o cambiar las conexiones';
+        return json(res, 403, { ok: false, error, errors: [error] });
+      }
+      if (path === '/api/connections') {
+        if (method !== 'GET') {
+          const error = 'Método no permitido para /api/connections';
+          return json(res, 405, { ok: false, error, errors: [error] });
+        }
+        return json(res, 200, connectionsPayload());
+      }
+      const match = path.match(/^\/api\/connections\/([a-zA-Z]+)(\/test)?$/);
+      if (!match || !CONNECTION_SECTIONS.includes(match[1])) {
+        const error = 'Sección de conexiones desconocida';
+        return json(res, 404, { ok: false, error, errors: [error] });
+      }
+      const section = match[1];
+      const isTest = Boolean(match[2]);
+      if (!isTest && method === 'GET') {
+        const payload = connectionsPayload();
+        return json(res, 200, { ...payload, section,
+          connection: payload.connections[section],
+          status: payload.statuses[section] });
+      }
+      if (!isTest && method === 'PUT') {
+        const body = await readBody(req);
+        if (!body) {
+          const errors = [`${section}: JSON inválido`];
+          return json(res, 400, { ok: false, error: errors.join(' '), errors });
+        }
+        const normalized = normalizeConnectionSection(section, body,
+          connectionsStore.get(section));
+        if (!normalized.ok) {
+          return json(res, 400, { ok: false,
+            error: normalized.errors.join(' '), errors: normalized.errors });
+        }
+        connectionsStore.set(section, normalized.value);
+        const resolved = refreshResolvedConnections();
+        applyConnectionSection(section, resolved, {
+          explicitMdns: section === 'system',
+          startUpdate: section === 'update',
+        });
+        const test = await testAfterSave(section, resolved);
+        log.info('Conexión configurada desde el panel', { section });
+        const payload = connectionsPayload(resolved);
+        return json(res, 200, { ...payload, saved: true, section,
+          connection: payload.connections[section],
+          status: payload.statuses[section], test });
+      }
+      if (isTest && method === 'POST') {
+        const body = await readBody(req);
+        if (!body) {
+          const errors = [`${section}: JSON inválido`];
+          return json(res, 400, { ok: false, error: errors.join(' '), errors });
+        }
+        const normalized = normalizeConnectionSection(section, body,
+          connectionsStore.get(section));
+        if (!normalized.ok) {
+          return json(res, 400, { ok: false,
+            error: normalized.errors.join(' '), errors: normalized.errors });
+        }
+        const candidate = resolveConnections({
+          env, legacy: store.config,
+          panel: { ...connectionsStore.sections, [section]: normalized.value },
+          publicMode: runtime.publicMode, demoMode, defaultMqttClientId,
+        });
+        const test = await testConnectionSection(section, candidate);
+        const payload = connectionsPayload(resolvedConnections);
+        const candidateConnections = {
+          ai: candidate.connections.ai,
+          homeAssistant: candidate.connections.homeAssistant,
+          mqtt: { ...candidate.connections.mqtt,
+            connected: section === 'mqtt' ? Boolean(test.connected) : mqtt.connected },
+          slack: candidate.connections.slack,
+          knj: candidate.connections.knj,
+          webhooks: candidate.connections.webhooks,
+          update: candidate.connections.update,
+          system: candidate.connections.system,
+        };
+        return json(res, 200, {
+          ok: Boolean(test.ok), saved: false, section,
+          connection: candidateConnections[section],
+          connections: candidateConnections,
+          sources: candidate.sources,
+          envOverrides: candidate.envOverrides,
+          envOverridesBySection: candidate.envOverridesBySection,
+          publicMode: runtime.publicMode,
+          status: payload.statuses[section],
+          statuses: payload.statuses,
+          test,
+        });
+      }
+      if (!isTest && method === 'DELETE') {
+        const deleted = connectionsStore.delete(section);
+        const resolved = refreshResolvedConnections();
+        applyConnectionSection(section, resolved, {
+          explicitMdns: section === 'system',
+          startUpdate: section === 'update',
+        });
+        log.info('Configuración de conexión del panel borrada', { section, deleted });
+        const payload = connectionsPayload(resolved);
+        return json(res, 200, { ...payload, deleted, section,
+          connection: payload.connections[section],
+          status: payload.statuses[section], test: null });
+      }
+      const error = 'Método no permitido para esta sección de conexiones';
+      return json(res, 405, { ok: false, error, errors: [error] });
+    }
 
     if (path === '/api/pair' && method === 'POST') {
       const body = await readBody(req);
@@ -523,6 +878,9 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       // Recargar en caliente: config, dispositivos, IA, reglas y OBS.
       try {
         store.reload(); auth.reload(); ai.reload(); automation.reload();
+        connectionsStore.reload();
+        refreshResolvedConnections();
+        applyAllConnections();
         obsConfigStore.reload();
         obs.setConfig(loadObsConfig(env, store.config.obs, obsConfigStore.settings));
       } catch (e) {
@@ -880,8 +1238,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         webhook: async (a) => {
           let parsed;
           try { parsed = new URL(a.url || ''); } catch { parsed = null; }
-          const allowedHosts = String(env.DECK_AI_WEBHOOK_HOSTS || '')
-            .split(',').map((h) => h.trim()).filter(Boolean);
+          const allowedHosts = automation.webhookHosts;
           if (!parsed || !['http:', 'https:'].includes(parsed.protocol)
               || (isPrivateHost(parsed.hostname) && !allowedHosts.includes(parsed.host))) {
             return { ok: false, error: 'Host de webhook no permitido.' };
@@ -905,7 +1262,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     if (path === '/api/automation/config-info' && method === 'GET') {
       if (!isAdmin(req)) return json(res, 401, { ok: false, error: 'Solo admin' });
       return json(res, 200, { ok: true,
-        mqtt: mqtt.status(), ha: ha.status(), webhookHosts,
+        mqtt: mqtt.status(), ha: ha.status(), webhookHosts: [...automation.webhookHosts],
         envVars: [...AUTOMATION_ENV_VARS, ...MQTT_ENV_VARS, ...HA_ENV_VARS]
           .map(([name, description]) => ({ name, description })) });
     }
@@ -1116,7 +1473,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       return json(res, status || 200, rest);
     }
     if (path === '/api/ai/local-sessions' && method === 'GET') {
-      const result = localAiSessions({ env, local: !runtime.publicMode });
+      const result = localAiSessions({ env, local: !runtime.publicMode,
+        dirs: localAiDirOverrides });
       return json(res, 200, { ok: result.ok, localAi: result });
     }
     if (path === '/api/knj/status' && method === 'GET') {
@@ -1164,10 +1522,21 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     });
   });
 
-  server.on('close', () => { obs.close(); updateChecker.stop(); });
+  server.on('listening', () => { if (mdnsSyncEnabled) syncMdns(); });
+  server.on('close', () => {
+    obs.close(); updateChecker.stop();
+    if (mdnsHandle) {
+      try { (mdnsHandle.stop || mdnsHandle.close)?.call(mdnsHandle); } catch { /* ya cerrado */ }
+      mdnsHandle = null;
+    }
+  });
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
     ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus,
-    log, backups, slack, demo, activePageState: () => activePageState };
+    log, backups, slack, connectionsStore, syncMdns,
+    applyConnectionSection, testConnectionSection,
+    get demo() { return demo; },
+    get resolvedConnections() { return resolvedConnections; },
+    activePageState: () => activePageState };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -1189,8 +1558,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.log(`  Panel/editor (${label}): ${u.url}   (editor: ${u.url}/editor)`);
       }
       if (runtime.mdns) {
-        const mdns = startMdns({ port: runtime.port, log: (m) => console.log(`  ${m}`) });
-        console.log(`  Descubrimiento: http://${mdns.host}:${runtime.port} (mDNS/Bonjour)`);
+        const mdns = agent.syncMdns({ explicit: true });
+        if (mdns.active) {
+          console.log(`  Descubrimiento: http://${mdns.host}:${runtime.port} (mDNS/Bonjour)`);
+        }
+      } else {
+        agent.syncMdns({ explicit: true });
       }
     }
     console.log(`  Código de pairing (un solo uso): ${auth.pairCode}`);

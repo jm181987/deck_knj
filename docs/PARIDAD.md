@@ -58,7 +58,8 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto; v0.21.0 editor por 8 pasos con una sección visible, buscador de ajustes, preview intacto y ajustes del widget solo al seleccionar (panel inferior en móvil); verificado headless 1440×900/1024×768/390×844 |
+| Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto; v0.22.0 editor por 9 pasos con una sección visible, buscador de ajustes, preview intacto y ajustes del widget solo al seleccionar (panel inferior en móvil); verificado headless 1440×900/1024×768/390×844 |
+| Configuración desde el panel | 🟡 | v0.22.0: Conexiones (HA/MQTT/Slack/KNJ/webhooks), IA proveedores/claves/límites/precios/rate, actualización, demo, mDNS y carpetas de sesiones desde el editor, guardar/probar/borrar sin reiniciar, secretos solo en agente 0600, env como override mostrado; solo admin. Sigue solo por entorno el arranque (puerto/host/data/public/token admin) y acciones app de config.json por seguridad; falta verificar contra servicios reales del dueño |
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop, eliminar módulo en preview/ajustes/Supr con deshacer y confirmación si tiene datos |
 | Redimensionar widgets | ✅ | Grilla fina por página/orientación (4×6, 6×8, 12×6 o a mano) y spans libres hasta 12×8, drag and drop y preview fiel |
@@ -104,8 +105,8 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Interfaz en 25 idiomas | 🟡 | v0.20.0: 25 idiomas de UI principal completos (337 claves; ar/he RTL); es/pt/en también widgets/plantillas, resto cae a español en textos de widget |
-| Demo en vivo pública | 🟡 | v0.20.0 modo demo `DECK_DEMO=1`: stats de ejemplo etiquetadas, banner DEMO y acciones reales bloqueadas; falta desplegar una demo pública |
+| Interfaz en 25 idiomas | 🟡 | v0.20.0: 25 idiomas de UI principal (337 claves base completas, ar/he RTL; v0.22.0 suma 92 claves de Conexiones en es/pt/en y el resto cae a español ahí); es/pt/en también widgets/plantillas |
+| Demo en vivo pública | 🟡 | v0.20.0 modo demo (v0.22.0 configurable desde el editor; `DECK_DEMO=1` override): stats de ejemplo etiquetadas, banner DEMO y acciones reales bloqueadas; falta desplegar una demo pública |
 | Add-ons de comunidad / widgets de terceros | 🟡 | v0.20.0 manifiestos JSON declarativos en data/addons/ (texto/link https/valor webhook, sin código arbitrario), paleta y editor; ver docs/ADDONS.md |
 | Documentación de usuario completa | 🟡 | README sí; guías por tema no |
 
