@@ -253,5 +253,5 @@ test('v0.20 empaquetado e iOS presentes y honestos', () => {
   }
   const iosReadme = readFileSync(new URL('../ios/README.md', import.meta.url), 'utf8');
   assert.match(iosReadme, /no fue compilado/);
-  assert.equal(WIDGETS.length, 178);
+  assert.equal(WIDGETS.length, 179);
 });

@@ -38,6 +38,8 @@ import { CONNECTION_SECTIONS, ConnectionsStore, normalizeConnectionSection,
 import { PcAccessStore, SearchJobs, browseDir, elevationInfo, fileMeta,
   levelAllows, listRoots, mimeFor, previewFile, resolvePcPath,
   systemSection } from './pc-access.js';
+import { LiveSampler, PC_LIVE_INTERVAL_MS, createPcLiveCollector }
+  from './pc-live.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -47,7 +49,7 @@ import { PcAccessStore, SearchJobs, browseDir, elevationInfo, fileMeta,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.24.0';
+export const VERSION = '0.25.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -86,7 +88,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   diagnosticsAudio = null, diagnosticsObs = null, demoMode = null,
   activeWindowExec = null, slackFetch = null,
   connectionsFetch = null, aiFetch = null, haFetch = null, knjFetch = null,
-  mqttTestTimeoutMs = 3000, mdnsImpl = null, pcExec = null, pcPlatform = process.platform } = {}) {
+  mqttTestTimeoutMs = 3000, mdnsImpl = null, pcExec = null, pcPlatform = process.platform,
+  pcLiveCollect = null, pcLiveIntervalMs = PC_LIVE_INTERVAL_MS } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
@@ -200,6 +203,21 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Fase 7: OBS, audio local, sesiones IA locales y estado KNJ.
   const obsConfigStore = new ObsConfigStore(dir);
   const obs = new ObsClient(loadObsConfig(env, store.config.obs, obsConfigStore.settings));
+  // Estado de la PC en vivo (v0.25.0): muestreador compartido, una
+  // muestra por segundo para todos los SSE; sin suscriptores se apaga.
+  const pcLive = new LiveSampler({
+    intervalMs: pcLiveIntervalMs,
+    collect: pcLiveCollect || createPcLiveCollector({
+      platform: pcPlatform,
+      ...(pcExec ? { execImpl: pcExec } : {}),
+      obs,
+      audioProvider: () => audioStatus({ local: true, platform: controlPlatform,
+        ...(controlExec ? { execImpl: controlExec } : {}) }),
+      activeWindowProvider: () => activeWindow({ local: true,
+        platform: controlPlatform,
+        execImpl: activeWindowExec || controlExec || undefined }),
+    }),
+  });
   const knjStatus = new KnjStatus(resolvedConnections.effective.knj,
     { fetchImpl: fetchFor(knjFetch) });
   const slack = new Slack(resolvedConnections.effective.slack,
@@ -619,6 +637,56 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         return true; // json() no devuelve valor: centinela de «ya respondí»
       };
       const resolvedPath = (raw) => resolvePcPath(raw, { platform: pcPlatform });
+      // Estado en vivo (v0.25.0): SSE 1 muestra/s del muestreador
+      // compartido. Mismo permiso que leer la PC; si el dueño revoca
+      // el nivel, el stream se corta en la muestra siguiente.
+      if (path === '/api/pc/live/status' && method === 'GET') {
+        const denied = needLevel('read', 'estado en vivo'); if (denied) return denied;
+        return json(res, 200, { ok: true, ...pcLive.status() });
+      }
+      if (path === '/api/pc/live/stream' && method === 'GET') {
+        const denied = needLevel('read', 'estado en vivo'); if (denied) return denied;
+        audit('estado-en-vivo', 'stream SSE 1/s', true);
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-store',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        const send = (event, data) => {
+          try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); }
+          catch { cleanup(); }
+        };
+        let unsubscribe = null;
+        const cleanup = () => {
+          if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+        };
+        send('hello', { ok: true, intervalMs: pcLive.intervalMs,
+          at: new Date().toISOString() });
+        unsubscribe = pcLive.subscribe((sample, error) => {
+          const stillAllowed = !runtime.publicMode && !demo
+            && (admin || (identity?.role === 'device'
+              && levelAllows(pcAccess.levelFor(identity.deviceId), 'read')));
+          if (!stillAllowed) {
+            audit('estado-en-vivo-cortado', 'permiso revocado o modo cambiado', false);
+            send('error', { ok: false, code: 'sin-permiso-dispositivo',
+              error: 'El permiso de lectura de la PC fue revocado.' });
+            cleanup();
+            try { res.end(); } catch { /* cerrado */ }
+            return;
+          }
+          if (res.writableLength > 1_000_000) { // cliente lento: no acumular
+            cleanup();
+            try { res.destroy(); } catch { /* cerrado */ }
+            return;
+          }
+          if (error) send('error', { ok: false, error: error.message });
+          else send('sample', sample);
+        });
+        req.on('close', cleanup);
+        res.on('close', cleanup);
+        return;
+      }
       if (path === '/api/pc/roots' && method === 'GET') {
         const denied = needLevel('read', 'raíces'); if (denied) return denied;
         return json(res, 200, { ok: true, roots: listRoots({ platform: pcPlatform }) });
@@ -1765,7 +1833,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
     ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus,
-    log, backups, slack, connectionsStore, pcAccess, syncMdns,
+    log, backups, slack, connectionsStore, pcAccess, pcLive, syncMdns,
     applyConnectionSection, testConnectionSection,
     get demo() { return demo; },
     get resolvedConnections() { return resolvedConnections; },

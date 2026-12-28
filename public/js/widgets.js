@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.24.0';
-import { t as tBase, locale } from './i18n.js?v=0.24.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.24.0';
+import { iconSvg } from './icons.js?v=0.25.0';
+import { t as tBase, locale } from './i18n.js?v=0.25.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.25.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -789,7 +789,7 @@ function pcExplorerWidget(icon, title, section) {
         <div class="btn-row"><button data-pc-open ${r?.canRead ? '' : 'disabled'}>${t('Abrir')}</button></div>`;
       const btn = el.querySelector('[data-pc-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-access.js?v=0.24.0').catch(() => null);
+        const mod = await import('./pc-access.js?v=0.25.0').catch(() => null);
         if (!mod?.openPcExplorer) { ctx.toast(t('No se pudo cargar el explorador')); return; }
         mod.openPcExplorer({ getToken: pcToken,
           initialPath: ctx.props.path || null, section,
@@ -798,6 +798,60 @@ function pcExplorerWidget(icon, title, section) {
     };
     draw();
     return Object.assign(() => {}, { stop: () => { alive = false; } });
+  } };
+}
+
+// Estado de la PC en vivo (v0.25.0): stream SSE 1/s compartido entre
+// widgets; pausa solo cuando el panel queda oculto (pc-live.js).
+function pcLiveWidget() {
+  return { mount(el, ctx) {
+    let alive = true;
+    let unsubscribe = null;
+    let lastState = 'connecting';
+    let lastDetail = null;
+    let lastSample = null;
+    let history = null;
+    const draw = () => {
+      if (!alive) return;
+      const s = lastSample;
+      const stateText = lastState === 'live' ? t('En vivo · 1 muestra/s')
+        : lastState === 'paused' ? t('Pausado')
+        : lastState === 'denied' ? (lastDetail || t('Sin permiso: el dueño lo activa en el editor → Permisos de la PC'))
+        : lastState === 'offline' ? t('Desconectado, reconectando…')
+        : t('Conectando…');
+      const pct = (v) => v == null ? '—' : `${Math.round(v)}%`;
+      const rateText = (v) => v == null ? '—'
+        : v > 1e6 ? `${(v / 1e6).toFixed(1)} MB/s` : `${Math.round(v / 1e3)} KB/s`;
+      const spark = history && history.series.cpu.length >= 2
+        ? sparklineSvg(history.series.cpu.map((v) => v ?? 0),
+            { label: t('CPU último minuto') }) : '';
+      el.innerHTML = `${head('◉', 'Estado de la PC en vivo')}
+        <div class="big mid">${s ? `CPU ${pct(s.cpu?.percent)}` : '—'}</div>
+        <div class="sub">${esc(stateText)}${s ? `<br>RAM ${pct(s.ram?.usedPercent)} · ↓ ${rateText(s.network?.rxRate)} · ↑ ${rateText(s.network?.txRate)}<br>${t('Última muestra')}: ${esc(new Date(s.at).toLocaleTimeString(locale()))}` : ''}</div>
+        ${spark}
+        <div class="btn-row"><button data-pc-live-open>${t('Ver en vivo')}</button></div>`;
+      const btn = el.querySelector('[data-pc-live-open]');
+      if (btn) btn.onclick = async () => {
+        const mod = await import('./pc-live.js?v=0.25.0').catch(() => null);
+        if (!mod?.openPcLive) { ctx.toast(t('No se pudo cargar el estado en vivo')); return; }
+        mod.openPcLive({ getToken: pcToken });
+      };
+    };
+    draw();
+    import('./pc-live.js?v=0.25.0').then((mod) => {
+      if (!alive || !mod?.subscribePcLive) return;
+      unsubscribe = mod.subscribePcLive(pcToken,
+        (sample, hist) => { lastSample = sample; history = hist; lastState = 'live'; draw(); },
+        (state, detail, sample, hist) => {
+          lastState = state; lastDetail = detail;
+          if (sample) lastSample = sample;
+          if (hist) history = hist;
+          draw();
+        });
+    }).catch(() => { lastState = 'offline'; draw(); });
+    return Object.assign(() => {}, { stop: () => {
+      alive = false; unsubscribe?.();
+    } });
   } };
 }
 
@@ -3711,5 +3765,6 @@ export const RENDERERS = {
   'pc-env': pcExplorerWidget('⚿', 'Variables de entorno', 'env'),
   'pc-logs': pcExplorerWidget('☰', 'Logs del sistema', 'logs'),
   'pc-registry': pcExplorerWidget('⬢', 'Registro de Windows', 'registry'),
+  'pc-live': pcLiveWidget(),
 
 };

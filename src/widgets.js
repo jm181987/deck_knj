@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (178 widgets; minSpan v0.23.0; lectura de PC v0.24.0).
+// Registro de widgets de Deck KNJ (179 widgets; minSpan v0.23.0; lectura de PC v0.24.0; estado en vivo v0.25.0).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -195,6 +195,7 @@ export const WIDGETS = [
   {"id": "pc-installed", "name": "Programas instalados", "category": "Esta PC / Servidor", "description": "Programas instalados en la PC según el sistema operativo.", "icon": "▦", "defaultSpan": "2x2", "props": []},
   {"id": "pc-env", "name": "Variables de entorno", "category": "Esta PC / Servidor", "description": "Entorno del agente; valores sensibles enmascarados salvo que el dueño los muestre.", "icon": "⚿", "defaultSpan": "2x2", "props": []},
   {"id": "pc-logs", "name": "Logs del sistema", "category": "Esta PC / Servidor", "description": "Eventos/logs recientes del sistema operativo, donde el SO lo permita.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-live", "name": "Estado de la PC en vivo", "category": "Esta PC / Servidor", "description": "CPU, RAM, red, disco, GPU, procesos y más, actualizados cada segundo por stream del agente. Tocá para ver la pantalla completa.", "icon": "◉", "defaultSpan": "2x2", "props": []},
   {"id": "pc-registry", "name": "Registro de Windows", "category": "Esta PC / Servidor", "description": "Registro de Windows en solo lectura (HKLM/HKCU…). Solo en Windows.", "icon": "⬢", "defaultSpan": "2x2", "props": [{"key": "key", "label": "Clave (ej. HKLM\\SOFTWARE)", "type": "text", "default": "HKLM\\SOFTWARE"}]},
 ];
 

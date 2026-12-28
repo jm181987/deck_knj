@@ -3285,3 +3285,33 @@ Object.assign(WIDGET_PHRASES.en, {
  'Agente sin elevar: lee lo que tu usuario puede leer.': 'Non-elevated agent: reads what your user can read.',
  'No se pudo cargar el explorador': 'Could not load the explorer',
 });
+
+// v0.25.0: estado de la PC en vivo (1 widget nuevo, 179 en total).
+Object.assign(WIDGET_I18N.pt, {
+ 'pc-live': { name: 'Estado do PC ao vivo', description: 'CPU, RAM, rede, disco, GPU, processos e mais, atualizados a cada segundo por stream do agente. Toque para ver a tela completa.' },
+});
+Object.assign(WIDGET_I18N.en, {
+ 'pc-live': { name: 'Live PC status', description: 'CPU, RAM, network, disk, GPU, processes and more, updated every second by the agent stream. Tap for the full screen.' },
+});
+Object.assign(WIDGET_PHRASES.pt, {
+ 'Estado de la PC en vivo': 'Estado do PC ao vivo',
+ 'En vivo · 1 muestra/s': 'Ao vivo · 1 amostra/s',
+ 'Pausado': 'Pausado',
+ 'Desconectado, reconectando…': 'Desconectado, reconectando…',
+ 'Conectando…': 'Conectando…',
+ 'Última muestra': 'Última amostra',
+ 'Ver en vivo': 'Ver ao vivo',
+ 'No se pudo cargar el estado en vivo': 'Não foi possível carregar o estado ao vivo',
+ 'CPU último minuto': 'CPU último minuto',
+});
+Object.assign(WIDGET_PHRASES.en, {
+ 'Estado de la PC en vivo': 'Live PC status',
+ 'En vivo · 1 muestra/s': 'Live · 1 sample/s',
+ 'Pausado': 'Paused',
+ 'Desconectado, reconectando…': 'Disconnected, reconnecting…',
+ 'Conectando…': 'Connecting…',
+ 'Última muestra': 'Last sample',
+ 'Ver en vivo': 'View live',
+ 'No se pudo cargar el estado en vivo': 'Could not load the live status',
+ 'CPU último minuto': 'CPU last minute',
+});

@@ -19,6 +19,32 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
 ## Qué trae
 
+### v0.25.0 — estado de la PC en tiempo real (1 muestra por segundo)
+Sí: ahora el status de la PC es en vivo de verdad. El agente local
+muestrea **una vez por segundo** (muestreador compartido: todos los
+teléfonos ven la misma muestra, no hay un polling por cliente) y empuja
+cada muestra por SSE (`GET /api/pc/live/stream`); sin suscriptores, el
+muestreo se apaga solo. Se ve: CPU total y por núcleo, RAM y swap,
+disco (uso + lectura/escritura), red subida/bajada por interfaz, GPU,
+temperatura y ventiladores si el SO los expone, batería, tiempo
+encendida, procesos top por CPU y por RAM, ventana activa, audio/
+volumen y OBS si está conectado. Las secciones caras (procesos en
+Windows/macOS, ventana activa, audio, OBS, GPU, batería) se refrescan
+cada 2-10 s dentro del colector; la muestra sale cada 1 s igual.
+
+Widget nuevo **«Estado de la PC en vivo»** (**179 widgets**): resumen
+con gráfica del último minuto y, al tocar «Ver en vivo», pantalla
+completa con tarjetas, semáforos, gráficas de las últimas 60 muestras,
+hora de la última muestra y estado conectado/desconectado. Pausa
+manual y automática cuando el panel queda oculto; reconexión
+automática con backoff. Mismo permiso por teléfono que la lectura de
+la PC (editor → Permisos de la PC); revocar el nivel corta el stream
+en la muestra siguiente. En servidor/Coolify y demo nunca hay stream
+del servidor. En el explorador, **Procesos** y **Logs** se
+auto-actualizan cada 1/2/5 s (configurable, con pausa, sin perder
+filtro ni scroll) y la carpeta abierta avisa si cambió.
+
+
 ### v0.24.0 — el agente lee lo que sea de tu PC (solo lectura)
 El agente **local** puede leer todo lo que tu usuario del sistema puede
 leer, sin límite artificial de carpetas: explorador completo (unidades y

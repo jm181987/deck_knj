@@ -65,13 +65,14 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 | Redimensionar widgets | ✅ | Grilla fina por página/orientación (4×6, 6×8, 12×6 o a mano) y spans libres hasta 12×8, drag and drop y preview fiel |
 | Plantillas | ✅ | 40 propias con aviso si pisan |
 | Todo entra en pantalla sin scroll y legible | 🟡 | v0.23.0: pisos legibles (fuente ≥13px, secundaria ≥11px, valor principal ≥18px sin ellipsis, botones ≥40px), interior adaptado al tamaño real del widget (compacto oculta secundarios y resume listas a ítems completos), paginación interna de páginas sobrecargadas en el panel («Nombre · 1/2») y aviso + «Dividir en páginas» + tamaño mínimo recomendado por widget en el editor; verificado por cálculo 172 widgets en minSpan y 40 plantillas paginadas a 360×740/390×844/844×390 sin partes ilegibles; falta verificar en teléfono real de Jorge |
+| Estado de la PC en vivo (extra Deck KNJ) | 🟡 | v0.25.0: stream SSE 1 muestra/s, muestreador compartido que se apaga sin suscriptores; CPU total/por núcleo, RAM/swap, disco uso+I/O, red por interfaz, GPU/temp/ventiladores, batería, uptime, procesos top, ventana activa, audio, OBS (secciones caras cacheadas 2-10 s); widget + pantalla completa con gráficas 60 muestras, semáforos, última muestra, pausa al ocultar y reconexión; permiso por teléfono, revocación corta, público/demo bloqueado; explorador procesos/logs auto-refresh 1/2/5 s con pausa y aviso de carpeta cambiada. Falta verificar en Windows real |
 | Lectura total de la PC (extra Deck KNJ) | 🟡 | v0.24.0: explorador completo solo lectura (raíces/unidades, cualquier carpeta legible por el usuario del SO, búsqueda acotada con progreso/cancelación, preview texto/imagen/PDF, descarga streaming), procesos/servicios/programas/entorno enmascarado/red/discos/logs/registro Windows solo lectura; niveles por teléfono en editor paso 8 + auditoría; público/demo bloqueado siempre; Windows instalador/bandeja con inicio elevado opcional y estado elevado visible. Falta verificar en Windows real elevado y sin elevar, y Linux/macOS reales |
 | Apariencia global/por página/por widget | ✅ | Acento, esquinas, densidad, fuente y superficie con preview en vivo |
 | Smart Stack (varios widgets en un slot) | ✅ | Rotación automática, tap/swipe, indicadores; se arma en ajustes |
 | Cambio automático de página por actividad | 🟡 | v0.20.0 reglas texto=página en editor, poll local 2 s, comandos fijos Win/Linux X11/macOS; Wayland sin portal se declara; falta verificar en cada SO real |
 | Notificaciones en el panel | ✅ | Toast + vibración por SSE y centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 178 en Deck KNJ v0.24.0 + add-ons)
+## Widgets (~170 en la referencia, 179 en Deck KNJ v0.25.0 + add-ons)
 
 | Familia | Estado | Nota |
 |---|---|---|

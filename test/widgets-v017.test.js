@@ -248,10 +248,10 @@ function ctxFor(def) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 25));
 
 test('v0.17.0: catálogo exacto 170, 65 nuevos, render pareado e i18n pt/en', () => {
-  assert.equal(WIDGETS.length, 178);
+  assert.equal(WIDGETS.length, 179);
   assert.equal(NEW_IDS.length, 65);
-  assert.equal(new Set(WIDGETS.map((w) => w.id)).size, 178);
-  assert.equal(Object.keys(RENDERERS).length, 179);
+  assert.equal(new Set(WIDGETS.map((w) => w.id)).size, 179);
+  assert.equal(Object.keys(RENDERERS).length, 180); // 179 + addon-widget
   for (const id of NEW_IDS) {
     assert.ok(WIDGET_IDS.has(id), `falta ${id}`);
     assert.equal(typeof RENDERERS[id]?.mount, 'function', `sin render ${id}`);
@@ -263,7 +263,7 @@ test('v0.17.0: catálogo exacto 170, 65 nuevos, render pareado e i18n pt/en', ()
   const byCategory = {};
   for (const w of WIDGETS) byCategory[w.category] = (byCategory[w.category] || 0) + 1;
   assert.deepEqual(byCategory, {
-    'Este dispositivo': 23, 'Esta PC / Servidor': 30, Tiempo: 17,
+    'Este dispositivo': 23, 'Esta PC / Servidor': 31, Tiempo: 17,
     Productividad: 27, 'Web y datos': 22, Control: 19, IA: 8,
     'Automatización / Casa': 18, KNJ: 6, 'Streaming / OBS': 8,
   });

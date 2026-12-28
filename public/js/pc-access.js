@@ -18,7 +18,7 @@
 // Textos con t() de i18n.js: la clave es la frase en español y si falta
 // traducción se muestra el español, así que la UI queda en español
 // hasta que se agreguen las claves a los diccionarios.
-import { t, locale } from './i18n.js?v=0.24.0';
+import { t, locale } from './i18n.js?v=0.25.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,6 +194,14 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     systemCache: new Map(),
     tab: SECTION_ALIASES[String(section || 'files').toLowerCase()] || 'files',
     closed: false,
+    // v0.25.0: auto-refresh de procesos/logs y aviso de carpeta.
+    systemRefreshSec: { processes: 2, logs: 2 },
+    systemPaused: false,
+    systemTimer: 0,
+    systemLoading: false,
+    folderSignature: '',
+    folderTimer: 0,
+    folderChanged: false,
   };
 
   const overlay = document.createElement('div');
@@ -235,6 +243,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
           <button type="submit" class="pcx-btn pcx-primary">${esc(t('Buscar'))}</button>
         </form>
         <div data-region="search-panel"></div>
+        <div data-region="folder-changed"></div>
         <div data-region="files-error"></div>
         <div class="pcx-split">
           <div class="pcx-listwrap">
@@ -259,6 +268,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
   const previewEl = q('[data-region="preview"]');
   const filesErrorEl = q('[data-region="files-error"]');
   const searchPanelEl = q('[data-region="search-panel"]');
+  const folderChangedEl = q('[data-region="folder-changed"]');
   const filesEl = q('[data-region="files"]');
   const systemEl = q('[data-region="system"]');
 
@@ -270,6 +280,8 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     if (state.closed) return;
     state.closed = true;
     clearTimeout(state.searchTimer);
+    clearTimeout(state.systemTimer);
+    clearTimeout(state.folderTimer);
     revokeObjectUrl();
     document.removeEventListener('keydown', onKeydown, true);
     overlay.remove();
@@ -333,6 +345,44 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
         <span class="pcx-entry-go" aria-hidden="true">${isDir(e) ? '›' : ''}</span>
       </button>`).join('');
   }
+  const folderSignatureOf = (data) => JSON.stringify([
+    data.path || '', data.total ?? null,
+    (Array.isArray(data.entries) ? data.entries : []).map((raw) => {
+      const e = normEntry(raw);
+      return [e.name, e.type, e.size ?? null, e.modifiedAt ?? null];
+    }),
+  ]);
+  function renderFolderChanged() {
+    folderChangedEl.innerHTML = state.folderChanged
+      ? `<div class="pcx-changed" role="status">🔄 ${esc(t('La carpeta cambió desde que la abriste.'))}
+          <button type="button" class="pcx-btn pcx-primary" data-act="refresh-files">${esc(t('Actualizar'))}</button>
+          <button type="button" class="pcx-btn" data-act="folder-changed-dismiss">${esc(t('Ignorar'))}</button>
+        </div>` : '';
+  }
+  // Cada 2 s se revisa la carpeta abierta (solo pestaña Archivos y
+  // panel visible): si cambió, se avisa sin pisar lista ni preview.
+  function scheduleFolderWatch() {
+    clearTimeout(state.folderTimer);
+    if (state.closed || !state.path) return;
+    state.folderTimer = setTimeout(async () => {
+      if (state.closed || state.tab !== 'files' || document.hidden
+        || !state.path || state.folderChanged) {
+        scheduleFolderWatch();
+        return;
+      }
+      const watchedPath = state.path;
+      try {
+        const data = await apiJson(getToken,
+          `/api/pc/browse?path=${encodeURIComponent(watchedPath)}`);
+        if (!state.closed && state.path === watchedPath
+          && folderSignatureOf(data) !== state.folderSignature) {
+          state.folderChanged = true;
+          renderFolderChanged();
+        }
+      } catch { /* un fallo transitorio no avisa */ }
+      scheduleFolderWatch();
+    }, 2000);
+  }
   async function browse(path) {
     filesErrorEl.innerHTML = '';
     listEl.innerHTML = `<p class="pcx-muted pcx-empty">${esc(t('Leyendo carpeta…'))}</p>`;
@@ -344,6 +394,10 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       state.path = data.path || path;
       state.parent = data.parent ?? null;
       state.entries = (Array.isArray(data.entries) ? data.entries : []).map(normEntry);
+      state.folderSignature = folderSignatureOf(data);
+      state.folderChanged = false;
+      renderFolderChanged();
+      scheduleFolderWatch();
       pathInput.value = state.path;
       q('[data-act="up"]').disabled = !state.parent;
       renderRoots();
@@ -568,7 +622,19 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
         return `<td title="${esc(text)}">${esc(text)}</td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
-  async function loadSystem(sectionId, { force = false, key = '' } = {}) {
+  function scheduleSystemRefresh(sectionId) {
+    clearTimeout(state.systemTimer);
+    const sec = state.systemRefreshSec[sectionId] || 0;
+    if (state.closed || state.systemPaused || !sec
+      || !['processes', 'logs'].includes(sectionId)) return;
+    state.systemTimer = setTimeout(() => {
+      if (state.closed || state.tab !== sectionId || state.systemPaused) return;
+      if (document.hidden) { scheduleSystemRefresh(sectionId); return; }
+      loadSystem(sectionId, { force: true, auto: true });
+    }, sec * 1000);
+  }
+  async function loadSystem(sectionId, { force = false, key = '', auto = false } = {}) {
+    if (state.systemLoading && auto) { scheduleSystemRefresh(sectionId); return; }
     const tab = TABS.find((x) => x.id === sectionId);
     const isWindows = /win/i.test(String(state.status?.platform || ''));
     if (sectionId === 'registry' && state.status?.platform && !isWindows) {
@@ -579,21 +645,35 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     const cacheKey = sectionId === 'registry' ? `registry:${key}` : sectionId;
     if (!force && state.systemCache.has(cacheKey)) {
       renderSystem(sectionId, state.systemCache.get(cacheKey), key);
+      scheduleSystemRefresh(sectionId);
       return;
     }
-    systemEl.innerHTML = `<p class="pcx-muted pcx-empty">${esc(t('Leyendo'))} ${esc(t(tab.label).toLowerCase())}…</p>`;
+    // Auto-refresh sin perder filtro ni posición de la tabla.
+    const keepFilter = auto
+      ? systemEl.querySelector('[data-region="system-filter"]')?.value || '' : '';
+    const keepScroll = auto
+      ? systemEl.querySelector('.pcx-tablewrap')?.scrollTop || 0 : 0;
+    if (!auto) {
+      systemEl.innerHTML = `<p class="pcx-muted pcx-empty">${esc(t('Leyendo'))} ${esc(t(tab.label).toLowerCase())}…</p>`;
+    }
+    state.systemLoading = true;
     try {
       const qs = sectionId === 'registry' && key ? `?key=${encodeURIComponent(key)}` : '';
       const data = await apiJson(getToken, `/api/pc/system/${sectionId}${qs}`,
         { allowOkFalse: true });
       if (state.closed || state.tab !== sectionId) return;
       state.systemCache.set(cacheKey, data);
-      renderSystem(sectionId, data, key);
+      renderSystem(sectionId, data, key, { filter: keepFilter, scroll: keepScroll });
     } catch (err) {
-      if (!state.closed && state.tab === sectionId) systemEl.innerHTML = errorHtml(err);
+      if (!state.closed && state.tab === sectionId && !auto) {
+        systemEl.innerHTML = errorHtml(err);
+      }
+    } finally {
+      state.systemLoading = false;
+      if (state.tab === sectionId) scheduleSystemRefresh(sectionId);
     }
   }
-  function renderSystem(sectionId, data, key) {
+  function renderSystem(sectionId, data, key, keep = {}) {
     const tab = TABS.find((x) => x.id === sectionId);
     const items = Array.isArray(data.items) ? data.items : null;
     systemEl.innerHTML = `
@@ -604,6 +684,17 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
         ${items ? `<input class="pcx-filter" data-region="system-filter" type="search"
           autocomplete="off" placeholder="${esc(t('Filtrar…'))}"
           aria-label="${esc(t('Filtrar'))}">` : ''}
+        ${['processes', 'logs'].includes(sectionId) ? `
+        <span class="pcx-live-controls">
+          <label>${esc(t('Auto-actualizar'))}
+            <select data-region="system-refresh-sec" aria-label="${esc(t('Auto-actualizar cada'))}">
+              ${[1, 2, 5].map((sec) => `<option value="${sec}"${
+                (state.systemRefreshSec[sectionId] || 2) === sec ? ' selected' : ''}>${sec} s</option>`).join('')}
+              <option value="0"${!state.systemRefreshSec[sectionId] ? ' selected' : ''}>${esc(t('No'))}</option>
+            </select></label>
+          <button type="button" class="pcx-btn" data-act="system-pause">${
+            state.systemPaused ? esc(t('Seguir')) : esc(t('Pausar'))}</button>
+        </span>` : ''}
         <button type="button" class="pcx-btn" data-act="system-refresh">↻ ${esc(t('Actualizar'))}</button>
       </div>
       ${sectionId === 'registry' ? `
@@ -617,7 +708,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       ${data.note ? `<div class="pcx-banner">${esc(data.note)}</div>` : ''}
       ${data.error ? errorHtml(new PcError(data.error, { hint: data.hint || '', code: data.code || '' })) : ''}
       <div class="pcx-system-body" data-region="system-body">
-        ${items ? renderSystemTable(items, '') : ''}
+        ${items ? renderSystemTable(items, (keep.filter || '').trim().toLowerCase()) : ''}
         ${data.text ? `<pre class="pcx-pre pcx-pre-tall" data-region="system-text"></pre>` : ''}
         ${!items && !data.text && !data.error
           ? `<p class="pcx-muted pcx-empty">${esc(t('Sin datos.'))}</p>` : ''}
@@ -626,6 +717,21 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       systemEl.querySelector('[data-region="system-text"]').textContent = data.text;
     }
     const filterEl = systemEl.querySelector('[data-region="system-filter"]');
+    if (filterEl && keep.filter) filterEl.value = keep.filter;
+    const tableWrap = systemEl.querySelector('.pcx-tablewrap');
+    if (tableWrap && keep.scroll) tableWrap.scrollTop = keep.scroll;
+    systemEl.querySelector('[data-region="system-refresh-sec"]')
+      ?.addEventListener('change', (e) => {
+        state.systemRefreshSec[sectionId] = Number(e.target.value) || 0;
+        scheduleSystemRefresh(sectionId);
+      });
+    systemEl.querySelector('[data-act="system-pause"]')
+      ?.addEventListener('click', () => {
+        state.systemPaused = !state.systemPaused;
+        if (state.systemPaused) clearTimeout(state.systemTimer);
+        renderSystem(sectionId, data, key, keep);
+        scheduleSystemRefresh(sectionId);
+      });
     filterEl?.addEventListener('input', () => {
       const body = systemEl.querySelector('[data-region="system-body"]');
       if (body && items) body.innerHTML = renderSystemTable(items, filterEl.value.trim().toLowerCase());
@@ -640,6 +746,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       });
   }
   function switchTab(tabId) {
+    clearTimeout(state.systemTimer);
     state.tab = tabId;
     overlay.querySelectorAll('.pcx-tab').forEach((el) =>
       el.setAttribute('aria-selected', String(el.dataset.tab === tabId)));
@@ -674,6 +781,18 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     else if (act === 'up' && state.parent) browse(state.parent);
     else if (act === 'go') { const p = pathInput.value.trim(); if (p) browse(p); }
     else if (act === 'refresh-files') { if (state.path) browse(state.path); }
+    else if (act === 'folder-changed-dismiss') {
+      state.folderChanged = false;
+      renderFolderChanged();
+      // Aceptar el estado actual como nueva referencia para no
+      // volver a avisar por el mismo cambio.
+      const watchedPath = state.path;
+      apiJson(getToken, `/api/pc/browse?path=${encodeURIComponent(watchedPath)}`)
+        .then((data) => {
+          if (state.path === watchedPath) state.folderSignature = folderSignatureOf(data);
+        }).catch(() => {})
+        .finally(() => scheduleFolderWatch());
+    }
     else if (act === 'download') downloadPreview();
     else if (act === 'search-cancel') cancelSearch();
     else if (act === 'search-close') {
