@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (172 widgets; minSpan v0.23.0).
+// Registro de widgets de Deck KNJ (178 widgets; minSpan v0.23.0; lectura de PC v0.24.0).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -189,6 +189,13 @@ export const WIDGETS = [
   {"id": "slack-mentions", "name": "Slack", "category": "Productividad", "description": "Menciones y últimos mensajes de tu canal de Slack (token del dueño en el agente).", "icon": "#", "defaultSpan": "2x2", "props": [{"key": "channel", "label": "Canal (vacío = el del agente)", "type": "text"}]},
   {"id": "sensors-detail", "name": "Sensores y GPU", "category": "Esta PC / Servidor", "description": "Zonas térmicas, hwmon y GPU AMD/Intel/NVIDIA que el SO exponga.", "icon": "♨", "defaultSpan": "2x2", "props": []},
   {"id": "knj-release", "name": "Versión Deck KNJ", "category": "KNJ", "description": "Versión instalada, última release y actualización disponible.", "icon": "⬢", "defaultSpan": "2x1", "props": []},
+  // ---- v0.24.0: lectura total de la PC (solo agente local) ----
+  {"id": "pc-explorer", "name": "Explorador de la PC", "category": "Esta PC / Servidor", "description": "Navegá cualquier carpeta de la PC, buscá, previsualizá y descargá. Solo lectura; el dueño activa el permiso por teléfono.", "icon": "▤", "defaultSpan": "2x2", "props": [{"key": "path", "label": "Carpeta inicial (vacío = raíces)", "type": "text"}]},
+  {"id": "pc-processes-detail", "name": "Procesos detalle", "category": "Esta PC / Servidor", "description": "Todos los procesos de la PC con usuario, CPU, memoria y comando. Solo lectura.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-installed", "name": "Programas instalados", "category": "Esta PC / Servidor", "description": "Programas instalados en la PC según el sistema operativo.", "icon": "▦", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-env", "name": "Variables de entorno", "category": "Esta PC / Servidor", "description": "Entorno del agente; valores sensibles enmascarados salvo que el dueño los muestre.", "icon": "⚿", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-logs", "name": "Logs del sistema", "category": "Esta PC / Servidor", "description": "Eventos/logs recientes del sistema operativo, donde el SO lo permita.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-registry", "name": "Registro de Windows", "category": "Esta PC / Servidor", "description": "Registro de Windows en solo lectura (HKLM/HKCU…). Solo en Windows.", "icon": "⬢", "defaultSpan": "2x2", "props": [{"key": "key", "label": "Clave (ej. HKLM\\SOFTWARE)", "type": "text", "default": "HKLM\\SOFTWARE"}]},
 ];
 
 // Tamaño mínimo recomendado para que se lea sin cortarse (v0.23.0):

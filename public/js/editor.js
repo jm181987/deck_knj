@@ -1,13 +1,13 @@
-import { RENDERERS } from './widgets.js?v=0.23.0';
+import { RENDERERS } from './widgets.js?v=0.24.0';
 import { applyGrid, applySpan, parseSpan, GRID_PRESETS, gridFor,
   paginateWidgets, pageReadability, panelGridBox, readableRows, splitPage }
-  from './grid.js?v=0.23.0';
+  from './grid.js?v=0.24.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.23.0';
-import { iconSvg } from './icons.js?v=0.23.0';
+  widgetHasUserData } from './reorder.js?v=0.24.0';
+import { iconSvg } from './icons.js?v=0.24.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.23.0';
-import { createConnectionsUI } from './connections.js?v=0.23.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.24.0';
+import { createConnectionsUI } from './connections.js?v=0.24.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -31,7 +31,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.23.0').then((m) => {
+import('./i18n-widgets.js?v=0.24.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -105,6 +105,21 @@ async function saveConfig() {
   }
 }
 
+
+// Permisos de la PC (v0.24.0): niveles por teléfono + auditoría.
+let pcPermissionsMounted = false;
+async function loadPcPermissions() {
+  const el = $('#pc-permissions-mount');
+  if (!el) return;
+  const mod = await import('./pc-access.js?v=0.24.0').catch(() => null);
+  if (!mod?.mountPcPermissions) {
+    el.innerHTML = '<p class="muted small">No se pudo cargar el módulo de permisos.</p>';
+    return;
+  }
+  pcPermissionsMounted = true;
+  mod.mountPcPermissions(el, { getToken: () => adminToken });
+}
+
 async function load() {
   const w = await api('/api/widgets');
   const cfg = await api(`/api/config?layout=${encodeURIComponent(currentLayout)}`);
@@ -124,6 +139,7 @@ async function load() {
   const cat = await api('/api/actions/catalog').catch(() => null);
   if (cat?.ok) actionCatalog = cat.actions;
   connectionsUI.load();
+  loadPcPermissions();
   loadObsConfig();
   loadAutomation();
   loadOnboarding();
@@ -1099,6 +1115,9 @@ const EDITOR_SECTIONS = {
   connections: { es: 'Conexiones', pt: 'Conexões', en: 'Connections',
     help: { es: 'Casa, mensajes y servicios externos, configurados desde acá sin tocar variables.', pt: 'Casa, mensagens e serviços externos, configurados daqui sem mexer em variáveis.', en: 'Home, messaging and external services, configured here without touching variables.' },
     keys: 'conexiones home assistant mqtt slack knj webhook token casa broker canal' },
+  pc: { es: 'Permisos de la PC', pt: 'Permissões do PC', en: 'PC permissions',
+    help: { es: 'Qué puede leer cada teléfono de esta PC: archivos, procesos, servicios, logs y registro. Solo lectura, con auditoría.', pt: 'O que cada telefone pode ler deste PC: arquivos, processos, serviços, logs e registro. Só leitura, com auditoria.', en: 'What each phone can read from this PC: files, processes, services, logs and registry. Read-only, audited.' },
+    keys: 'permisos pc archivos explorador leer descarga procesos servicios programas entorno logs registro administrador elevado auditoria files explorer read download registry admin' },
   ai: { es: 'IA', pt: 'IA', en: 'AI',
     help: { es: 'Proveedores, claves, cuotas y precios de IA. Las claves quedan solo en tu agente.', pt: 'Provedores, chaves, cotas e preços de IA. As chaves ficam só no seu agente.', en: 'AI providers, keys, quotas and prices. Keys stay only in your agent.' },
     keys: 'ia ai proveedor clave api modelo cuota precio limite chat' },
@@ -1139,7 +1158,8 @@ function showEditorSection(id) {
 function initEditorNav() {
   drawEditorNav(); showEditorSection(editorSection);
   document.querySelectorAll('[data-editor-section]').forEach((btn) => {
-    btn.onclick = () => showEditorSection(btn.dataset.editorSection);
+    btn.onclick = () => { showEditorSection(btn.dataset.editorSection);
+      if (btn.dataset.editorSection === 'pc') loadPcPermissions(); };
   });
   $('#go-connections')?.addEventListener('click', () => showEditorSection('connections'));
   $('#settings-close')?.addEventListener('click', () => {
@@ -1166,6 +1186,9 @@ function initEditorNav() {
     { section: 'connections', target: 'connection-webhooks',
       label: { es: 'Webhooks salientes', pt: 'Webhooks de saída', en: 'Outgoing webhooks' },
       keys: 'webhook hosts permitidos post reglas' },
+    { section: 'pc', target: 'pc-permissions',
+      label: { es: 'Permisos de la PC / explorador de archivos', pt: 'Permissões do PC / explorador de arquivos', en: 'PC permissions / file explorer' },
+      keys: 'permisos pc archivos explorador leer descarga registro logs procesos servicios administrador elevado' },
     { section: 'ai', target: 'connection-ai',
       label: { es: 'Proveedores de IA', pt: 'Provedores de IA', en: 'AI providers' },
       keys: 'ia ai proveedor clave api key modelo cuota precio limite' },

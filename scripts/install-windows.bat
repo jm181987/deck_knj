@@ -42,6 +42,33 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo Listo: Deck KNJ corriendo en esta PC.
+echo Listo: Deck KNJ corriendo en esta PC (modo normal, permisos de tu usuario).
+echo.
+echo Opcional: iniciar Deck KNJ como administrador al iniciar sesion.
+echo Asi el agente puede leer todo el equipo: archivos de otros usuarios,
+echo servicios, logs y registro protegidos. Windows pedira confirmacion
+echo (UAC) una sola vez ahora, no en cada arranque. Esta sesion sigue en
+echo modo normal; el cambio rige desde el proximo inicio de sesion y se
+echo puede quitar desde el menu de la bandeja del sistema.
+echo Si decis que no, todo sigue como hasta hoy.
+choice /C SN /T 60 /D N /M "Activar inicio como administrador"
+if errorlevel 2 goto :noelevated
+if not exist "%DEST%\scripts\elevated-windows.ps1" goto :elevatedmissing
+powershell -NoProfile -ExecutionPolicy Bypass -File "%DEST%\scripts\elevated-windows.ps1" -Action Create -Root "%DEST%"
+if errorlevel 1 goto :elevatedfailed
+echo Listo: al iniciar sesion, Deck KNJ arrancara como administrador.
+echo Para quitarlo: menu de la bandeja del sistema, "Quitar inicio como administrador".
+echo Inicio como administrador activado >> "%LOG%"
+goto :noelevated
+:elevatedfailed
+echo No se activo el inicio como administrador (error o UAC cancelado).
+echo Deck KNJ sigue en modo normal.
+echo Inicio como administrador NO activado >> "%LOG%"
+goto :noelevated
+:elevatedmissing
+echo ERROR: falta scripts\elevated-windows.ps1 en el paquete; no se puede activar.
+echo Deck KNJ sigue en modo normal.
+echo Falta elevated-windows.ps1 en el paquete >> "%LOG%"
+:noelevated
 start http://localhost:8766/editor
 pause

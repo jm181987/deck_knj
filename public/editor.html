@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b14">
 <title>Deck KNJ — Editor</title>
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="/css/app.css?v=0.23.0">
+<link rel="stylesheet" href="/css/app.css?v=0.24.0">
 </head>
 <body class="editor-body">
 <header class="editor-top">
@@ -33,8 +33,9 @@
         <button class="editor-nav-btn" data-editor-section="obs" aria-pressed="false"><span class="editor-nav-num">5</span><span data-nav-label="obs">OBS</span></button>
         <button class="editor-nav-btn" data-editor-section="automation" aria-pressed="false"><span class="editor-nav-num">6</span><span data-nav-label="automation">Automatización</span></button>
         <button class="editor-nav-btn" data-editor-section="connections" aria-pressed="false"><span class="editor-nav-num">7</span><span data-nav-label="connections">Conexiones</span></button>
-        <button class="editor-nav-btn" data-editor-section="ai" aria-pressed="false"><span class="editor-nav-num">8</span><span data-nav-label="ai">IA</span></button>
-        <button class="editor-nav-btn" data-editor-section="system" aria-pressed="false"><span class="editor-nav-num">9</span><span data-nav-label="system">Actualización y diagnóstico</span></button>
+        <button class="editor-nav-btn" data-editor-section="pc" aria-pressed="false"><span class="editor-nav-num">8</span><span data-nav-label="pc">Permisos de la PC</span></button>
+        <button class="editor-nav-btn" data-editor-section="ai" aria-pressed="false"><span class="editor-nav-num">9</span><span data-nav-label="ai">IA</span></button>
+        <button class="editor-nav-btn" data-editor-section="system" aria-pressed="false"><span class="editor-nav-num">10</span><span data-nav-label="system">Actualización y diagnóstico</span></button>
     </nav>
     <div class="editor-panes">
       <section class="editor-pane" data-editor-pane="pages">
@@ -168,8 +169,15 @@
         <section class="panel-box connection-card" id="connection-knj" tabindex="-1"><div data-connection-mount="knj"><p class="muted small">Cargando…</p></div></section>
         <section class="panel-box connection-card" id="connection-webhooks" tabindex="-1"><div data-connection-mount="webhooks"><p class="muted small">Cargando…</p></div></section>
       </section>
+      <section class="editor-pane" data-editor-pane="pc" hidden>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">8</span> <span data-pane-label="pc">Permisos de la PC</span></h2><p class="muted small" data-pane-help="pc">Qué puede leer cada teléfono de esta PC: archivos, procesos, servicios, logs y registro. Solo lectura, con auditoría.</p></div>
+        <section class="panel-box pc-box" id="pc-permissions" tabindex="-1">
+          <h2>Permisos de la PC</h2>
+          <div id="pc-permissions-mount"><p class="muted small">Cargando…</p></div>
+        </section>
+      </section>
       <section class="editor-pane" data-editor-pane="ai" hidden>
-        <div class="editor-pane-head"><h2><span class="editor-pane-num">8</span> <span data-pane-label="ai">IA</span></h2><p class="muted small" data-pane-help="ai">Proveedores, claves, cuotas y precios de IA. Las claves quedan solo en tu agente.</p></div>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">9</span> <span data-pane-label="ai">IA</span></h2><p class="muted small" data-pane-help="ai">Proveedores, claves, cuotas y precios de IA. Las claves quedan solo en tu agente.</p></div>
     <div data-connection-global="ai"></div>
     <section class="panel-box ai-box connection-card" id="connection-ai" tabindex="-1">
       <h2 data-i18n="IA: proveedores y claves">IA: proveedores y claves</h2>
@@ -177,7 +185,7 @@
     </section>
       </section>
       <section class="editor-pane" data-editor-pane="system" hidden>
-        <div class="editor-pane-head"><h2><span class="editor-pane-num">9</span> <span data-pane-label="system">Actualización y diagnóstico</span></h2><p class="muted small" data-pane-help="system">Versión, prueba completa, backups y exportar tu configuración.</p></div>
+        <div class="editor-pane-head"><h2><span class="editor-pane-num">10</span> <span data-pane-label="system">Actualización y diagnóstico</span></h2><p class="muted small" data-pane-help="system">Versión, prueba completa, backups y exportar tu configuración.</p></div>
     <div data-connection-global="system"></div>
     <section class="panel-box update-box connection-card" id="connection-update" tabindex="-1">
       <h2 data-i18n="Actualización">Actualización</h2>
@@ -261,6 +269,6 @@
   </aside>
 </main>
 
-<script type="module" src="/js/editor.js?v=0.23.0"></script>
+<script type="module" src="/js/editor.js?v=0.24.0"></script>
 </body>
 </html>

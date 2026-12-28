@@ -58,19 +58,20 @@ Estados: ✅ hecho · 🟡 parcial · ⬜ falta
 
 | Capacidad | Estado | Nota |
 |---|---|---|
-| Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto; v0.22.0 editor por 9 pasos con una sección visible, buscador de ajustes, preview intacto y ajustes del widget solo al seleccionar (panel inferior en móvil); verificado headless 1440×900/1024×768/390×844 |
+| Editor en navegador con vista previa en vivo | ✅ | Teléfono realista, vertical/horizontal, escala por alto; v0.22.0 editor por 10 pasos con una sección visible, buscador de ajustes, preview intacto y ajustes del widget solo al seleccionar (panel inferior en móvil); verificado headless 1440×900/1024×768/390×844 |
 | Configuración desde el panel | 🟡 | v0.22.0: Conexiones (HA/MQTT/Slack/KNJ/webhooks), IA proveedores/claves/límites/precios/rate, actualización, demo, mDNS y carpetas de sesiones desde el editor, guardar/probar/borrar sin reiniciar, secretos solo en agente 0600, env como override mostrado; solo admin. Sigue solo por entorno el arranque (puerto/host/data/public/token admin) y acciones app de config.json por seguridad; falta verificar contra servicios reales del dueño |
 | Páginas múltiples, swipe y puntos | ✅ | |
 | Agregar/quitar/reordenar widgets | ✅ | Drag and drop, eliminar módulo en preview/ajustes/Supr con deshacer y confirmación si tiene datos |
 | Redimensionar widgets | ✅ | Grilla fina por página/orientación (4×6, 6×8, 12×6 o a mano) y spans libres hasta 12×8, drag and drop y preview fiel |
 | Plantillas | ✅ | 40 propias con aviso si pisan |
 | Todo entra en pantalla sin scroll y legible | 🟡 | v0.23.0: pisos legibles (fuente ≥13px, secundaria ≥11px, valor principal ≥18px sin ellipsis, botones ≥40px), interior adaptado al tamaño real del widget (compacto oculta secundarios y resume listas a ítems completos), paginación interna de páginas sobrecargadas en el panel («Nombre · 1/2») y aviso + «Dividir en páginas» + tamaño mínimo recomendado por widget en el editor; verificado por cálculo 172 widgets en minSpan y 40 plantillas paginadas a 360×740/390×844/844×390 sin partes ilegibles; falta verificar en teléfono real de Jorge |
+| Lectura total de la PC (extra Deck KNJ) | 🟡 | v0.24.0: explorador completo solo lectura (raíces/unidades, cualquier carpeta legible por el usuario del SO, búsqueda acotada con progreso/cancelación, preview texto/imagen/PDF, descarga streaming), procesos/servicios/programas/entorno enmascarado/red/discos/logs/registro Windows solo lectura; niveles por teléfono en editor paso 8 + auditoría; público/demo bloqueado siempre; Windows instalador/bandeja con inicio elevado opcional y estado elevado visible. Falta verificar en Windows real elevado y sin elevar, y Linux/macOS reales |
 | Apariencia global/por página/por widget | ✅ | Acento, esquinas, densidad, fuente y superficie con preview en vivo |
 | Smart Stack (varios widgets en un slot) | ✅ | Rotación automática, tap/swipe, indicadores; se arma en ajustes |
 | Cambio automático de página por actividad | 🟡 | v0.20.0 reglas texto=página en editor, poll local 2 s, comandos fijos Win/Linux X11/macOS; Wayland sin portal se declara; falta verificar en cada SO real |
 | Notificaciones en el panel | ✅ | Toast + vibración por SSE y centro persistente con leído/no leído |
 
-## Widgets (~170 en la referencia, 172 en Deck KNJ v0.20.0 + add-ons)
+## Widgets (~170 en la referencia, 178 en Deck KNJ v0.24.0 + add-ons)
 
 | Familia | Estado | Nota |
 |---|---|---|

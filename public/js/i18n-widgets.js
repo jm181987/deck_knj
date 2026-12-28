@@ -3225,3 +3225,63 @@ Object.assign(WIDGET_PHRASES.en, {
     'Forecast: not enough data · reset {fecha}',
   'límite en ~{n} días': 'limit in ~{n} days',
 });
+
+// v0.24.0: lectura total de la PC (6 widgets nuevos).
+Object.assign(WIDGET_I18N.pt, {
+ 'pc-explorer': { name: 'Explorador do PC', description: 'Navegue por qualquer pasta do PC, busque, pré-visualize e baixe. Só leitura; o dono ativa a permissão por telefone.' },
+ 'pc-processes-detail': { name: 'Processos em detalhe', description: 'Todos os processos do PC com usuário, CPU, memória e comando. Só leitura.' },
+ 'pc-installed': { name: 'Programas instalados', description: 'Programas instalados no PC segundo o sistema operacional.' },
+ 'pc-env': { name: 'Variáveis de ambiente', description: 'Ambiente do agente; valores sensíveis mascarados salvo se o dono os mostrar.' },
+ 'pc-logs': { name: 'Logs do sistema', description: 'Eventos/logs recentes do sistema operacional, onde o SO permitir.' },
+ 'pc-registry': { name: 'Registro do Windows', description: 'Registro do Windows em só leitura (HKLM/HKCU…). Só no Windows.' },
+});
+Object.assign(WIDGET_I18N.en, {
+ 'pc-explorer': { name: 'PC explorer', description: 'Browse any folder on the PC, search, preview and download. Read-only; the owner enables permission per phone.' },
+ 'pc-processes-detail': { name: 'Processes in detail', description: 'Every process on the PC with user, CPU, memory and command. Read-only.' },
+ 'pc-installed': { name: 'Installed programs', description: 'Programs installed on the PC according to the operating system.' },
+ 'pc-env': { name: 'Environment variables', description: 'Agent environment; sensitive values masked unless the owner shows them.' },
+ 'pc-logs': { name: 'System logs', description: 'Recent operating system events/logs, where the OS allows it.' },
+ 'pc-registry': { name: 'Windows registry', description: 'Windows registry, read-only (HKLM/HKCU…). Windows only.' },
+});
+Object.assign(PROP_LABEL_I18N.pt, {
+ 'Carpeta inicial (vacío = raíces)': 'Pasta inicial (vazio = raízes)',
+ 'Clave (ej. HKLM\\SOFTWARE)': 'Chave (ex. HKLM\\SOFTWARE)',
+});
+Object.assign(PROP_LABEL_I18N.en, {
+ 'Carpeta inicial (vacío = raíces)': 'Start folder (empty = roots)',
+ 'Clave (ej. HKLM\\SOFTWARE)': 'Key (e.g. HKLM\\SOFTWARE)',
+});
+Object.assign(WIDGET_PHRASES.pt, {
+ 'Explorador de la PC': 'Explorador do PC',
+ 'Procesos detalle': 'Processos em detalhe',
+ 'Programas instalados': 'Programas instalados',
+ 'Variables de entorno': 'Variáveis de ambiente',
+ 'Logs del sistema': 'Logs do sistema',
+ 'Registro de Windows': 'Registro do Windows',
+ 'Sin respuesta del agente': 'Sem resposta do agente',
+ 'Bloqueado en este modo': 'Bloqueado neste modo',
+ 'Dueño: lectura y descarga totales': 'Dono: leitura e download totais',
+ 'Lectura total + descarga': 'Leitura total + download',
+ 'Solo lectura total': 'Só leitura total',
+ 'Sin permiso: el dueño lo activa en el editor → Permisos de la PC': 'Sem permissão: o dono ativa no editor → Permissões do PC',
+ 'Agente elevado: lee también lo protegido del sistema.': 'Agente elevado: lê também o protegido do sistema.',
+ 'Agente sin elevar: lee lo que tu usuario puede leer.': 'Agente sem elevar: lê o que seu usuário pode ler.',
+ 'No se pudo cargar el explorador': 'Não foi possível carregar o explorador',
+});
+Object.assign(WIDGET_PHRASES.en, {
+ 'Explorador de la PC': 'PC explorer',
+ 'Procesos detalle': 'Processes in detail',
+ 'Programas instalados': 'Installed programs',
+ 'Variables de entorno': 'Environment variables',
+ 'Logs del sistema': 'System logs',
+ 'Registro de Windows': 'Windows registry',
+ 'Sin respuesta del agente': 'No response from the agent',
+ 'Bloqueado en este modo': 'Blocked in this mode',
+ 'Dueño: lectura y descarga totales': 'Owner: full read and download',
+ 'Lectura total + descarga': 'Full read + download',
+ 'Solo lectura total': 'Full read-only',
+ 'Sin permiso: el dueño lo activa en el editor → Permisos de la PC': 'No permission: the owner enables it in the editor → PC permissions',
+ 'Agente elevado: lee también lo protegido del sistema.': 'Elevated agent: also reads protected system areas.',
+ 'Agente sin elevar: lee lo que tu usuario puede leer.': 'Non-elevated agent: reads what your user can read.',
+ 'No se pudo cargar el explorador': 'Could not load the explorer',
+});

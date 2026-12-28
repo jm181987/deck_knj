@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.23.0';
-import { t as tBase, locale } from './i18n.js?v=0.23.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.23.0';
+import { iconSvg } from './icons.js?v=0.24.0';
+import { t as tBase, locale } from './i18n.js?v=0.24.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.24.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -758,6 +758,48 @@ const latLon = (ctx) => ({ lat: num(ctx.props.lat, -30.9053), lon: num(ctx.props
 const cleanDomain = (value, fallback = 'knjpro.site') =>
   String(value || fallback).trim().toLowerCase()
     .replace(/^https?:\/\//, '').split('/')[0].replace(/[^a-z0-9.-]/g, '') || fallback;
+
+
+// Lectura total de la PC (v0.24.0): el widget muestra el nivel de
+// permiso de este teléfono y abre el explorador completo (overlay).
+// En servidor/demo el agente lo bloquea y acá se dice tal cual.
+const pcToken = () => {
+  try {
+    return localStorage.getItem('deck-token')
+      || localStorage.getItem('deck-admin-token');
+  } catch { return null; }
+};
+function pcExplorerWidget(icon, title, section) {
+  return { mount(el, ctx) {
+    let alive = true;
+    const draw = async () => {
+      const r = await ctx.api('/api/pc/status').catch(() => null);
+      if (!alive) return;
+      const levelText = !r?.ok ? t('Sin respuesta del agente')
+        : r.blocked ? (r.elevationHint || t('Bloqueado en este modo'))
+        : r.level === 'admin' ? t('Dueño: lectura y descarga totales')
+        : r.level === 'download' ? t('Lectura total + descarga')
+        : r.level === 'read' ? t('Solo lectura total')
+        : t('Sin permiso: el dueño lo activa en el editor → Permisos de la PC');
+      el.innerHTML = `${head(icon, title)}
+        <div class="sub">${esc(levelText)}</div>
+        ${r?.ok && !r.blocked ? `<div class="sub">${r.elevated
+          ? t('Agente elevado: lee también lo protegido del sistema.')
+          : t('Agente sin elevar: lee lo que tu usuario puede leer.')}</div>` : ''}
+        <div class="btn-row"><button data-pc-open ${r?.canRead ? '' : 'disabled'}>${t('Abrir')}</button></div>`;
+      const btn = el.querySelector('[data-pc-open]');
+      if (btn) btn.onclick = async () => {
+        const mod = await import('./pc-access.js?v=0.24.0').catch(() => null);
+        if (!mod?.openPcExplorer) { ctx.toast(t('No se pudo cargar el explorador')); return; }
+        mod.openPcExplorer({ getToken: pcToken,
+          initialPath: ctx.props.path || null, section,
+          registryKey: ctx.props.key || null });
+      };
+    };
+    draw();
+    return Object.assign(() => {}, { stop: () => { alive = false; } });
+  } };
+}
 
 export const RENDERERS = {
   clock: {
@@ -3662,4 +3704,12 @@ export const RENDERERS = {
       ${available ? `<br><b>${t('Actualización disponible')}</b>` : latest ? `<br>${t('Estás al día')}` : ''}
       ${r.url ? `<br><a href="${esc(r.url)}" target="_blank" rel="noopener">${t('Ver release')}</a>` : ''}</div>`;
   }, 3600),
+  // ---- v0.24.0: lectura total de la PC (solo agente local) ----
+  'pc-explorer': pcExplorerWidget('▤', 'Explorador de la PC', null),
+  'pc-processes-detail': pcExplorerWidget('☰', 'Procesos detalle', 'processes'),
+  'pc-installed': pcExplorerWidget('▦', 'Programas instalados', 'installed'),
+  'pc-env': pcExplorerWidget('⚿', 'Variables de entorno', 'env'),
+  'pc-logs': pcExplorerWidget('☰', 'Logs del sistema', 'logs'),
+  'pc-registry': pcExplorerWidget('⬢', 'Registro de Windows', 'registry'),
+
 };

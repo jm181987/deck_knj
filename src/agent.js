@@ -1,8 +1,8 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { dirname, extname, join, normalize } from 'node:path';
+import { basename, dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ConfigStore, TEMPLATES, TEMPLATE_META } from './config.js';
 import { AuthStore, isLoopback, safeEqual } from './auth.js';
@@ -35,6 +35,9 @@ import { AgentLog, BackupStore, check, installProcessGuards,
   listenWithFallback, recoverCorruptDataFiles, summarizeChecks } from './robustness.js';
 import { CONNECTION_SECTIONS, ConnectionsStore, normalizeConnectionSection,
   resolveConnections } from './connections.js';
+import { PcAccessStore, SearchJobs, browseDir, elevationInfo, fileMeta,
+  levelAllows, listRoots, mimeFor, previewFile, resolvePcPath,
+  systemSection } from './pc-access.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -44,7 +47,7 @@ import { CONNECTION_SECTIONS, ConnectionsStore, normalizeConnectionSection,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -83,7 +86,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   diagnosticsAudio = null, diagnosticsObs = null, demoMode = null,
   activeWindowExec = null, slackFetch = null,
   connectionsFetch = null, aiFetch = null, haFetch = null, knjFetch = null,
-  mqttTestTimeoutMs = 3000, mdnsImpl = null } = {}) {
+  mqttTestTimeoutMs = 3000, mdnsImpl = null, pcExec = null, pcPlatform = process.platform } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
@@ -101,6 +104,20 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Conexiones desde el panel (v0.22.0): entorno > panel > config
   // legacy > defecto, por campo. Los secretos nunca salen del agente.
   const connectionsStore = new ConnectionsStore(dir, { log });
+  // Lectura total de la PC (v0.24.0): niveles por dispositivo +
+  // auditoría. Solo agente local; en público/demo nunca se lee disco.
+  const pcAccess = new PcAccessStore(dir);
+  const pcSearch = new SearchJobs();
+  let pcElevationPromise = null;
+  const pcElevation = () => {
+    if (!pcElevationPromise) {
+      pcElevationPromise = Promise.resolve(elevationInfo({
+        platform: pcPlatform, ...(pcExec ? { execImpl: pcExec } : {}),
+      })).catch((e) => ({ elevated: null, platform: pcPlatform,
+        hint: `No se pudo detectar elevación: ${e.message}` }));
+    }
+    return pcElevationPromise;
+  };
   const defaultMqttClientId = `deck-knj-${randomBytes(4).toString('hex')}`;
   let resolvedConnections = resolveConnections({
     env, legacy: store.config, panel: connectionsStore.sections,
@@ -503,6 +520,210 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
 
     if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ', version: VERSION, demo });
 
+    // --- Lectura total de la PC (v0.24.0) ---
+    // El agente local puede leer lo que el usuario del SO puede leer
+    // (y más si corre elevado). Cada teléfono tiene su nivel
+    // (none/read/download) que el dueño activa en el editor; todo
+    // queda auditado. En modo público (Coolify) y en demo NUNCA se
+    // lee el disco del servidor. Solo lectura: no hay borrar/editar.
+    if (path === '/api/pc' || path.startsWith('/api/pc/')) {
+      const identity = identityOf(req);
+      const admin = isAdmin(req);
+      const blocked = runtime.publicMode
+        ? { code: 'publico', error: 'En modo público (servidor/Coolify) nunca hay acceso a archivos del servidor. Instalá el agente en tu PC para leer tu equipo.' }
+        : demo
+          ? { code: 'demo', error: 'En modo demo no se leen archivos reales. Desactivá la demo en el editor → Actualización y diagnóstico.' }
+          : null;
+      const level = admin ? 'admin'
+        : identity?.role === 'device' ? pcAccess.levelFor(identity.deviceId) : 'none';
+      const who = admin ? 'admin (dueño)'
+        : identity?.role === 'device'
+          ? (auth.device(identity.deviceId)?.name || identity.deviceId)
+          : 'sin pairing';
+      const audit = (action, target, ok, detail = null) => {
+        try {
+          pcAccess.record({ who, deviceId: identity?.deviceId || null,
+            action, target: String(target ?? ''), ok: Boolean(ok), detail });
+        } catch { /* la auditoría nunca rompe la lectura */ }
+      };
+      const pcStatus = async () => {
+        const elev = blocked ? { elevated: null, hint: blocked.error }
+          : await pcElevation();
+        return { ok: true, publicMode: runtime.publicMode, demo,
+          blocked: blocked?.code || null, platform: pcPlatform,
+          elevated: elev.elevated ?? null,
+          elevationHint: elev.hint || null, user: elev.user || null,
+          level, canRead: !blocked && (admin || levelAllows(level, 'read')),
+          canDownload: !blocked && (admin || levelAllows(level, 'download')) };
+      };
+      if (path === '/api/pc/status' && method === 'GET') {
+        if (!admin && identity?.role !== 'device') {
+          return json(res, 401, { ok: false, error: 'Falta pairing/token' });
+        }
+        return json(res, 200, await pcStatus());
+      }
+      if (path === '/api/pc/permissions' && method === 'GET') {
+        if (!admin) return json(res, 403, { ok: false, error: 'Solo el dueño (admin) ve y cambia los permisos de la PC' });
+        const status = await pcStatus();
+        return json(res, 200, { ...status,
+          showEnvValues: Boolean(pcAccess.showEnvValues),
+          devices: auth.listDevices().map((d) => ({ ...d,
+            level: pcAccess.levelFor(d.id) })),
+          audit: pcAccess.audit(100) });
+      }
+      if (path === '/api/pc/permissions/settings' && method === 'PUT') {
+        if (!admin) return json(res, 403, { ok: false, error: 'Solo admin' });
+        if (blocked) return json(res, 403, { ok: false, ...blocked });
+        const body = await readBody(req);
+        if (!body || typeof body.showEnvValues !== 'boolean') {
+          return json(res, 400, { ok: false, error: 'Falta showEnvValues (true/false)' });
+        }
+        pcAccess.setShowEnvValues(body.showEnvValues);
+        audit('permisos-entorno', body.showEnvValues ? 'mostrar valores' : 'enmascarar valores', true);
+        return json(res, 200, { ok: true, showEnvValues: pcAccess.showEnvValues });
+      }
+      const permMatch = path.match(/^\/api\/pc\/permissions\/([a-zA-Z0-9_-]+)$/);
+      if (permMatch && method === 'PUT') {
+        if (!admin) return json(res, 403, { ok: false, error: 'Solo admin' });
+        if (blocked) return json(res, 403, { ok: false, ...blocked });
+        if (!auth.hasDevice(permMatch[1])) {
+          return json(res, 404, { ok: false, error: 'Ese dispositivo no existe (¿fue revocado?).' });
+        }
+        const body = await readBody(req);
+        const result = pcAccess.setLevel(permMatch[1], body?.level);
+        if (!result.ok) return json(res, 400, result);
+        audit('permisos', `${auth.device(permMatch[1])?.name || permMatch[1]} → ${body.level}`, true);
+        log.info('Permiso de lectura de PC cambiado', { deviceId: permMatch[1], level: body.level });
+        return json(res, 200, { ok: true, deviceId: permMatch[1], level: body.level });
+      }
+      if (path === '/api/pc/audit' && method === 'GET') {
+        if (!admin) return json(res, 403, { ok: false, error: 'Solo admin' });
+        return json(res, 200, { ok: true, audit: pcAccess.audit(200) });
+      }
+      // De acá en adelante: lectura real. Bloqueos duros primero.
+      if (blocked) {
+        audit('bloqueado', path, false, blocked.code);
+        return json(res, 403, { ok: false, ...blocked });
+      }
+      if (!admin && identity?.role !== 'device') {
+        return json(res, 401, { ok: false, error: 'Falta pairing/token' });
+      }
+      const needLevel = (need, target) => {
+        if (admin || levelAllows(level, need)) return null;
+        const error = need === 'download'
+          ? 'Este teléfono tiene solo lectura: la descarga está desactivada. El dueño la activa en el editor → Permisos de la PC.'
+          : 'Este teléfono no tiene permiso de lectura de la PC. El dueño lo activa en el editor → Permisos de la PC.';
+        audit(need === 'download' ? 'descarga-denegada' : 'lectura-denegada', target, false);
+        json(res, 403, { ok: false, code: 'sin-permiso-dispositivo', error,
+          hint: 'Editor → paso «Permisos de la PC» → nivel del dispositivo.' });
+        return true; // json() no devuelve valor: centinela de «ya respondí»
+      };
+      const resolvedPath = (raw) => resolvePcPath(raw, { platform: pcPlatform });
+      if (path === '/api/pc/roots' && method === 'GET') {
+        const denied = needLevel('read', 'raíces'); if (denied) return denied;
+        return json(res, 200, { ok: true, roots: listRoots({ platform: pcPlatform }) });
+      }
+      if (path === '/api/pc/browse' && method === 'GET') {
+        const denied = needLevel('read', url.searchParams.get('path')); if (denied) return denied;
+        const target = resolvedPath(url.searchParams.get('path'));
+        if (!target.ok) return json(res, target.status || 400, target);
+        const result = await browseDir(target.path);
+        audit('explorar', target.path, result.ok, result.error || null);
+        const parent = dirname(target.path) === target.path ? null : dirname(target.path);
+        return json(res, result.ok ? 200 : (result.status || 400),
+          { ...result, parent });
+      }
+      if (path === '/api/pc/meta' && method === 'GET') {
+        const denied = needLevel('read', url.searchParams.get('path')); if (denied) return denied;
+        const target = resolvedPath(url.searchParams.get('path'));
+        if (!target.ok) return json(res, target.status || 400, target);
+        const result = await fileMeta(target.path);
+        audit('metadatos', target.path, result.ok, result.error || null);
+        return json(res, result.ok ? 200 : (result.status || 400), result);
+      }
+      if (path === '/api/pc/preview' && method === 'GET') {
+        const denied = needLevel('read', url.searchParams.get('path')); if (denied) return denied;
+        const target = resolvedPath(url.searchParams.get('path'));
+        if (!target.ok) return json(res, target.status || 400, target);
+        const result = await previewFile(target.path);
+        audit('previsualizar', target.path, result.ok, result.error || null);
+        return json(res, result.ok ? 200 : (result.status || 400), result);
+      }
+      if (path === '/api/pc/file' && method === 'GET') {
+        const download = url.searchParams.get('download') === '1';
+        const denied = needLevel(download ? 'download' : 'read',
+          url.searchParams.get('path'));
+        if (denied) return denied;
+        const target = resolvedPath(url.searchParams.get('path'));
+        if (!target.ok) return json(res, target.status || 400, target);
+        let info;
+        try { info = await stat(target.path); } catch (e) {
+          const meta = await fileMeta(target.path);
+          audit(download ? 'descargar' : 'abrir', target.path, false, e.code || e.message);
+          return json(res, meta.status || 404, meta.ok
+            ? { ok: false, error: e.message } : meta);
+        }
+        if (!info.isFile()) {
+          audit(download ? 'descargar' : 'abrir', target.path, false, 'no es archivo');
+          return json(res, 400, { ok: false, error: 'Eso no es un archivo (es una carpeta u otro tipo).' });
+        }
+        const name = basename(target.path);
+        audit(download ? 'descargar' : 'abrir', target.path, true, `${info.size} bytes`);
+        res.writeHead(200, {
+          'Content-Type': mimeFor(target.path),
+          'Content-Length': info.size,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(name)}`,
+        });
+        const stream = createReadStream(target.path);
+        stream.on('error', () => { try { res.destroy(); } catch { /* cerrado */ } });
+        req.on('close', () => stream.destroy());
+        stream.pipe(res);
+        return;
+      }
+      if (path === '/api/pc/search' && method === 'POST') {
+        const denied = needLevel('read', 'buscar'); if (denied) return denied;
+        const body = await readBody(req);
+        if (!body?.query || !String(body.query).trim()) {
+          return json(res, 400, { ok: false, error: 'Falta el texto a buscar (query).' });
+        }
+        const target = resolvedPath(body.root);
+        if (!target.ok) return json(res, target.status || 400, target);
+        const job = pcSearch.start({ root: target.path, query: String(body.query) });
+        if (!job.ok) {
+          audit('buscar', `${body.query} en ${target.path}`, false, job.error || null);
+          return json(res, job.status || 400, job);
+        }
+        audit('buscar', `${body.query} en ${target.path}`, true);
+        return json(res, 200, { ok: true, job });
+      }
+      const searchMatch = path.match(/^\/api\/pc\/search\/([a-zA-Z0-9_-]+)(\/cancel)?$/);
+      if (searchMatch && ((method === 'GET' && !searchMatch[2])
+          || (method === 'POST' && searchMatch[2]))) {
+        const denied = needLevel('read', 'buscar'); if (denied) return denied;
+        const job = searchMatch[2] ? pcSearch.cancel(searchMatch[1])
+          : pcSearch.get(searchMatch[1]);
+        if (!job) return json(res, 404, { ok: false, error: 'Búsqueda desconocida o ya vencida.' });
+        return json(res, 200, { ok: true, job });
+      }
+      const systemMatch = path.match(/^\/api\/pc\/system\/([a-z]+)$/);
+      if (systemMatch && method === 'GET') {
+        const denied = needLevel('read', systemMatch[1]); if (denied) return denied;
+        const result = await systemSection(systemMatch[1], {
+          platform: pcPlatform,
+          ...(pcExec ? { execImpl: pcExec } : {}),
+          env: env && Object.keys(env).length ? env : process.env,
+          showEnvValues: Boolean(pcAccess.showEnvValues),
+          registryKey: url.searchParams.get('key') || undefined,
+        });
+        audit('sistema', systemMatch[1], result.ok, result.error || null);
+        return json(res, 200, result);
+      }
+      return json(res, 404, { ok: false, error: 'Ruta de PC desconocida' });
+    }
+
+
     // Conexiones desde el panel (v0.22.0): solo admin. En público sin
     // token admin y para dispositivos es 403 (no 401): la ruta existe,
     // pero configurar conexiones no es cosa del panel del teléfono.
@@ -730,6 +951,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         store.deleteLayout(deviceMatch[1]);
         ai.deleteOwnerData(deviceMatch[1]);
         automation.forgetDevice(deviceMatch[1]);
+        pcAccess.forgetDevice(deviceMatch[1]);
         log.warn('Dispositivo borrado con sus datos', { deviceId: deviceMatch[1] });
       }
       return json(res, 200, { ok: revoked });
@@ -838,6 +1060,17 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
           `Último backup ${latestBackup.createdAt} (${latestBackup.files.length} archivo(s)).`)
         : check('backup', 'Backup local', 'warn', 'Todavía no hay backup.',
           'Tocá «Crear backup ahora» en Diagnóstico y backup.'));
+      // Lectura de la PC (v0.24.0): nivel por teléfono y elevación.
+      if (runtime.publicMode || demo) {
+        checks.push(check('pc-access', 'Permisos de la PC', 'info',
+          'Bloqueada en servidor/demo: nunca se leen archivos del servidor.'));
+      } else {
+        const elev = await pcElevation();
+        const withAccess = devices.filter((d) => pcAccess.levelFor(d.id) !== 'none').length;
+        checks.push(check('pc-access', 'Permisos de la PC', 'ok',
+          `${withAccess}/${devices.length} teléfono(s) con lectura de la PC · agente ${elev.elevated ? 'elevado (lee también lo protegido)' : 'sin elevar (lee lo de tu usuario)'}.`,
+          elev.elevated ? null : 'Para leer lo protegido del sistema: editor → Permisos de la PC, o iniciá el agente como administrador.'));
+      }
       const errors24 = log.errorCount();
       checks.push(errors24
         ? check('logs', 'Errores recientes', 'warn',
@@ -878,7 +1111,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       // Recargar en caliente: config, dispositivos, IA, reglas y OBS.
       try {
         store.reload(); auth.reload(); ai.reload(); automation.reload();
-        connectionsStore.reload();
+        connectionsStore.reload(); pcAccess.reload();
         refreshResolvedConnections();
         applyAllConnections();
         obsConfigStore.reload();
@@ -1532,7 +1765,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   });
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
     ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus,
-    log, backups, slack, connectionsStore, syncMdns,
+    log, backups, slack, connectionsStore, pcAccess, syncMdns,
     applyConnectionSection, testConnectionSection,
     get demo() { return demo; },
     get resolvedConnections() { return resolvedConnections; },

@@ -38,7 +38,7 @@ async function start(opts = {}) {
 test('v0.20.0: dos teléfonos no se pisan layout, perfil ni sesiones IA', async () => {
   const a = await start();
   try {
-    assert.equal(VERSION, '0.23.0');
+    assert.equal(VERSION, '0.24.0');
     const ana = await a.pair('Ana');
     const beto = await a.pair('Beto');
     assert.notEqual(ana.deviceId, beto.deviceId);

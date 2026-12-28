@@ -19,6 +19,37 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
 ## Qué trae
 
+### v0.24.0 — el agente lee lo que sea de tu PC (solo lectura)
+El agente **local** puede leer todo lo que tu usuario del sistema puede
+leer, sin límite artificial de carpetas: explorador completo (unidades y
+raíz, cualquier carpeta, búsqueda por nombre recursiva acotada con
+progreso y cancelación, metadatos, preview de texto/código/logs/JSON/CSV/
+Markdown, imágenes y PDF, descarga al teléfono por streaming), procesos
+con detalle, servicios, programas instalados, variables de entorno del
+agente (valores sensibles enmascarados salvo que actives mostrarlos), red
+e interfaces/puertos, discos, logs/eventos del sistema y, en Windows,
+registro en solo lectura. Widgets nuevos: Explorador de la PC, Procesos
+detalle, Programas instalados, Variables de entorno, Logs del sistema y
+Registro de Windows (**178 widgets** en total).
+
+Permisos claros en el editor, paso **8 «Permisos de la PC»**: cada
+teléfono pareado tiene nivel **Sin acceso** (defecto) / **Solo lectura
+total** / **Lectura + descarga**; el dueño lo activa en un clic (o para
+todos de una vez), se revoca al instante y cada lectura/descarga queda en
+la **auditoría** visible en el editor (quién, qué, cuándo). Es **solo
+lectura**: desde el explorador no se borra ni se edita nada. En modo
+público (Coolify) y en demo **nunca** hay acceso a archivos del servidor.
+
+Lo que el SO deniega se dice tal cual («Sin permiso del sistema») con cómo
+elevar: en Windows el instalador ofrece, desmarcado por defecto, iniciar
+Deck KNJ como administrador al iniciar sesión (tarea programada con
+privilegios, pide UAC al crearla) y la bandeja permite reiniciar como
+administrador; el editor muestra si el agente corre elevado o no. Sin
+elevar lee lo de tu usuario; elevado lee también lo protegido (otros
+usuarios, logs de seguridad, claves del registro restringidas). En
+Linux/macOS, correr el agente como root/sudo tiene el mismo efecto y los
+mismos cuidados: solo activalo si es tu equipo y tu red.
+
 ### v0.20.0 — perfecto e individual para cada persona
 Cada persona instala su agente y empareja su teléfono: al emparejar recibe
 su layout propio (copia inicial independiente) y un perfil con
@@ -522,6 +553,10 @@ no tiene secreto configurado, el POST exige token de dispositivo/admin.
   hash SHA-256. Se puede revocar desde el editor.
 - **Editor y config**: solo localhost o token admin. El teléfono emparejado
   solo lee config/stats y dispara acciones de la allowlist + media.
+- **Lectura de la PC (v0.24.0)**: solo agente local, solo lectura, nivel
+  por teléfono activado por el dueño y auditoría de cada lectura/descarga.
+  En público/demo está bloqueada siempre. Dar lectura total a un teléfono
+  es dar acceso a tus archivos: activalo solo en tus dispositivos.
 - En **modo local** está pensado para LAN o Tailscale (habla HTTP plano).
   Para internet usá el **modo público** (`DECK_PUBLIC=1`) detrás de un
   proxy HTTPS como el de Coolify: ahí loopback no da admin y todo exige
@@ -551,12 +586,14 @@ deck_knj/
     update.js    Aviso de release nueva de GitHub (sin auto-instalar)
     control.js   Procesos/teclas solo local, allowlist y comandos fijos
     ping.js      Ping externo DNS+TCP con bloqueo de rangos privados
+    pc-access.js Lectura total local: explorador, búsqueda, sistema, permisos y auditoría
   public/
     index.html   Panel táctil (PWA)
     editor.html  Editor visual
     js/panel.js  Swipe, dots, wake lock, refresco en vivo
     js/editor.js CRUD de páginas/widgets + vista previa
     js/widgets.js Render de cada widget
+    js/pc-access.js Explorador de la PC + permisos/auditoría del editor
     js/i18n.js   Idiomas es/pt/en del panel/editor + apariencia/update
     js/i18n-widgets.js Traducciones de widgets/plantillas/categorías
     manifest.webmanifest / sw.js / icons/
