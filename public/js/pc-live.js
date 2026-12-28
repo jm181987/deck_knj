@@ -5,7 +5,7 @@
 // reconexión automática (backoff), pausa manual y pausa automática
 // cuando el panel queda oculto (no se gasta red ni batería mirando
 // otra cosa), gráficas de las últimas 60 muestras y semáforos.
-import { t, locale } from './i18n.js?v=0.25.0';
+import { t, locale } from './i18n.js?v=0.26.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -110,7 +110,7 @@ function startObsMock({ password = 'secreto-obs' } = {}) {
 }
 
 test('v0.20.0: 170 widgets y registro válido', () => {
-  assert.equal(VERSION, '0.25.0');
+  assert.equal(VERSION, '0.26.0');
   assert.equal(WIDGETS.length, 179);
   for (const id of ['obs-scene', 'obs-record', 'obs-stream', 'obs-mic',
     'audio-control', 'local-ai-sessions', 'knj-status']) {

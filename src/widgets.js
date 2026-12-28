@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (179 widgets; minSpan v0.23.0; lectura de PC v0.24.0; estado en vivo v0.25.0).
+// Registro de widgets de Deck KNJ (179 widgets; minSpan v0.23.0; lectura de PC v0.24.0; estado en vivo v0.25.0; atajos en la PC v0.26.0).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -73,7 +73,7 @@ export const WIDGETS = [
   {"id": "site-status", "name": "Estado de un sitio", "category": "Web y datos", "description": "Si un sitio responde y cuánto tarda.", "icon": "●", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Nombre", "type": "text"}, {"key": "url", "label": "URL", "type": "url", "default": "https://tuweb.knjpro.site"}]},
   {"id": "github-repo", "name": "Repo de GitHub", "category": "Web y datos", "description": "Estrellas, issues y último push de un repo público.", "icon": "⑂", "defaultSpan": "2x1", "props": [{"key": "repo", "label": "owner/repo", "type": "text", "default": "jm181987/deck_knj"}]},
   {"id": "webhook", "name": "Valor webhook", "category": "Web y datos", "description": "Último valor recibido por webhook.", "icon": "⇥", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Título", "type": "text"}, {"key": "name", "label": "Nombre del webhook", "type": "text"}]},
-  {"id": "shortcut", "name": "Atajo web", "category": "Control", "description": "Abre una URL en el teléfono.", "icon": "↗", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "url", "label": "URL (https://…)", "type": "url"}]},
+  {"id": "shortcut", "name": "Atajo web", "category": "Control", "description": "Abre una URL en la PC (navegador del agente local).", "icon": "↗", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "url", "label": "URL (https://…)", "type": "url"}]},
   {"id": "action", "name": "Botón de acción", "category": "Control", "description": "Controla la PC: bloquear, captura, abrir apps, media y más (solo agente local).", "icon": "▶", "defaultSpan": "1x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "actionId", "label": "Acción de la PC", "type": "action"}]},
   {"id": "macro", "name": "Macro de acciones", "category": "Control", "description": "Ejecuta varias acciones de la PC en secuencia.", "icon": "≫", "defaultSpan": "2x1", "props": [{"key": "label", "label": "Texto del botón", "type": "text"}, {"key": "actionIds", "label": "Acciones de la PC", "type": "actions"}]},
   {"id": "media", "name": "Media y volumen", "category": "Control", "description": "Play/pausa, siguiente, anterior y volumen de la PC.", "icon": "♪", "defaultSpan": "2x1", "props": []},

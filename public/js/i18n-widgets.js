@@ -265,7 +265,7 @@ export const WIDGET_I18N = {
   },
   "shortcut": {
    "name": "Atalho web",
-   "description": "Abre uma URL no telefone."
+   "description": "Abre uma URL no PC (navegador do agente local)."
   },
   "action": {
    "name": "Botão de ação",
@@ -666,7 +666,7 @@ export const WIDGET_I18N = {
   },
   "shortcut": {
    "name": "Web shortcut",
-   "description": "Opens a URL on the phone."
+   "description": "Opens a URL on the PC (local agent browser)."
   },
   "action": {
    "name": "Action button",
@@ -3314,4 +3314,16 @@ Object.assign(WIDGET_PHRASES.en, {
  'Ver en vivo': 'View live',
  'No se pudo cargar el estado en vivo': 'Could not load the live status',
  'CPU último minuto': 'CPU last minute',
+});
+
+// v0.26.0: atajos web abren en la PC, no en el teléfono.
+Object.assign(WIDGET_PHRASES.pt, {
+ 'Abriendo en la PC…': 'Abrindo no PC…',
+ 'Abierta en la PC': 'Aberta no PC',
+ 'Abre en la PC': 'Abre no PC',
+});
+Object.assign(WIDGET_PHRASES.en, {
+ 'Abriendo en la PC…': 'Opening on the PC…',
+ 'Abierta en la PC': 'Opened on the PC',
+ 'Abre en la PC': 'Opens on the PC',
 });

@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import { openUrlOnPc, SOLO_AGENTE_LOCAL } from './open-url.js';
 
 // Ejecución de acciones: SOLO lo que el dueño puso en la allowlist de
 // data/config.json. Nunca shell arbitrario desde el panel: todo va por
@@ -8,21 +9,19 @@ export function findAction(config, id) {
   return (config.actions || []).find((a) => a.id === id) || null;
 }
 
-function openUrl(url) {
-  if (!/^https?:\/\//.test(url)) throw new Error('Solo URLs http(s)');
-  const [cmd, args] = process.platform === 'win32'
-    ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
-    : process.platform === 'darwin'
-      ? ['open', [url]]
-      : ['xdg-open', [url]];
-  spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-}
-
-export function runAction(action) {
+// Acción personalizada de la allowlist. Tipo url (v0.26.0): abre en el
+// navegador de la PC vía open-url.js, solo con agente local; en
+// público/demo no abre en el servidor ni devuelve la URL al teléfono.
+export function runAction(action, { local = true, platform = process.platform,
+  spawnImpl = null } = {}) {
   if (!action) return { ok: false, error: 'Acción no permitida (no está en la allowlist).' };
   try {
     if (action.type === 'url') {
-      openUrl(action.url);
+      if (!local) return { ok: false, code: 'solo-agente-local', error: SOLO_AGENTE_LOCAL };
+      const opened = openUrlOnPc(action.url,
+        { platform, ...(spawnImpl ? { spawnImpl } : {}) });
+      if (!opened.ok) return opened;
+      return { ok: true, label: action.label || opened.label, openedOnPc: true, host: opened.host };
     } else if (action.type === 'app') {
       const args = Array.isArray(action.args) ? action.args.map(String) : [];
       spawn(action.command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();

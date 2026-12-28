@@ -19,6 +19,20 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
 ## Qué trae
 
+### v0.26.0 — los atajos web abren en la PC, no en el teléfono
+Al tocar un atajo web en el panel, el agente local abre la URL en el
+navegador predeterminado de la PC (Windows `rundll32`, macOS `open`,
+Linux `xdg-open`; comandos fijos sin shell) y el widget avisa
+«Abriendo en la PC…» / «Abierta en la PC» o el error exacto. Lo mismo
+para acciones personalizadas tipo URL, Accesos KNJ, enlaces de add-ons
+y URLs aprobadas de la IA. Solo http/https, sin credenciales embebidas,
+límite de longitud y de aperturas por minuto, solo dispositivos
+pareados/admin, con auditoría en el log del agente. En modo
+público/demo/servidor no se abre nada (ni en el servidor ni en el
+teléfono): «Solo con agente local». Excepciones documentadas que quedan
+en el teléfono: el mapa de coordenadas GPS del propio teléfono y el
+enlace informativo «Ver release».
+
 ### v0.25.0 — estado de la PC en tiempo real (1 muestra por segundo)
 Sí: ahora el status de la PC es en vivo de verdad. El agente local
 muestrea **una vez por segundo** (muestreador compartido: todos los

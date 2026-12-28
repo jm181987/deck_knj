@@ -9,6 +9,7 @@ import { AuthStore, isLoopback, safeEqual } from './auth.js';
 import { runtimeFromEnv } from './runtime.js';
 import { collectStats } from './stats.js';
 import { findAction, runAction, runMedia } from './actions.js';
+import { openUrlOnPc, OpenUrlRateLimit, SOLO_AGENTE_LOCAL } from './open-url.js';
 import { WIDGETS } from './widgets.js';
 import { ensureIcons } from './icons.js';
 import { qrAscii, qrSvg } from './qr.js';
@@ -49,7 +50,7 @@ import { LiveSampler, PC_LIVE_INTERVAL_MS, createPcLiveCollector }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -89,7 +90,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   activeWindowExec = null, slackFetch = null,
   connectionsFetch = null, aiFetch = null, haFetch = null, knjFetch = null,
   mqttTestTimeoutMs = 3000, mdnsImpl = null, pcExec = null, pcPlatform = process.platform,
-  pcLiveCollect = null, pcLiveIntervalMs = PC_LIVE_INTERVAL_MS } = {}) {
+  pcLiveCollect = null, pcLiveIntervalMs = PC_LIVE_INTERVAL_MS,
+  openUrlSpawn = null } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
@@ -110,6 +112,25 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Lectura total de la PC (v0.24.0): niveles por dispositivo +
   // auditoría. Solo agente local; en público/demo nunca se lee disco.
   const pcAccess = new PcAccessStore(dir);
+  // Atajos web en la PC (v0.26.0): el teléfono pide, el agente local
+  // abre en el navegador de la PC. Público/demo: no abre nada.
+  const openUrlLimit = new OpenUrlRateLimit();
+  const openShortcutOnPc = (rawUrl, { who = 'admin', source = 'atajo' } = {}) => {
+    if (runtime.publicMode || demo) {
+      log.warn('Atajo web rechazado: solo agente local', { who, source });
+      return { ok: false, code: 'solo-agente-local', status: 403, error: SOLO_AGENTE_LOCAL };
+    }
+    if (!openUrlLimit.allow(who)) {
+      log.warn('Atajo web rechazado: límite de aperturas', { who, source });
+      return { ok: false, code: 'limite', status: 429,
+        error: 'Demasiados atajos seguidos: esperá un minuto y probá de nuevo.' };
+    }
+    const opened = openUrlOnPc(rawUrl, { platform: controlPlatform,
+      ...(openUrlSpawn ? { spawnImpl: openUrlSpawn } : {}) });
+    if (opened.ok) log.info('Atajo web abierto en la PC', { who, source, host: opened.host });
+    else log.warn('Atajo web no abierto', { who, source, error: opened.error });
+    return { ...opened, status: opened.ok ? 200 : 400 };
+  };
   const pcSearch = new SearchJobs();
   let pcElevationPromise = null;
   const pcElevation = () => {
@@ -190,7 +211,9 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         ? runPcAction(actionId, { local: !runtime.publicMode,
           platform: controlPlatform,
           ...(controlExec ? { execImpl: controlExec } : {}) })
-        : runAction(findAction(store.config, actionId)),
+        : runAction(findAction(store.config, actionId),
+          { local: !runtime.publicMode && !demo, platform: controlPlatform,
+            ...(openUrlSpawn ? { spawnImpl: openUrlSpawn } : {}) }),
       notify: (n) => broadcast('notification', n),
       page: (n) => broadcast('page', n),
       mqtt: (topic, payload) => mqtt.publish(topic, payload),
@@ -1449,6 +1472,19 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       const { status, ...rest } = result;
       return json(res, status || 200, rest);
     }
+    // Atajo web (v0.26.0): abre en la PC, nunca en el teléfono.
+    // Exige pairing/admin (gate de arriba); público/demo: 403 claro.
+    if (path === '/api/open-url' && method === 'POST') {
+      const body = await readBody(req);
+      if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+      const identity = identityOf(req);
+      const who = isAdmin(req) ? 'admin'
+        : (auth.device(identity?.deviceId)?.name || identity?.deviceId || 'dispositivo');
+      const result = openShortcutOnPc(body.url,
+        { who, source: String(body.source || 'atajo').slice(0, 40) });
+      const { status, ...rest } = result;
+      return json(res, status || 200, rest);
+    }
     if (path === '/api/actions/catalog' && method === 'GET') {
       return json(res, 200, pcActionCatalog({
         platform: controlPlatform, local: !runtime.publicMode,
@@ -1466,7 +1502,12 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const { status, ...rest } = result;
         return json(res, status || 200, rest);
       }
-      const result = runAction(findAction(store.config, actionMatch[1]));
+      const result = runAction(findAction(store.config, actionMatch[1]),
+        { local: !runtime.publicMode && !demo, platform: controlPlatform,
+          ...(openUrlSpawn ? { spawnImpl: openUrlSpawn } : {}) });
+      if (result.openedOnPc) {
+        log.info('Acción URL abierta en la PC', { action: actionMatch[1], host: result.host });
+      }
       return json(res, result.ok ? 200 : 403, result);
     }
     const mediaMatch = path.match(/^\/api\/media\/([a-z-]+)$/);
@@ -1530,11 +1571,16 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     if (approvalMatch && method === 'POST') {
       const body = await readBody(req);
       const result = await ai.decideApproval(approvalMatch[1], body?.decision, {
-        // Abrir URL: la abre el teléfono al aprobar, no el servidor.
-        open_url: async (a) => /^https?:\/\//.test(a.url || '')
-          ? { ok: true, label: 'URL lista para abrir en el teléfono.', openUrl: a.url }
-          : { ok: false, error: 'URL inválida.' },
-        run_action: async (a) => runAction(findAction(store.config, a.actionId)),
+        // Abrir URL (v0.26.0): al aprobar se abre en la PC del agente
+        // local; en público/demo no se abre nada ni va al teléfono.
+        open_url: async (a) => {
+          const { status, ...rest } = openShortcutOnPc(a.url,
+            { who: ownerOf(req), source: 'aprobacion-ia' });
+          return rest;
+        },
+        run_action: async (a) => runAction(findAction(store.config, a.actionId),
+          { local: !runtime.publicMode && !demo, platform: controlPlatform,
+            ...(openUrlSpawn ? { spawnImpl: openUrlSpawn } : {}) }),
         automation: async (a) => automation.executeApproved(a.ruleId, a.body?.context || {}),
         webhook: async (a) => {
           let parsed;

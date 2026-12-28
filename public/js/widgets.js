@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.25.0';
-import { t as tBase, locale } from './i18n.js?v=0.25.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.25.0';
+import { iconSvg } from './icons.js?v=0.26.0';
+import { t as tBase, locale } from './i18n.js?v=0.26.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.26.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -65,6 +65,22 @@ async function runPcButton(ctx, id, { confirmed = false } = {}) {
   }
   return ctx.api(`/api/actions/${encodeURIComponent(id || '')}`, {
     method: 'POST', body: JSON.stringify({ confirm: confirmSend }) });
+}
+
+// Atajos web (v0.26.0): abren en la PC del agente local, NUNCA en el
+// teléfono. El panel solo pide a /api/open-url y muestra el resultado;
+// en público/demo el agente responde «Solo con agente local».
+export async function openShortcutOnPc(ctx, url, source = 'atajo') {
+  ctx.toast(t('Abriendo en la PC…'));
+  let r;
+  try {
+    r = await ctx.api('/api/open-url', { method: 'POST',
+      body: JSON.stringify({ url, source }) });
+  } catch (e) {
+    r = { ok: false, error: e?.message || t('No se pudo') };
+  }
+  ctx.toast(r?.ok ? `✓ ${t('Abierta en la PC')}` : `✗ ${r?.error || t('No se pudo')}`);
+  return r;
 }
 
 // Datos locales aislados por persona/dispositivo (v0.20.0): cada clave
@@ -789,7 +805,7 @@ function pcExplorerWidget(icon, title, section) {
         <div class="btn-row"><button data-pc-open ${r?.canRead ? '' : 'disabled'}>${t('Abrir')}</button></div>`;
       const btn = el.querySelector('[data-pc-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-access.js?v=0.25.0').catch(() => null);
+        const mod = await import('./pc-access.js?v=0.26.0').catch(() => null);
         if (!mod?.openPcExplorer) { ctx.toast(t('No se pudo cargar el explorador')); return; }
         mod.openPcExplorer({ getToken: pcToken,
           initialPath: ctx.props.path || null, section,
@@ -832,13 +848,13 @@ function pcLiveWidget() {
         <div class="btn-row"><button data-pc-live-open>${t('Ver en vivo')}</button></div>`;
       const btn = el.querySelector('[data-pc-live-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-live.js?v=0.25.0').catch(() => null);
+        const mod = await import('./pc-live.js?v=0.26.0').catch(() => null);
         if (!mod?.openPcLive) { ctx.toast(t('No se pudo cargar el estado en vivo')); return; }
         mod.openPcLive({ getToken: pcToken });
       };
     };
     draw();
-    import('./pc-live.js?v=0.25.0').then((mod) => {
+    import('./pc-live.js?v=0.26.0').then((mod) => {
       if (!alive || !mod?.subscribePcLive) return;
       unsubscribe = mod.subscribePcLive(pcToken,
         (sample, hist) => { lastSample = sample; history = hist; lastState = 'live'; draw(); },
@@ -992,8 +1008,9 @@ export const RENDERERS = {
   },
   shortcut: {
     mount(el, ctx) {
-      el.innerHTML = `${head('↗', 'Atajo')}<button class="big-btn">${esc(ctx.props.label || ctx.props.url || t('Abrir'))}</button>`;
-      el.querySelector('button').onclick = () => window.open(ctx.props.url, '_blank');
+      el.innerHTML = `${head('↗', 'Atajo')}<button class="big-btn">${esc(ctx.props.label || ctx.props.url || t('Abrir'))}</button>
+        <div class="sub">${t('Abre en la PC')}</div>`;
+      el.querySelector('button').onclick = () => openShortcutOnPc(ctx, ctx.props.url, 'atajo-web');
     },
   },
   action: {
@@ -1827,7 +1844,6 @@ export const RENDERERS = {
         const decide = async (id, decision) => {
           const out = await ctx.api(`/api/ai/approvals/${id}/decide`,
             { method: 'POST', body: JSON.stringify({ decision }) });
-          if (out.ok && out.approval?.openUrl) window.open(out.approval.openUrl, '_blank');
           ctx.toast(out.ok ? (out.approval.result || t('Listo')) : (out.error || t('Error')));
           draw();
         };
@@ -2418,7 +2434,7 @@ export const RENDERERS = {
     },
   },
   'knj-links': {
-    mount(el) {
+    mount(el, ctx) {
       const links = [
         [t('Tu web KNJ'), 'https://tuweb.knjpro.site'],
         [t('Bots KNJ'), 'https://bots.knjpro.site'],
@@ -2426,7 +2442,7 @@ export const RENDERERS = {
       ];
       el.innerHTML = `${head('↗', 'Accesos KNJ')}<div class="link-list">${links.map(([label, url]) =>
         `<button data-url="${url}">${label} ↗</button>`).join('')}</div>`;
-      el.querySelectorAll('[data-url]').forEach((b) => b.onclick = () => window.open(b.dataset.url, '_blank'));
+      el.querySelectorAll('[data-url]').forEach((b) => b.onclick = () => openShortcutOnPc(ctx, b.dataset.url, 'accesos-knj'));
     },
   },
   // ---- Fase 7 (v0.10.0): OBS, audio, sesiones locales, estado KNJ ----
@@ -2620,6 +2636,9 @@ export const RENDERERS = {
       <div class="sub">${t('Precisión ±{n} m', { n: Math.round(c.accuracy) })}</div>
       <div class="btn-row"><button data-copy>${t('Copiar')}</button><button data-map>${t('Abrir mapa')}</button></div>`;
     el.querySelector('[data-copy]').onclick = () => copyText(ctx, text);
+    // Excepción documentada (v0.26.0): el mapa es de la ubicación de
+    // ESTE teléfono (dato del dispositivo), no un atajo a la PC; se
+    // abre en el teléfono a propósito.
     el.querySelector('[data-map]').onclick = () =>
       window.open(`https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=16/${c.latitude}/${c.longitude}`, '_blank');
   }),
@@ -3560,8 +3579,10 @@ export const RENDERERS = {
         }
         if (w.type === 'link') {
           el.innerHTML = `${head(w.icon || '✦', w.name)}
-            <a class="big-btn" href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.label || t('Abrir'))}</a>
-            <div class="sub">${esc(addon.name)} v${esc(addon.version)}</div>`;
+            <button class="big-btn" data-addon-link>${esc(w.label || t('Abrir'))}</button>
+            <div class="sub">${esc(addon.name)} v${esc(addon.version)} · ${t('Abre en la PC')}</div>`;
+          el.querySelector('[data-addon-link]').onclick = () =>
+            openShortcutOnPc(ctx, w.url, 'addon');
         } else if (w.type === 'value') {
           const entry = c.webhooks?.[w.webhookKey];
           const value = entry?.value;
@@ -3756,6 +3777,8 @@ export const RENDERERS = {
       <div class="big mid">v${esc(current)}</div>
       <div class="sub">${latest ? t('Última release: v{version}', { version: latest }) : t('Sin chequeo de release todavía')}
       ${available ? `<br><b>${t('Actualización disponible')}</b>` : latest ? `<br>${t('Estás al día')}` : ''}
+      ${/* Excepción documentada (v0.26.0): enlace informativo de la
+           release, no un atajo; queda en el teléfono. */''}
       ${r.url ? `<br><a href="${esc(r.url)}" target="_blank" rel="noopener">${t('Ver release')}</a>` : ''}</div>`;
   }, 3600),
   // ---- v0.24.0: lectura total de la PC (solo agente local) ----
