@@ -326,6 +326,7 @@ export const TEMPLATES = {
 };
 
 export const TEMPLATE_META = [
+  ['rendimiento', 'Rendimiento', 'PROCESSOR, GRAPHICS, MEMORY y NETWORK en vivo, estilo captura. CPU GPU performance.'],
   ['inicio', 'Inicio', 'Reloj, batería, conexión y notas para arrancar.'],
   ['sistema', 'Este dispositivo', 'Datos del teléfono que usa la app.'],
   ['esta-pc', 'Esta PC', 'CPU, RAM, GPU, disco y media de tu PC.'],
@@ -366,7 +367,6 @@ export const TEMPLATE_META = [
   ['herramientas-pro', 'Herramientas pro', 'Texto, JSON, Morse, tokens y atajos.'],
   ['red-y-datos', 'Red y datos', 'IP, DNS, dominio, certificado y puertos.'],
   ['obs-pro', 'OBS pro', 'Estado, escenas, transición, fuentes y rendimiento OBS.'],
-  ['rendimiento', 'Rendimiento', 'PROCESSOR, GRAPHICS, MEMORY y NETWORK en vivo, estilo captura.'],
 ].map(([id, name, description]) => ({ id, name, description }));
 
 export function defaultConfig() {

@@ -19,7 +19,7 @@
 // Textos con t() de i18n.js: la clave es la frase en español y si falta
 // traducción se muestra el español, así que la UI queda en español
 // hasta que se agreguen las claves a los diccionarios.
-import { t, locale } from './i18n.js?v=0.27.0';
+import { t, locale } from './i18n.js?v=0.27.1';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1117,11 +1117,11 @@ export function mountPcPermissions(el, { getToken } = {}) {
     if (destroyed || !data) return;
     const devices = Array.isArray(data.devices) ? data.devices : [];
     const audit = Array.isArray(data.audit) ? data.audit : [];
-    const locked = Boolean(data.publicMode);
+    const locked = Boolean(data.publicMode || data.demo);
     el.innerHTML = `
     <div class="pcx-perms">
       <p class="pcx-perms-intro">${esc(t('Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.'))}</p>
-      ${locked ? `<div class="pcx-banner pcx-banner-bad">☁️ ${esc(t('Modo servidor/Coolify: este agente no corre en tu PC, así que nunca hay acceso a archivos. Los permisos de abajo solo aplican al agente instalado en la PC.'))}</div>` : ''}
+      ${locked ? `<div class="pcx-banner pcx-banner-bad">☁️ ${esc(t('Estás en el editor del servidor, no en el de tu PC: acá no se pueden dar permisos de control. Abrí el editor local en la PC:'))} <a href="http://localhost:8766/editor" target="_blank" rel="noopener">http://localhost:8766/editor</a> ${esc(t('(con el agente Deck KNJ corriendo en esa PC).'))}</div>` : ''}
       <div class="pcx-chips">
         ${data.platform ? `<span class="pcx-chip">${esc(t('Plataforma'))}: ${esc(data.platform)}</span>` : ''}
         <span class="pcx-chip ${data.elevated ? 'pcx-chip-ok' : 'pcx-chip-warn'}">${
@@ -1146,12 +1146,12 @@ export function mountPcPermissions(el, { getToken } = {}) {
               · <span class="pcx-mono">${esc(d.id)}</span></div>
             <div class="pcx-device-msg" data-region="device-msg" role="status"></div>
           </div>
-          <select class="pcx-level" data-device="${i}" ${locked ? 'disabled' : ''}
-            aria-label="${esc(t('Nivel de acceso de'))} ${esc(d.name || d.id)}">
-            ${d.level === 'admin' ? `<option value="admin" selected disabled>${esc(t('Administrador'))}</option>` : ''}
-            ${['none', 'read', 'download', 'control'].map((level) =>
-              `<option value="${level}"${d.level === level ? ' selected' : ''}>${esc(levelLabel(level))}</option>`).join('')}
-          </select>
+          ${d.level === 'admin'
+            ? `<div class="pcx-admin-note">✔ ${esc(t('Administrador: ya tiene control total de la PC.'))}</div>`
+            : `<div class="pcx-level-seg" role="group" aria-label="${esc(t('Nivel de acceso de'))} ${esc(d.name || d.id)}">
+            ${[['none','Sin acceso'],['read','Lectura'],['download','Descarga'],['control','+Control']].map(([level,label]) =>
+              `<button type="button" class="pcx-seg-btn${d.level === level ? ' on' : ''}" data-level-btn="${level}" data-device="${i}" aria-pressed="${d.level === level}" ${locked ? 'disabled' : ''}>${esc(t(label))}</button>`).join('')}
+          </div>`}
         </div>`).join('')}</div>`
       : `<p class="pcx-muted">${esc(t('Todavía no hay dispositivos pareados.'))}</p>`}
       <label class="pcx-toggle">
@@ -1182,25 +1182,30 @@ export function mountPcPermissions(el, { getToken } = {}) {
       ?.addEventListener('click', () => load());
     el.querySelector('[data-act="grant-all"]')
       ?.addEventListener('click', (e) => grantAll(devices, e.currentTarget));
-    el.querySelectorAll('.pcx-level').forEach((sel) => {
-      sel.addEventListener('change', async () => {
-        const device = devices[Number(sel.dataset.device)];
-        const row = sel.closest('[data-device-row]');
+    el.querySelectorAll('[data-level-btn]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const device = devices[Number(btn.dataset.device)];
+        if (!device || device.level === btn.dataset.levelBtn) return;
+        const row = btn.closest('[data-device-row]');
         const msg = row?.querySelector('[data-region="device-msg"]');
         const prev = device.level;
-        sel.disabled = true;
+        const buttons = [...row.querySelectorAll('[data-level-btn]')];
+        buttons.forEach((b) => { b.disabled = true; });
         if (msg) msg.innerHTML = `<span class="pcx-muted">${esc(t('Guardando…'))}</span>`;
         try {
           await apiJson(getToken,
             `/api/pc/permissions/${encodeURIComponent(device.id)}`,
-            { method: 'PUT', body: { level: sel.value } });
-          device.level = sel.value;
-          if (msg) msg.innerHTML = `<span class="pcx-ok-text">✔ ${esc(t('Guardado'))}: ${esc(levelLabel(sel.value))}</span>`;
+            { method: 'PUT', body: { level: btn.dataset.levelBtn } });
+          device.level = btn.dataset.levelBtn;
+          buttons.forEach((b) => {
+            const on = b.dataset.levelBtn === device.level;
+            b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+          });
+          if (msg) msg.innerHTML = `<span class="pcx-ok-text">✔ ${esc(t('Guardado'))}: ${esc(levelLabel(device.level))}</span>`;
         } catch (err) {
-          sel.value = prev;
           if (msg) msg.innerHTML = errorHtml(err);
         } finally {
-          sel.disabled = Boolean(data?.publicMode);
+          buttons.forEach((b) => { b.disabled = Boolean(data?.publicMode || data?.demo); });
         }
       });
     });
@@ -1224,7 +1229,7 @@ export function mountPcPermissions(el, { getToken } = {}) {
   }
 
   async function grantAll(devices, btn) {
-    const targets = devices.filter((d) => d.level !== 'download' && d.level !== 'admin');
+    const targets = devices.filter((d) => d.level !== 'download' && d.level !== 'control' && d.level !== 'admin');
     const flashEl = el.querySelector('[data-region="perms-flash"]');
     if (!targets.length) {
       if (flashEl) flashEl.innerHTML = flash('ok', t('Todos los dispositivos ya tienen lectura + descarga.'));

@@ -1,13 +1,13 @@
-import { RENDERERS } from './widgets.js?v=0.27.0';
+import { RENDERERS } from './widgets.js?v=0.27.1';
 import { applyGrid, applySpan, parseSpan, GRID_PRESETS, gridFor,
   paginateWidgets, pageReadability, panelGridBox, readableRows, splitPage }
-  from './grid.js?v=0.27.0';
+  from './grid.js?v=0.27.1';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.27.0';
-import { iconSvg } from './icons.js?v=0.27.0';
+  widgetHasUserData } from './reorder.js?v=0.27.1';
+import { iconSvg } from './icons.js?v=0.27.1';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.27.0';
-import { createConnectionsUI } from './connections.js?v=0.27.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.27.1';
+import { createConnectionsUI } from './connections.js?v=0.27.1';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -31,7 +31,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.27.0').then((m) => {
+import('./i18n-widgets.js?v=0.27.1').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -111,7 +111,7 @@ let pcPermissionsMounted = false;
 async function loadPcPermissions() {
   const el = $('#pc-permissions-mount');
   if (!el) return;
-  const mod = await import('./pc-access.js?v=0.27.0').catch(() => null);
+  const mod = await import('./pc-access.js?v=0.27.1').catch(() => null);
   if (!mod?.mountPcPermissions) {
     el.innerHTML = '<p class="muted small">No se pudo cargar el módulo de permisos.</p>';
     return;
@@ -278,10 +278,18 @@ function drawPages() {
       setDirty(true); drawAll();
     }));
   drawPageWarning();
-  $('#templates').innerHTML = templates.map((tpl) => {
+  const tplQuery = ($('#template-search')?.value || '').trim().toLowerCase();
+  const tplShown = templates.filter((tpl) => {
+    if (!tplQuery) return true;
     const local = localTemplate(tpl);
-    return `<button class="template-btn" data-template="${tpl.id}"><b>+ ${esc(local.name)}</b><span>${esc(local.description || '')}</span></button>`;
-  }).join('');
+    const hay = `${tpl.id} ${tpl.name} ${tpl.description || ''} ${local.name} ${local.description || ''} rendimiento performance cpu gpu procesador grafica memoria red`.toLowerCase();
+    return tplQuery.split(/\s+/).every((w) => hay.includes(w));
+  });
+  $('#templates').innerHTML = tplShown.length ? tplShown.map((tpl) => {
+    const local = localTemplate(tpl);
+    const featured = tpl.id === 'rendimiento' ? ' template-featured' : '';
+    return `<button class="template-btn${featured}" data-template="${tpl.id}"><b>+ ${esc(local.name)}</b><span>${esc(local.description || '')}</span></button>`;
+  }).join('') : `<p class="muted">${esc(t('Sin plantillas para esa búsqueda.'))}</p>`;
   $('#templates').querySelectorAll('[data-template]').forEach((b) => b.onclick = async () => {
     const r = await api(`/api/templates/${b.dataset.template}`);
     if (!r.ok) return;

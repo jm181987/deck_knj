@@ -366,7 +366,7 @@ test('notificaciones: persistentes con leído/no leído y migración', async () 
 });
 
 test('semver y actualización: comparación, sin releases, sin red, caché', async () => {
-  assert.equal(VERSION, '0.27.0');
+  assert.equal(VERSION, '0.27.1');
   assert.deepEqual(parseSemver('v1.2.3'), { major: 1, minor: 2, patch: 3, prerelease: [] });
   assert.equal(parseSemver('basura'), null);
   assert.equal(compareSemver('0.10.0', '0.9.0'), 1);
@@ -418,7 +418,7 @@ test('semver y actualización: comparación, sin releases, sin red, caché', asy
   });
   try {
     const res = await call('/api/update');
-    assert.equal(res.body.current, '0.27.0');
+    assert.equal(res.body.current, '0.27.1');
     assert.equal(res.body.latest, '1.0.0');
     assert.equal(res.body.updateAvailable, true);
   } finally { close(); }

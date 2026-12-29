@@ -1,4 +1,6 @@
-# Deck KNJ v0.27.0
+# Deck KNJ v0.27.1
+
+- **Corrección en vivo**: nivel de PC con botones segmentados Sin acceso/Lectura/Descarga/+Control; en editor del servidor aviso con link al editor local http://localhost:8766/editor; plantilla Rendimiento primera, destacada y buscable (rendimiento/performance/CPU/GPU). Assets/SW versionados v0.27.1.
 
 Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
 

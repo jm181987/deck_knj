@@ -288,11 +288,11 @@ test('update: banner con botón, Android chequea APK y versiones 0.20.0', () => 
   assert.match(main, /ReleaseUpdate\.parse/);
   assert.match(main, /ACTION_VIEW/);
   const gradle = readFileSync('android/app/build.gradle', 'utf8');
-  assert.match(gradle, /versionCode 25/);
-  assert.match(gradle, /versionName "0\.27.0"/);
+  assert.match(gradle, /versionCode 26/);
+  assert.match(gradle, /versionName "0\.27.1"/);
   assert.ok(existsSync('android/app/src/main/java/site/knjpro/deck/ReleaseUpdate.java'));
   assert.ok(existsSync('android/app/src/test/java/site/knjpro/deck/ReleaseUpdateTest.java'));
   const iss = readFileSync('installer/deck-knj.iss', 'utf8');
-  assert.match(iss, /AppVersion=0\.27.0/);
+  assert.match(iss, /AppVersion=0\.27.1/);
   assert.doesNotMatch(iss, /skipifsilent/);
 });

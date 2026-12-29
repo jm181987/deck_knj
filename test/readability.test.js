@@ -15,7 +15,7 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const SIZES = [[360, 740], [390, 844], [844, 390]];
 
 test('v0.23.0: pisos legibles y filas por pantalla', () => {
-  assert.equal(VERSION, '0.27.0');
+  assert.equal(VERSION, '0.27.1');
   assert.ok(READABLE.minFontPx >= 13 && READABLE.minSubPx >= 11);
   assert.ok(READABLE.minBigPx >= 18 && READABLE.minButtonPx >= 40);
   // 360x740: caja 660px -> 7 filas legibles; landscape 310 -> 3.
