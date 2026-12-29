@@ -9,10 +9,10 @@ setLang('es');
 const read = (p) => readFileSync(p, 'utf8');
 
 test('v0.20.0: versionTexts arma badge e instalada/última', () => {
-  assert.equal(VERSION, '0.27.1');
-  assert.deepEqual(versionTexts({ current: '0.27.1', latest: '0.27.1' }), {
-    current: '0.27.1', latest: '0.27.1', badge: 'v0.27.1',
-    info: 'Versión instalada: 0.27.1 · Última: 0.27.1',
+  assert.equal(VERSION, '0.27.2');
+  assert.deepEqual(versionTexts({ current: '0.27.2', latest: '0.27.2' }), {
+    current: '0.27.2', latest: '0.27.2', badge: 'v0.27.2',
+    info: 'Versión instalada: 0.27.2 · Última: 0.27.2',
   });
   // Respaldo /api/health: sin latest, última = instalada.
   assert.equal(versionTexts({ version: VERSION }).info,
@@ -57,5 +57,5 @@ test('v0.20.0: UI contiene la versión (editor, panel, bandeja) y coincide con h
   assert.match(tray, /Items\.Add\("Deck KNJ v\$version"\)/);
   // La versión que muestra la UI sale del agente: health y package coinciden.
   assert.equal(JSON.parse(read('package.json')).version, VERSION);
-  assert.match(read('src/agent.js'), /\/api\/health'\) return json\(res, 200, \{ ok: true, name: 'Deck KNJ', version: VERSION, demo \}\)/);
+  assert.match(read('src/agent.js'), /\/api\/health'\) return json\(res, 200, \{ ok: true, name: 'Deck KNJ',\s+version: VERSION, demo, pcLevels: PC_LEVELS,/);
 });

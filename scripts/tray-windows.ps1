@@ -84,7 +84,18 @@ try {
           if (-not (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) { $gone = $true; break }
           Start-Sleep -Milliseconds 200
         }
-        if (-not $gone) { exit 0 }
+        if (-not $gone) {
+          # v0.27.2: antes salia en silencio y el agente viejo seguia
+          # atendiendo con la API anterior. Avisar como salir de ahi.
+          try {
+            Add-Type -AssemblyName System.Windows.Forms
+            [void][System.Windows.Forms.MessageBox]::Show(
+              "Ya hay un Deck KNJ en marcha que no se pudo cerrar (probablemente como administrador).`nCerra el Deck KNJ anterior desde su icono de bandeja (Salir) y volve a abrir Deck KNJ para usar la version nueva.",
+              'Deck KNJ', [System.Windows.Forms.MessageBoxButtons]::OK,
+              [System.Windows.Forms.MessageBoxIcon]::Warning)
+          } catch {}
+          exit 0
+        }
         if (Test-Path $agentPidFile) {
           $oldAgentPid = [int](Get-Content $agentPidFile -ErrorAction Stop | Select-Object -First 1)
           $oldAgent = Get-CimInstance Win32_Process -Filter "ProcessId=$oldAgentPid" -ErrorAction SilentlyContinue
@@ -103,6 +114,21 @@ try {
 function Start-DeckKnjAgent {
   $script:proc = Start-Process -FilePath $node -ArgumentList 'src\agent.js' -WorkingDirectory $root -WindowStyle Hidden -PassThru
   try { Set-Content -Path $agentPidFile -Value $script:proc.Id } catch {}
+}
+function Stop-DeckKnjAgent {
+  # El agente puede haberse reiniciado solo (v0.27.2, archivos mas
+  # nuevos que el proceso): cerrar tambien el del pidfile, no solo
+  # el que arranco esta bandeja, o quedan dos agentes.
+  if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+  try {
+    if (Test-Path $agentPidFile) {
+      $pidFromFile = [int](Get-Content $agentPidFile -ErrorAction Stop | Select-Object -First 1)
+      $agentProc = Get-CimInstance Win32_Process -Filter "ProcessId=$pidFromFile" -ErrorAction SilentlyContinue
+      if ($agentProc -and $agentProc.CommandLine -like '*agent.js*') {
+        Stop-Process -Id $pidFromFile -Force -ErrorAction SilentlyContinue
+      }
+    }
+  } catch {}
 }
 Start-DeckKnjAgent
 Add-Type -AssemblyName System.Windows.Forms
@@ -126,7 +152,7 @@ $openPanel = $menu.Items.Add('Abrir panel')
 $openPanel.Add_Click({ Start-Process 'http://localhost:8766/' })
 $restart = $menu.Items.Add('Reiniciar agente')
 $restart.Add_Click({
-  if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+  Stop-DeckKnjAgent
   Start-DeckKnjAgent
 })
 [void]$menu.Items.Add('-')
@@ -194,7 +220,7 @@ $menu.Add_Opening({
 [void]$menu.Items.Add('-')
 $exit = $menu.Items.Add('Salir')
 $exit.Add_Click({
-  if ($proc -and -not $proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+  Stop-DeckKnjAgent
   try {
     if ((Get-Content $pidFile -ErrorAction Stop | Select-Object -First 1) -eq "$PID") {
       Remove-Item $pidFile -Force -ErrorAction SilentlyContinue

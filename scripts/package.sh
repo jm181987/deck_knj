@@ -25,7 +25,7 @@ copy_common() {
 copy_common "$STAGE/deck-knj-windows"
 cp start-deck.bat scripts/autostart-windows.ps1 scripts/install-windows.bat "$STAGE/deck-knj-windows/"
 mkdir -p "$STAGE/deck-knj-windows/scripts"
-cp scripts/tray-windows.ps1 scripts/audio-windows.ps1 scripts/elevated-windows.ps1 "$STAGE/deck-knj-windows/scripts/"
+cp scripts/tray-windows.ps1 scripts/audio-windows.ps1 scripts/elevated-windows.ps1 scripts/stop-deck.ps1 "$STAGE/deck-knj-windows/scripts/"
 (cd "$STAGE" && zip -qr "../deck-knj-$VERSION-windows.zip" deck-knj-windows)
 
 # Linux: tar.gz con start-deck.sh + .desktop + autostart systemd

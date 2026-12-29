@@ -90,9 +90,9 @@ test('UI v0.3: panel compacto y editor en 3 zonas', async () => {
 test('assets versionados y sin caché vieja (pairing fijo)', async () => {
   const { readFile } = await import('node:fs/promises');
   const index = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(index, /app\.css\?v=0\.27.1/);
-  assert.match(index, /panel\.js\?v=0\.27.1/);
-  for (const path of ['/', '/css/app.css?v=0.27.1', '/js/panel.js?v=0.27.1', '/sw.js']) {
+  assert.match(index, /app\.css\?v=0\.27.2/);
+  assert.match(index, /panel\.js\?v=0\.27.2/);
+  for (const path of ['/', '/css/app.css?v=0.27.2', '/js/panel.js?v=0.27.2', '/sw.js']) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     assert.equal(r.headers.get('cache-control'), 'no-cache', path);

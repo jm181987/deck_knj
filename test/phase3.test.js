@@ -86,7 +86,7 @@ test('API v0.6: widgets con categorías, plantillas con meta, QR y proxy', async
   assert.equal(blocked.ok, false);
   assert.match(blocked.error, /no permitida/);
   const health = await (await fetch(`${base}/api/health`)).json();
-  assert.equal(health.version, '0.27.1');
+  assert.equal(health.version, '0.27.2');
 });
 
 test('editor: paleta con buscador y categorías colapsables', () => {

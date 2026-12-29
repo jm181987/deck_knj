@@ -1,13 +1,13 @@
-import { RENDERERS } from './widgets.js?v=0.27.1';
+import { RENDERERS } from './widgets.js?v=0.27.2';
 import { applyGrid, applySpan, parseSpan, GRID_PRESETS, gridFor,
   paginateWidgets, pageReadability, panelGridBox, readableRows, splitPage }
-  from './grid.js?v=0.27.1';
+  from './grid.js?v=0.27.2';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.27.1';
-import { iconSvg } from './icons.js?v=0.27.1';
+  widgetHasUserData } from './reorder.js?v=0.27.2';
+import { iconSvg } from './icons.js?v=0.27.2';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.27.1';
-import { createConnectionsUI } from './connections.js?v=0.27.1';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.27.2';
+import { createConnectionsUI } from './connections.js?v=0.27.2';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -31,7 +31,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.27.1').then((m) => {
+import('./i18n-widgets.js?v=0.27.2').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -111,7 +111,7 @@ let pcPermissionsMounted = false;
 async function loadPcPermissions() {
   const el = $('#pc-permissions-mount');
   if (!el) return;
-  const mod = await import('./pc-access.js?v=0.27.1').catch(() => null);
+  const mod = await import('./pc-access.js?v=0.27.2').catch(() => null);
   if (!mod?.mountPcPermissions) {
     el.innerHTML = '<p class="muted small">No se pudo cargar el módulo de permisos.</p>';
     return;

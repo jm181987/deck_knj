@@ -135,7 +135,7 @@ test('frases internas de widgets.js: toda clave t()/título tiene pt y en', () =
     assert.ok(WIDGET_PHRASES.en[key], `en sin frase «${key}»`);
   }
   // Importa t/locale del contrato y fechas con locale(), no 'es' fijo.
-  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.27.1'/);
+  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.27.2'/);
   assert.ok(!/toLocale\w+\('es'/.test(src), 'queda una fecha con locale fijo es');
 });
 
@@ -224,7 +224,7 @@ test('Android multi-PC: lista, activo, migración y versión 0.20.0', () => {
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
   assert.match(gradle, /versionCode 26/);
-  assert.match(gradle, /versionName "0\.27.1"/);
+  assert.match(gradle, /versionName "0\.27.2"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });

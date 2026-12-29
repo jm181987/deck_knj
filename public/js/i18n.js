@@ -3,28 +3,28 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.27.1';
-import frDict from './i18n-fr.js?v=0.27.1';
-import itDict from './i18n-it.js?v=0.27.1';
-import nlDict from './i18n-nl.js?v=0.27.1';
-import plDict from './i18n-pl.js?v=0.27.1';
-import ruDict from './i18n-ru.js?v=0.27.1';
-import jaDict from './i18n-ja.js?v=0.27.1';
-import zhDict from './i18n-zh.js?v=0.27.1';
-import arDict from './i18n-ar.js?v=0.27.1';
-import hiDict from './i18n-hi.js?v=0.27.1';
-import koDict from './i18n-ko.js?v=0.27.1';
-import trDict from './i18n-tr.js?v=0.27.1';
-import ukDict from './i18n-uk.js?v=0.27.1';
-import svDict from './i18n-sv.js?v=0.27.1';
-import daDict from './i18n-da.js?v=0.27.1';
-import noDict from './i18n-no.js?v=0.27.1';
-import fiDict from './i18n-fi.js?v=0.27.1';
-import csDict from './i18n-cs.js?v=0.27.1';
-import roDict from './i18n-ro.js?v=0.27.1';
-import elDict from './i18n-el.js?v=0.27.1';
-import heDict from './i18n-he.js?v=0.27.1';
-import idDict from './i18n-id.js?v=0.27.1';
+import deDict from './i18n-de.js?v=0.27.2';
+import frDict from './i18n-fr.js?v=0.27.2';
+import itDict from './i18n-it.js?v=0.27.2';
+import nlDict from './i18n-nl.js?v=0.27.2';
+import plDict from './i18n-pl.js?v=0.27.2';
+import ruDict from './i18n-ru.js?v=0.27.2';
+import jaDict from './i18n-ja.js?v=0.27.2';
+import zhDict from './i18n-zh.js?v=0.27.2';
+import arDict from './i18n-ar.js?v=0.27.2';
+import hiDict from './i18n-hi.js?v=0.27.2';
+import koDict from './i18n-ko.js?v=0.27.2';
+import trDict from './i18n-tr.js?v=0.27.2';
+import ukDict from './i18n-uk.js?v=0.27.2';
+import svDict from './i18n-sv.js?v=0.27.2';
+import daDict from './i18n-da.js?v=0.27.2';
+import noDict from './i18n-no.js?v=0.27.2';
+import fiDict from './i18n-fi.js?v=0.27.2';
+import csDict from './i18n-cs.js?v=0.27.2';
+import roDict from './i18n-ro.js?v=0.27.2';
+import elDict from './i18n-el.js?v=0.27.2';
+import heDict from './i18n-he.js?v=0.27.2';
+import idDict from './i18n-id.js?v=0.27.2';
 // 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md).
@@ -551,6 +551,12 @@ export const TRANSLATIONS = {
     "Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.": "Cada dispositivo pareado tem seu próprio nível para este PC. Leitura e download são permissões separadas; «Leitura + download + controle» soma finalizar processos, abrir e desinstalar programas (sempre com confirmação no telefone, desinstalar com nome exato). Ninguém pode excluir nem editar arquivos pelo explorador.",
     "Dueño: lectura, descarga y control totales": "Dono: leitura, download e controle totais",
     "pérdida": "perda",
+    "Tu agente es v{version} y no soporta control: actualizalo.": "Seu agente é v{version} e não suporta controle: atualize-o.",
+    "Tu agente no soporta control: actualizalo.": "Seu agente não suporta controle: atualize-o.",
+    "El editor ya es nuevo, pero el proceso del agente que corre en la PC es anterior (quedó en memoria tras actualizar los archivos). Hasta actualizarlo o reiniciarlo, el nivel +Control queda deshabilitado; lectura y descarga siguen funcionando.": "O editor já é novo, mas o processo do agente que roda no PC é anterior (ficou na memória após atualizar os arquivos). Até atualizá-lo ou reiniciá-lo, o nível +Controle fica desabilitado; leitura e download continuam funcionando.",
+    "Descargar la última versión": "Baixar a última versão",
+    "Si ya actualizaste, cerrá Deck KNJ desde la bandeja (Salir) y volvé a abrirlo: al arrancar toma la versión nueva.": "Se você já atualizou, feche o Deck KNJ pela bandeja (Sair) e abra de novo: ao iniciar ele pega a versão nova.",
+    "¿Actualizar Deck KNJ ahora? El agente se reinicia solo.": "Atualizar o Deck KNJ agora? O agente reinicia sozinho.",
   },
   en: {
     // ---- Panel / pairing ----
@@ -1068,6 +1074,12 @@ export const TRANSLATIONS = {
     "Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.": "Each paired device has its own level for this PC. Read and download are separate permissions; “Read + download + control” adds ending processes, opening and uninstalling programs (always confirmed on the phone, uninstall by exact name). Nobody can delete or edit files from the explorer.",
     "Dueño: lectura, descarga y control totales": "Owner: full read, download and control",
     "pérdida": "loss",
+    "Tu agente es v{version} y no soporta control: actualizalo.": "Your agent is v{version} and does not support control: update it.",
+    "Tu agente no soporta control: actualizalo.": "Your agent does not support control: update it.",
+    "El editor ya es nuevo, pero el proceso del agente que corre en la PC es anterior (quedó en memoria tras actualizar los archivos). Hasta actualizarlo o reiniciarlo, el nivel +Control queda deshabilitado; lectura y descarga siguen funcionando.": "The editor is already new, but the agent process running on the PC is older (it stayed in memory after the files were updated). Until you update or restart it, the +Control level stays disabled; read and download keep working.",
+    "Descargar la última versión": "Download the latest version",
+    "Si ya actualizaste, cerrá Deck KNJ desde la bandeja (Salir) y volvé a abrirlo: al arrancar toma la versión nueva.": "If you already updated, close Deck KNJ from the tray (Exit) and open it again: on startup it picks up the new version.",
+    "¿Actualizar Deck KNJ ahora? El agente se reinicia solo.": "Update Deck KNJ now? The agent restarts on its own.",
   },
 };
 

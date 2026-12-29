@@ -19,7 +19,7 @@
 // Textos con t() de i18n.js: la clave es la frase en español y si falta
 // traducción se muestra el español, así que la UI queda en español
 // hasta que se agreguen las claves a los diccionarios.
-import { t, locale } from './i18n.js?v=0.27.1';
+import { t, locale } from './i18n.js?v=0.27.2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -56,6 +56,28 @@ const LEVEL_LABELS = {
   admin: 'Administrador',
 };
 const levelLabel = (level) => t(LEVEL_LABELS[level] || String(level || 'none'));
+
+// v0.27.2: el editor puede ser más nuevo que el agente que corre
+// (instalador reemplazó los archivos pero el proceso viejo sigue en
+// memoria sirviendo estáticos nuevos). Antes eso explotaba al tocar
+// +Control con «Nivel inválido: control». Ahora se pregunta qué
+// niveles soporta el proceso (health.pcLevels / permissions.
+// supportedLevels; un agente pre-v0.27.2 no trae ninguno) y si no
+// soporta control se avisa y se deshabilita el botón.
+export function agentControlSupport(health, permissions) {
+  const levels = permissions?.supportedLevels || permissions?.levels
+    || health?.pcLevels || health?.capabilities?.pcLevels || null;
+  const agentVersion = permissions?.agentVersion || permissions?.version
+    || health?.version || null;
+  const known = Array.isArray(levels);
+  const supported = known && levels.includes('control');
+  return { supported, known, levels: known ? levels : null, agentVersion,
+    // Evidencia de agente viejo: declara niveles sin control, o no
+    // declara ninguno pero sí su versión (health pre-v0.27.2).
+    outdated: !supported && (known || Boolean(agentVersion)) };
+}
+export const RELEASES_LATEST_URL =
+  'https://github.com/jm181987/deck_knj/releases/latest';
 
 // Una entrada puede venir como objeto del contrato o (en resultados de
 // búsqueda) como ruta suelta; se normaliza sin inventar datos.
@@ -1109,6 +1131,7 @@ export function mountPcPermissions(el, { getToken } = {}) {
   if (!el) return { refresh: async () => {}, destroy: () => {} };
   let destroyed = false;
   let data = null;
+  let agentInfo = null; // agentControlSupport(health, permissions)
 
   const flash = (kind, text) =>
     `<div class="pcx-flash pcx-flash-${kind}" role="status">${esc(text)}</div>`;
@@ -1118,10 +1141,19 @@ export function mountPcPermissions(el, { getToken } = {}) {
     const devices = Array.isArray(data.devices) ? data.devices : [];
     const audit = Array.isArray(data.audit) ? data.audit : [];
     const locked = Boolean(data.publicMode || data.demo);
+    const agentOutdated = Boolean(agentInfo?.outdated) && !locked;
     el.innerHTML = `
     <div class="pcx-perms">
       <p class="pcx-perms-intro">${esc(t('Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.'))}</p>
       ${locked ? `<div class="pcx-banner pcx-banner-bad">☁️ ${esc(t('Estás en el editor del servidor, no en el de tu PC: acá no se pueden dar permisos de control. Abrí el editor local en la PC:'))} <a href="http://localhost:8766/editor" target="_blank" rel="noopener">http://localhost:8766/editor</a> ${esc(t('(con el agente Deck KNJ corriendo en esa PC).'))}</div>` : ''}
+      ${agentOutdated ? `<div class="pcx-banner pcx-banner-bad" role="alert">⚠ ${esc(t('Tu agente es v{version} y no soporta control: actualizalo.', { version: agentInfo.agentVersion || '?' }))} ${esc(t('El editor ya es nuevo, pero el proceso del agente que corre en la PC es anterior (quedó en memoria tras actualizar los archivos). Hasta actualizarlo o reiniciarlo, el nivel +Control queda deshabilitado; lectura y descarga siguen funcionando.'))}
+        <div class="pcx-perms-actions">
+          <button type="button" class="pcx-btn pcx-primary" data-act="update-agent">⬆ ${esc(t('Actualizar ahora'))}</button>
+          <a class="pcx-btn" href="${RELEASES_LATEST_URL}" target="_blank" rel="noopener">⬇ ${esc(t('Descargar la última versión'))}</a>
+          <span data-region="update-agent-msg" role="status"></span>
+        </div>
+        <small>${esc(t('Si ya actualizaste, cerrá Deck KNJ desde la bandeja (Salir) y volvé a abrirlo: al arrancar toma la versión nueva.'))}</small>
+      </div>` : ''}
       <div class="pcx-chips">
         ${data.platform ? `<span class="pcx-chip">${esc(t('Plataforma'))}: ${esc(data.platform)}</span>` : ''}
         <span class="pcx-chip ${data.elevated ? 'pcx-chip-ok' : 'pcx-chip-warn'}">${
@@ -1149,8 +1181,10 @@ export function mountPcPermissions(el, { getToken } = {}) {
           ${d.level === 'admin'
             ? `<div class="pcx-admin-note">✔ ${esc(t('Administrador: ya tiene control total de la PC.'))}</div>`
             : `<div class="pcx-level-seg" role="group" aria-label="${esc(t('Nivel de acceso de'))} ${esc(d.name || d.id)}">
-            ${[['none','Sin acceso'],['read','Lectura'],['download','Descarga'],['control','+Control']].map(([level,label]) =>
-              `<button type="button" class="pcx-seg-btn${d.level === level ? ' on' : ''}" data-level-btn="${level}" data-device="${i}" aria-pressed="${d.level === level}" ${locked ? 'disabled' : ''}>${esc(t(label))}</button>`).join('')}
+            ${[['none','Sin acceso'],['read','Lectura'],['download','Descarga'],['control','+Control']].map(([level,label]) => {
+              const blockedLevel = agentOutdated && level === 'control';
+              return `<button type="button" class="pcx-seg-btn${d.level === level ? ' on' : ''}" data-level-btn="${level}" data-device="${i}" aria-pressed="${d.level === level}" ${locked || blockedLevel ? 'disabled' : ''}${blockedLevel ? ` title="${esc(t('Tu agente no soporta control: actualizalo.'))}"` : ''}>${esc(t(label))}</button>`;
+            }).join('')}
           </div>`}
         </div>`).join('')}</div>`
       : `<p class="pcx-muted">${esc(t('Todavía no hay dispositivos pareados.'))}</p>`}
@@ -1178,6 +1212,8 @@ export function mountPcPermissions(el, { getToken } = {}) {
   function wire(devices) {
     el.querySelector('[data-act="open-explorer"]')
       ?.addEventListener('click', () => openPcExplorer({ getToken }));
+    el.querySelector('[data-act="update-agent"]')
+      ?.addEventListener('click', (e) => updateAgent(e.currentTarget));
     el.querySelector('[data-act="refresh"]')
       ?.addEventListener('click', () => load());
     el.querySelector('[data-act="grant-all"]')
@@ -1203,9 +1239,23 @@ export function mountPcPermissions(el, { getToken } = {}) {
           });
           if (msg) msg.innerHTML = `<span class="pcx-ok-text">✔ ${esc(t('Guardado'))}: ${esc(levelLabel(device.level))}</span>`;
         } catch (err) {
+          // Defensa v0.27.2: si igual llega el error crudo de un agente
+          // viejo, mostrar el aviso de actualización, no el texto técnico.
+          if (/Nivel inválido/i.test(err?.message || '')) {
+            agentInfo = { supported: false, known: false, levels: null,
+              agentVersion: agentInfo?.agentVersion || null, outdated: true };
+            render();
+            const msg2 = el.querySelector(
+              `[data-device-row="${btn.dataset.device}"] [data-region="device-msg"]`);
+            if (msg2) msg2.innerHTML = `<span class="pcx-bad-text">⚠ ${esc(t('Tu agente no soporta control: actualizalo.'))}</span>`;
+            return;
+          }
           if (msg) msg.innerHTML = errorHtml(err);
         } finally {
-          buttons.forEach((b) => { b.disabled = Boolean(data?.publicMode || data?.demo); });
+          buttons.forEach((b) => {
+            b.disabled = Boolean(data?.publicMode || data?.demo)
+              || (Boolean(agentInfo?.outdated) && b.dataset.levelBtn === 'control');
+          });
         }
       });
     });
@@ -1226,6 +1276,39 @@ export function mountPcPermissions(el, { getToken } = {}) {
         envToggle.disabled = Boolean(data?.publicMode);
       }
     });
+  }
+
+  // v0.27.2: actualizar el agente viejo desde acá mismo (el endpoint
+  // existe desde v0.16.0). Si falla, queda el link a la release.
+  async function updateAgent(btn) {
+    const msg = el.querySelector('[data-region="update-agent-msg"]');
+    if (!globalThis.confirm(t('¿Actualizar Deck KNJ ahora? El agente se reinicia solo.'))) return;
+    btn.disabled = true;
+    if (msg) msg.innerHTML = `<span class="pcx-muted">${esc(t('Descargando y verificando…'))}</span>`;
+    try {
+      const r = await apiJson(getToken, '/api/update/apply',
+        { method: 'POST', body: {} });
+      if (msg) msg.innerHTML = `<span class="pcx-ok-text">${esc(r.message || t('Actualizando… el agente se reinicia solo.'))}</span>`;
+      const before = agentInfo?.agentVersion;
+      const deadline = Date.now() + 180_000;
+      const poll = async () => {
+        if (destroyed) return;
+        try {
+          const h = await apiJson(getToken, '/api/health');
+          if (h?.version && h.version !== before) {
+            if (msg) msg.innerHTML = `<span class="pcx-ok-text">✔ ${esc(t('Actualizado a {latest}. Recargando…', { latest: h.version }))}</span>`;
+            setTimeout(() => globalThis.location?.reload(), 800);
+            return;
+          }
+        } catch { /* agente reiniciando */ }
+        if (Date.now() < deadline) setTimeout(poll, 3000);
+        else if (msg) msg.innerHTML = `<span class="pcx-muted">${esc(t('La actualización se lanzó; si no vuelve solo, revisá la release.'))}</span>`;
+      };
+      setTimeout(poll, 3000);
+    } catch (err) {
+      btn.disabled = false;
+      if (msg) msg.innerHTML = errorHtml(err);
+    }
   }
 
   async function grantAll(devices, btn) {
@@ -1260,6 +1343,11 @@ export function mountPcPermissions(el, { getToken } = {}) {
     if (!data) el.innerHTML = `<p class="pcx-muted">${esc(t('Cargando permisos de la PC…'))}</p>`;
     try {
       data = await apiJson(getToken, '/api/pc/permissions');
+      // Capacidades del proceso que corre (v0.27.2): health de un
+      // agente viejo no trae pcLevels y eso ya es la señal.
+      let health = null;
+      try { health = await apiJson(getToken, '/api/health'); } catch { health = null; }
+      agentInfo = agentControlSupport(health, data);
       render(flashHtml);
     } catch (err) {
       if (destroyed) return;

@@ -1,8 +1,8 @@
-import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.27.1';
+import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.27.2';
 import { applyGrid, applySpan, gridFor, paginateWidgets, panelGridBox,
-  readableRows } from './grid.js?v=0.27.1';
+  readableRows } from './grid.js?v=0.27.2';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner, initVersionBadge,
-  mountLangSelector, t } from './i18n.js?v=0.27.1';
+  mountLangSelector, t } from './i18n.js?v=0.27.2';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');

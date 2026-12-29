@@ -20,7 +20,7 @@ import { AutomationStore, ruleView, AUTOMATION_ENV_VARS } from './automation.js'
 import { MqttClient, MQTT_ENV_VARS } from './mqtt.js';
 import { HomeAssistant, HA_ENV_VARS } from './homeassistant.js';
 import { StatsHistory } from './history.js';
-import { AutoUpdater, UpdateChecker } from './update.js';
+import { AutoUpdater, UpdateChecker, startDiskVersionWatch } from './update.js';
 import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
 import { ObsClient, ObsConfigStore, loadObsConfig, normalizeObsSettings,
@@ -36,7 +36,7 @@ import { AgentLog, BackupStore, check, installProcessGuards,
   listenWithFallback, recoverCorruptDataFiles, summarizeChecks } from './robustness.js';
 import { CONNECTION_SECTIONS, ConnectionsStore, normalizeConnectionSection,
   resolveConnections } from './connections.js';
-import { PcAccessStore, SearchJobs, browseDir, elevationInfo, fileMeta,
+import { PcAccessStore, PC_LEVELS, SearchJobs, browseDir, elevationInfo, fileMeta,
   levelAllows, listRoots, mimeFor, previewFile, resolvePcPath,
   systemSection } from './pc-access.js';
 import { LiveSampler, PC_LIVE_INTERVAL_MS, createPcLiveCollector }
@@ -52,7 +52,7 @@ import { UninstallJobs, killProcess, listPrograms, openPathOnPc,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.27.1';
+export const VERSION = '0.27.2';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -566,7 +566,12 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     const path = url.pathname;
     const method = req.method;
 
-    if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ', version: VERSION, demo });
+    // v0.27.2: health expone capacidades para que un editor más nuevo
+    // que el agente (archivos actualizados, proceso viejo en memoria)
+    // detecte qué soporta el proceso que corre y avise en vez de fallar.
+    if (path === '/api/health') return json(res, 200, { ok: true, name: 'Deck KNJ',
+      version: VERSION, demo, pcLevels: PC_LEVELS,
+      capabilities: { pcLevels: PC_LEVELS, pcControl: PC_LEVELS.includes('control') } });
 
     // --- Lectura total de la PC (v0.24.0) ---
     // El agente local puede leer lo que el usuario del SO puede leer
@@ -598,6 +603,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const elev = blocked ? { elevated: null, hint: blocked.error }
           : await pcElevation();
         return { ok: true, publicMode: runtime.publicMode, demo,
+          version: VERSION, agentVersion: VERSION, supportedLevels: PC_LEVELS,
           blocked: blocked?.code || null, platform: pcPlatform,
           elevated: elev.elevated ?? null,
           elevationHint: elev.hint || null, user: elev.user || null,
@@ -1991,6 +1997,33 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { server, auth, runtime, updateChecker, log } = agent;
   installProcessGuards(log);
   updateChecker.start(); // chequeo al arrancar + periódico (GitHub Releases)
+  if (!runtime.publicMode) {
+    // v0.27.2: si el instalador reemplaza los archivos con este proceso
+    // vivo (editor nuevo, API vieja), detectarlo y reiniciar solo con el
+    // código nuevo. En servidor/Coolify manda el deploy, nunca esto.
+    startDiskVersionWatch({ rootDir: ROOT, current: VERSION,
+      onMismatch: ({ current, onDisk }) => {
+        log.warn('Archivos actualizados bajo el agente en marcha; reiniciando', { current, onDisk });
+        console.log(`Deck KNJ: los archivos son v${onDisk} y el agente v${current}; reiniciando solo…`);
+        import('node:child_process').then(({ spawn }) => {
+          const helper = 'const {spawn}=require("node:child_process");'
+            + 'setTimeout(()=>{const c=spawn(process.execPath,["src/agent.js"],'
+            + `{cwd:${JSON.stringify(ROOT)},detached:true,stdio:"ignore"});c.unref();},1500);`;
+          const child = spawn(process.execPath, ['-e', helper],
+            { detached: true, stdio: 'ignore' });
+          child.unref();
+          setTimeout(() => process.exit(0), 300).unref?.();
+        }).catch(() => process.exit(0));
+      } });
+    // Pidfile propio: la bandeja y el instalador lo usan para cerrar
+    // ESTE agente aunque no lo haya arrancado la bandeja.
+    import('node:fs').then(({ mkdirSync, writeFileSync }) => {
+      try {
+        mkdirSync(runtime.dataDir, { recursive: true });
+        writeFileSync(join(runtime.dataDir, 'agent.pid'), String(process.pid));
+      } catch { /* sin pidfile igual funciona */ }
+    }).catch(() => {});
+  }
   listenWithFallback(server, { port: runtime.port, host: runtime.host,
     publicMode: runtime.publicMode, log }).then(({ port, changed }) => {
     runtime.port = port;

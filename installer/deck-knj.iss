@@ -14,7 +14,7 @@
 ; Solo ASCII a proposito, igual que los .ps1.
 [Setup]
 AppName=Deck KNJ
-AppVersion=0.27.1
+AppVersion=0.27.2
 AppPublisher=KNJ
 DefaultDirName={localappdata}\DeckKNJ
 DisableProgramGroupPage=yes
@@ -39,6 +39,10 @@ Source: "deck-knj.ico"; DestDir: "{app}"
 Source: "..\scripts\tray-windows.ps1"; DestDir: "{app}\scripts"
 Source: "..\scripts\audio-windows.ps1"; DestDir: "{app}\scripts"
 Source: "..\scripts\elevated-windows.ps1"; DestDir: "{app}\scripts"
+Source: "..\scripts\stop-deck.ps1"; DestDir: "{app}\scripts"
+; Copia temporal para cerrar bandeja/agente viejos ANTES de copiar
+; (v0.27.2): sirve aunque la version instalada todavia no lo traiga.
+Source: "..\scripts\stop-deck.ps1"; Flags: dontcopy
 [Icons]
 Name: "{userdesktop}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
 Name: "{userstartup}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; WorkingDir: "{app}"; IconFilename: "{app}\deck-knj.ico"
@@ -51,6 +55,10 @@ Name: "{userstartup}\Deck KNJ"; Filename: "powershell.exe"; Parameters: "-Window
 ; no compita con la creacion de la tarea.
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\elevated-windows.ps1"" -Action Create -Root ""{app}"""; WorkingDir: "{app}"; StatusMsg: "Creando el inicio como administrador (Windows pedira confirmacion)..."; Verb: "runas"; Flags: shellexec waituntilterminated; Tasks: elevated
 Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; Description: "Arrancar Deck KNJ"; Flags: postinstall nowait
+; Actualizacion silenciosa (auto-update): las entradas postinstall no
+; corren en silencio, asi que sin esto nadie relanzaba la bandeja ni
+; el agente nuevo. La bandeja es instancia unica via pidfile.
+Filename: "powershell.exe"; Parameters: "-WindowStyle Hidden -ExecutionPolicy Bypass -File ""{app}\scripts\tray-windows.ps1"""; Flags: nowait; Check: WizardSilent
 [UninstallRun]
 ; Borrar la tarea elevada solo si existe: runas pide UAC, y quien
 ; nunca activo el modo administrador no tiene que verlo al desinstalar.
@@ -62,4 +70,34 @@ var
 begin
   Result := Exec(ExpandConstant('{sys}\schtasks.exe'), '/query /tn "DeckKNJ"', '',
     SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+{ v0.27.2: cerrar bandeja/agente de la version anterior ANTES de
+  copiar archivos. Sin esto el proceso viejo quedaba en memoria
+  sirviendo el editor nuevo con la API vieja ("Nivel invalido:
+  control"). Restart Manager no cierra procesos ocultos sin ventana.
+  Si el proceso viejo corre como administrador y el instalador no,
+  stop-deck.ps1 sale con 3: se avisa (en silencio, /SUPPRESSMSGBOXES
+  lo suprime y queda en el log) y la instalacion sigue igual. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Script: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    ExtractTemporaryFile('stop-deck.ps1');
+    Script := ExpandConstant('{tmp}\stop-deck.ps1');
+    if Exec('powershell.exe',
+        '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + Script +
+        '" -Root "' + ExpandConstant('{app}') + '"',
+        '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      if ResultCode <> 0 then
+        MsgBox('Deck KNJ: quedo un proceso anterior en marcha ' +
+          '(probablemente como administrador). Si el editor te pide ' +
+          'actualizar el agente, cerra Deck KNJ desde la bandeja ' +
+          '(Salir) y volve a abrirlo.', mbInformation, MB_OK);
+    end;
+  end;
 end;

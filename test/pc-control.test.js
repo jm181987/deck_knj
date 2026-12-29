@@ -1,4 +1,4 @@
-// v0.27.1: control de PC (finalizar procesos, abrir/desinstalar
+// v0.27.2: control de PC (finalizar procesos, abrir/desinstalar
 // programas) + tarjetas de rendimiento. Todo con spawn/exec inyectados:
 // no se mata ni desinstala nada real.
 import { test } from 'node:test';
@@ -18,7 +18,7 @@ import { createAgent } from '../src/agent.js';
 import { TEMPLATES, TEMPLATE_META } from '../src/config.js';
 import { WIDGETS } from '../src/widgets.js';
 
-test('v0.27.1 niveles: control > download > read > none', () => {
+test('v0.27.2 niveles: control > download > read > none', () => {
   assert.deepEqual(PC_LEVELS, ['none', 'read', 'download', 'control']);
   assert.equal(levelAllows('control', 'download'), true);
   assert.equal(levelAllows('control', 'control'), true);
@@ -26,7 +26,7 @@ test('v0.27.1 niveles: control > download > read > none', () => {
   assert.equal(levelAllows('read', 'control'), false);
 });
 
-test('v0.27.1 parseo UninstallString y plan MSI/exe/script', () => {
+test('v0.27.2 parseo UninstallString y plan MSI/exe/script', () => {
   assert.deepEqual(
     parseWindowsCommandLine('"C:\\Program Files\\App\\unins000.exe" /SILENT'),
     ['C:\\Program Files\\App\\unins000.exe', '/SILENT']);
@@ -69,7 +69,7 @@ test('v0.27.1 parseo UninstallString y plan MSI/exe/script', () => {
   assert.equal(planWindowsUninstall({}).ok, false);
 });
 
-test('v0.27.1 procesos críticos y descendientes', () => {
+test('v0.27.2 procesos críticos y descendientes', () => {
   assert.equal(isCriticalProcess('lsass.exe', 'win32'), true);
   assert.equal(isCriticalProcess('chrome.exe', 'win32'), false);
   assert.equal(isCriticalProcess('systemd', 'linux'), true);
@@ -82,7 +82,7 @@ test('v0.27.1 procesos críticos y descendientes', () => {
   assert.deepEqual(processDescendants(items, 10).sort(), [11, 12]);
 });
 
-test('v0.27.1 finalizar: confirmación, protección, nombre y árbol', async () => {
+test('v0.27.2 finalizar: confirmación, protección, nombre y árbol', async () => {
   const calls = [];
   const execImpl = async (cmd, args) => {
     calls.push([cmd, args]);
@@ -127,7 +127,7 @@ test('v0.27.1 finalizar: confirmación, protección, nombre y árbol', async () 
   assert.match(r.hint, /administrador/);
 });
 
-test('v0.27.1 programas Windows: catálogo público sin comandos, abrir y desinstalar', async () => {
+test('v0.27.2 programas Windows: catálogo público sin comandos, abrir y desinstalar', async () => {
   const registry = JSON.stringify([{
     name: 'Foo App', version: '1.2', publisher: 'Foo Inc',
     installLocation: 'C:\\Apps\\Foo', displayIcon: 'C:\\Apps\\Foo\\foo.exe,0',
@@ -185,7 +185,7 @@ test('v0.27.1 programas Windows: catálogo público sin comandos, abrir y desins
     cmd === 'C:\\Apps\\Foo\\unins000.exe' && args[0] === '/S'));
 });
 
-test('v0.27.1 programas Linux/macOS: .desktop, flatpak y papelera', async () => {
+test('v0.27.2 programas Linux/macOS: .desktop, flatpak y papelera', async () => {
   const entry = parseDesktopEntry(
     '[Desktop Entry]\nName=Foo\nExec=/usr/bin/foo %U\nIcon=foo\nX-Flatpak=org.foo.App\n',
     '/usr/share/applications/foo.desktop');
@@ -224,7 +224,7 @@ test('v0.27.1 programas Linux/macOS: .desktop, flatpak y papelera', async () => 
   assert.deepEqual(renames, [['/Applications/Foo.app', '/Users/x/.Trash/Foo.app']]);
 });
 
-test('v0.27.1 abrir ruta: absoluta, confirmación y ejecutable con nombre', () => {
+test('v0.27.2 abrir ruta: absoluta, confirmación y ejecutable con nombre', () => {
   const spawns = [];
   const spawnImpl = (cmd, args) => { spawns.push([cmd, args]); return { on() {}, unref() {} }; };
   const opts = { platform: 'linux', spawnImpl, existsImpl: () => true,
@@ -240,7 +240,7 @@ test('v0.27.1 abrir ruta: absoluta, confirmación y ejecutable con nombre', () =
   assert.deepEqual(spawns, [['xdg-open', ['/home/x/nota.txt']]]);
 });
 
-test('v0.27.1 rendimiento: pérdida ping, widgets y plantilla', () => {
+test('v0.27.2 rendimiento: pérdida ping, widgets y plantilla', () => {
   assert.equal(pingLossPercent([]), null);
   assert.equal(pingLossPercent([{ ok: true }, { ok: true }]), 0);
   assert.equal(pingLossPercent([{ ok: true }, { ok: false },
@@ -257,7 +257,7 @@ test('v0.27.1 rendimiento: pérdida ping, widgets y plantilla', () => {
   assert.equal(TEMPLATE_META.length, Object.keys(TEMPLATES).length);
 });
 
-test('v0.27.1 agente: nivel control manda, público 403, auditoría', async () => {
+test('v0.27.2 agente: nivel control manda, público 403, auditoría', async () => {
   const spawns = [];
   const agent = createAgent({
     dataDir: mkdtempSync(join(tmpdir(), 'deck-ctl-')),
@@ -331,7 +331,7 @@ test('v0.27.1 agente: nivel control manda, público 403, auditoría', async () =
   }
 });
 
-test('v0.27.1 tarjetas de rendimiento: formato y datos honestos', async () => {
+test('v0.27.2 tarjetas de rendimiento: formato y datos honestos', async () => {
   const { perfCardHtml, fmtGB, fmtGBPair, areaPath } =
     await import('../public/js/pc-live.js');
   assert.equal(fmtGB(16e9), '16 GB');
@@ -365,7 +365,7 @@ test('v0.27.1 tarjetas de rendimiento: formato y datos honestos', async () => {
   assert.match(perfCardHtml('network', empty, { series: {} }), /Ping —/);
 });
 
-test('v0.27.1 regresión: Rendimiento primera y nivel +Control obvio', async () => {
+test('v0.27.2 regresión: Rendimiento primera y nivel +Control obvio', async () => {
   const { readFileSync } = await import('node:fs');
   assert.equal(TEMPLATE_META[0].id, 'rendimiento');
   const pc = readFileSync(new URL('../public/js/pc-access.js', import.meta.url), 'utf8');

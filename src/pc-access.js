@@ -134,7 +134,16 @@ export class PcAccessStore {
     const id = clip(deviceId, 128)?.trim();
     if (!id) return { ok: false, status: 400, error: 'Falta el id de dispositivo.' };
     if (!PC_LEVELS.includes(level)) {
-      return { ok: false, status: 400, error: `Nivel inválido: ${level}. Válidos: ${PC_LEVELS.join(', ')}.` };
+      // v0.27.2: si el editor ofrece un nivel que este agente no conoce,
+      // el proceso que corre es más viejo que los archivos del editor
+      // (actualización sin reinicio). El error lo dice y sugiere la salida.
+      return { ok: false, status: 400, code: 'nivel-invalido',
+        error: `Nivel inválido: ${level}. Válidos: ${PC_LEVELS.join(', ')}. `
+          + 'Si el editor te ofrece ese nivel, el agente que está corriendo '
+          + 'es más viejo que el editor: actualizalo, o reinicialo si ya '
+          + 'actualizaste los archivos, y volvé a intentar.',
+        hint: 'Editor → Actualización y diagnóstico → «Actualizar ahora», '
+          + 'o cerrá Deck KNJ desde la bandeja y volvé a abrirlo.' };
     }
     this.state.levels[id] = level;
     this.save();

@@ -3,7 +3,7 @@
 // sistema. Contrato: GET/PUT/POST test/DELETE /api/connections[/:section].
 // Los secretos nunca llegan al navegador (solo hasApiKey/hasToken/
 // hasPassword): campo vacío = conservar, checkbox = borrar el guardado.
-import { t } from './i18n.js?v=0.27.1';
+import { t } from './i18n.js?v=0.27.2';
 
 const esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

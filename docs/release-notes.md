@@ -1,6 +1,7 @@
-# Deck KNJ v0.27.1
+# Deck KNJ v0.27.2
 
-- **Corrección en vivo**: nivel de PC con botones segmentados Sin acceso/Lectura/Descarga/+Control; en editor del servidor aviso con link al editor local http://localhost:8766/editor; plantilla Rendimiento primera, destacada y buscable (rendimiento/performance/CPU/GPU). Assets/SW versionados v0.27.1.
+- **Corrección «Nivel inválido: control» (v0.27.2)**: el instalador reemplazaba los archivos pero el agente viejo seguía en memoria (editor nuevo, API vieja). Ahora el instalador cierra bandeja/agente anteriores antes de copiar y relanza la bandeja también en actualización silenciosa; el agente detecta si los archivos en disco son de otra versión y se reinicia solo; y si igual el editor es más nuevo que el agente, Permisos de la PC avisa «Tu agente es vX y no soporta control: actualizalo» con botón de actualización y +Control deshabilitado, en vez del error crudo. Health expone los niveles soportados.
+- **Corrección en vivo (v0.27.1)**: nivel de PC con botones segmentados Sin acceso/Lectura/Descarga/+Control; en editor del servidor aviso con link al editor local http://localhost:8766/editor; plantilla Rendimiento primera, destacada y buscable (rendimiento/performance/CPU/GPU). Assets/SW versionados.
 
 Panel táctil propio: instalás el agente en tu PC y lo controlás desde tu teléfono. Los datos son de tu equipo, no de un servidor.
 

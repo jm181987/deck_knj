@@ -13,7 +13,7 @@
 import { createHash } from 'node:crypto';
 import { spawn as spawnChild, execFile } from 'node:child_process';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 export const UPDATE_REPO = 'jm181987/deck_knj';
@@ -552,6 +552,42 @@ export class AutoUpdater {
     return { restarting: true, restartAgent: true,
       note: 'El agente se reinicia solo en unos segundos.' };
   }
+}
+
+// --- v0.27.2: archivos actualizados bajo un proceso viejo ---
+// Causa raíz del «Nivel inválido: control» en vivo: el instalador
+// reemplazó public/ y src/ en disco, pero el proceso del agente siguió
+// siendo el viejo en memoria. Como los estáticos se leen de disco en
+// cada pedido, el editor se veía nuevo y la API respondía como la
+// versión anterior. Defensa: el agente vigila la versión de
+// package.json en disco; si difiere de la suya, se reinicia solo
+// (helper desacoplado que relanza src/agent.js ya con el código nuevo).
+export function diskVersion(rootDir, readImpl = null) {
+  try {
+    const raw = readImpl
+      ? readImpl(join(rootDir, 'package.json'), 'utf8')
+      : readFileSync(join(rootDir, 'package.json'), 'utf8');
+    const version = JSON.parse(raw)?.version;
+    return typeof version === 'string' && version ? version : null;
+  } catch { return null; }
+}
+
+export function startDiskVersionWatch({ rootDir, current, intervalMs = 30_000,
+  onMismatch = null, readImpl = null, setIntervalImpl = setInterval,
+  clearIntervalImpl = clearInterval } = {}) {
+  if (!rootDir || !current) return () => {};
+  let stopped = false;
+  const timer = setIntervalImpl(() => {
+    if (stopped) return;
+    const onDisk = diskVersion(rootDir, readImpl);
+    if (onDisk && onDisk !== current) {
+      stopped = true;
+      clearIntervalImpl(timer);
+      onMismatch?.({ current, onDisk });
+    }
+  }, intervalMs);
+  timer?.unref?.();
+  return () => { stopped = true; clearIntervalImpl(timer); };
 }
 
 async function findPackageDir(staging) {

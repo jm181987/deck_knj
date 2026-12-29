@@ -1171,7 +1171,7 @@ body.offline #conn{color:#fbbf24}
   .perf-net-rates{font-size:18px}
 }
 
-/* v0.27.1: nivel PC segmentado + plantilla destacada/buscador */
+/* v0.27.2: nivel PC segmentado + plantilla destacada/buscador */
 .pcx-level-seg{display:flex;flex-wrap:wrap;gap:.35rem;flex:1 1 320px}
 .pcx-seg-btn{min-height:44px;padding:.45rem .7rem;border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-weight:700;cursor:pointer}
 .pcx-seg-btn.on{background:var(--accent);color:#04121f;border-color:var(--accent)}
