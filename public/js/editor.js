@@ -1,13 +1,13 @@
-import { RENDERERS } from './widgets.js?v=0.26.0';
+import { RENDERERS } from './widgets.js?v=0.27.0';
 import { applyGrid, applySpan, parseSpan, GRID_PRESETS, gridFor,
   paginateWidgets, pageReadability, panelGridBox, readableRows, splitPage }
-  from './grid.js?v=0.26.0';
+  from './grid.js?v=0.27.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.26.0';
-import { iconSvg } from './icons.js?v=0.26.0';
+  widgetHasUserData } from './reorder.js?v=0.27.0';
+import { iconSvg } from './icons.js?v=0.27.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.26.0';
-import { createConnectionsUI } from './connections.js?v=0.26.0';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.27.0';
+import { createConnectionsUI } from './connections.js?v=0.27.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -31,7 +31,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.26.0').then((m) => {
+import('./i18n-widgets.js?v=0.27.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -111,7 +111,7 @@ let pcPermissionsMounted = false;
 async function loadPcPermissions() {
   const el = $('#pc-permissions-mount');
   if (!el) return;
-  const mod = await import('./pc-access.js?v=0.26.0').catch(() => null);
+  const mod = await import('./pc-access.js?v=0.27.0').catch(() => null);
   if (!mod?.mountPcPermissions) {
     el.innerHTML = '<p class="muted small">No se pudo cargar el módulo de permisos.</p>';
     return;
@@ -1116,8 +1116,8 @@ const EDITOR_SECTIONS = {
     help: { es: 'Casa, mensajes y servicios externos, configurados desde acá sin tocar variables.', pt: 'Casa, mensagens e serviços externos, configurados daqui sem mexer em variáveis.', en: 'Home, messaging and external services, configured here without touching variables.' },
     keys: 'conexiones home assistant mqtt slack knj webhook token casa broker canal' },
   pc: { es: 'Permisos de la PC', pt: 'Permissões do PC', en: 'PC permissions',
-    help: { es: 'Qué puede leer cada teléfono de esta PC: archivos, procesos, servicios, logs y registro. Solo lectura, con auditoría.', pt: 'O que cada telefone pode ler deste PC: arquivos, processos, serviços, logs e registro. Só leitura, com auditoria.', en: 'What each phone can read from this PC: files, processes, services, logs and registry. Read-only, audited.' },
-    keys: 'permisos pc archivos explorador leer descarga procesos servicios programas entorno logs registro administrador elevado auditoria files explorer read download registry admin' },
+    help: { es: 'Qué puede hacer cada teléfono en esta PC: leer archivos/procesos/logs, descargar y, con nivel de control, finalizar procesos, abrir y desinstalar programas. Todo con auditoría.', pt: 'O que cada telefone pode fazer neste PC: ler arquivos/processos/logs, baixar e, com nível de controle, finalizar processos, abrir e desinstalar programas. Tudo com auditoria.', en: 'What each phone can do on this PC: read files/processes/logs, download and, with the control level, end processes, open and uninstall programs. All audited.' },
+    keys: 'permisos pc archivos explorador leer descarga control procesos finalizar matar servicios programas abrir desinstalar entorno logs registro administrador elevado auditoria files explorer read download kill uninstall registry admin' },
   ai: { es: 'IA', pt: 'IA', en: 'AI',
     help: { es: 'Proveedores, claves, cuotas y precios de IA. Las claves quedan solo en tu agente.', pt: 'Provedores, chaves, cotas e preços de IA. As chaves ficam só no seu agente.', en: 'AI providers, keys, quotas and prices. Keys stay only in your agent.' },
     keys: 'ia ai proveedor clave api modelo cuota precio limite chat' },

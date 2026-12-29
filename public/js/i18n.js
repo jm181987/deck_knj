@@ -3,28 +3,28 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.26.0';
-import frDict from './i18n-fr.js?v=0.26.0';
-import itDict from './i18n-it.js?v=0.26.0';
-import nlDict from './i18n-nl.js?v=0.26.0';
-import plDict from './i18n-pl.js?v=0.26.0';
-import ruDict from './i18n-ru.js?v=0.26.0';
-import jaDict from './i18n-ja.js?v=0.26.0';
-import zhDict from './i18n-zh.js?v=0.26.0';
-import arDict from './i18n-ar.js?v=0.26.0';
-import hiDict from './i18n-hi.js?v=0.26.0';
-import koDict from './i18n-ko.js?v=0.26.0';
-import trDict from './i18n-tr.js?v=0.26.0';
-import ukDict from './i18n-uk.js?v=0.26.0';
-import svDict from './i18n-sv.js?v=0.26.0';
-import daDict from './i18n-da.js?v=0.26.0';
-import noDict from './i18n-no.js?v=0.26.0';
-import fiDict from './i18n-fi.js?v=0.26.0';
-import csDict from './i18n-cs.js?v=0.26.0';
-import roDict from './i18n-ro.js?v=0.26.0';
-import elDict from './i18n-el.js?v=0.26.0';
-import heDict from './i18n-he.js?v=0.26.0';
-import idDict from './i18n-id.js?v=0.26.0';
+import deDict from './i18n-de.js?v=0.27.0';
+import frDict from './i18n-fr.js?v=0.27.0';
+import itDict from './i18n-it.js?v=0.27.0';
+import nlDict from './i18n-nl.js?v=0.27.0';
+import plDict from './i18n-pl.js?v=0.27.0';
+import ruDict from './i18n-ru.js?v=0.27.0';
+import jaDict from './i18n-ja.js?v=0.27.0';
+import zhDict from './i18n-zh.js?v=0.27.0';
+import arDict from './i18n-ar.js?v=0.27.0';
+import hiDict from './i18n-hi.js?v=0.27.0';
+import koDict from './i18n-ko.js?v=0.27.0';
+import trDict from './i18n-tr.js?v=0.27.0';
+import ukDict from './i18n-uk.js?v=0.27.0';
+import svDict from './i18n-sv.js?v=0.27.0';
+import daDict from './i18n-da.js?v=0.27.0';
+import noDict from './i18n-no.js?v=0.27.0';
+import fiDict from './i18n-fi.js?v=0.27.0';
+import csDict from './i18n-cs.js?v=0.27.0';
+import roDict from './i18n-ro.js?v=0.27.0';
+import elDict from './i18n-el.js?v=0.27.0';
+import heDict from './i18n-he.js?v=0.27.0';
+import idDict from './i18n-id.js?v=0.27.0';
 // 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md).
@@ -515,6 +515,41 @@ export const TRANSLATIONS = {
     "✓ Configuración borrada": "✓ Configuração excluída",
     "¿Borrar la configuración de {name} guardada en el panel? Si viene del entorno, seguirá activa hasta quitar la variable.": "Excluir a configuração de {name} salva no painel? Se vem do ambiente, continua ativa até remover a variável.",
     "¿Quitar el proveedor «{name}»? Se borra al tocar Guardar.": "Remover o provedor «{name}»? Ele é excluído ao tocar em Salvar.",
+    "Lectura + descarga + control": "Leitura + download + controle",
+    "lectura + control": "leitura + controle",
+    "Finalizar proceso": "Finalizar processo",
+    "Finalizar": "Finalizar",
+    "¿Finalizar": "Finalizar",
+    "También finalizar sus procesos hijos (árbol completo)": "Também finalizar os processos filhos (árvore completa)",
+    "Forzar (si no, se le pide que se cierre)": "Forçar (senão, pede-se que feche)",
+    "Proceso finalizado.": "Processo finalizado.",
+    "Abrir programa": "Abrir programa",
+    "¿Abrir": "Abrir",
+    "en la PC?": "no PC?",
+    "Abrir en la PC": "Abrir no PC",
+    "Abriendo en la PC…": "Abrindo no PC…",
+    "Desinstalar programa": "Desinstalar programa",
+    "Desinstalar": "Desinstalar",
+    "Vas a desinstalar": "Você vai desinstalar",
+    "Se abrirá el desinstalador en la PC; esta acción no se puede deshacer desde Deck KNJ.": "O desinstalador abrirá no PC; esta ação não pode ser desfeita pelo Deck KNJ.",
+    "Desinstalación silenciosa (sin ventana del desinstalador)": "Desinstalação silenciosa (sem janela do desinstalador)",
+    "Escribí el nombre exacto para confirmar:": "Digite o nome exato para confirmar:",
+    "Desinstalando…": "Desinstalando…",
+    "con la aplicación predeterminada de la PC?": "com o aplicativo padrão do PC?",
+    "Abrir esta carpeta en la PC": "Abrir esta pasta no PC",
+    "Buscar programa…": "Buscar programa…",
+    "Buscar programa": "Buscar programa",
+    "protegido": "protegido",
+    "Acción": "Ação",
+    "Esperando la primera muestra…": "Aguardando a primeira amostra…",
+    "Juntando muestras…": "Coletando amostras…",
+    "Sin GPU legible en esta PC": "Sem GPU legível neste PC",
+    "Encendida hace": "Ligado há",
+    "Este teléfono no tiene permiso de control: solo puede ver la lista. El dueño lo activa en el editor → Permisos de la PC → «Lectura + descarga + control».": "Este telefone não tem permissão de controle: só pode ver a lista. O dono ativa no editor → Permissões do PC → «Leitura + download + controle».",
+    "Este teléfono no tiene permiso de control de la PC. El dueño lo activa en el editor → Permisos de la PC.": "Este telefone não tem permissão de controle do PC. O dono ativa no editor → Permissões do PC.",
+    "Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.": "Cada dispositivo pareado tem seu próprio nível para este PC. Leitura e download são permissões separadas; «Leitura + download + controle» soma finalizar processos, abrir e desinstalar programas (sempre com confirmação no telefone, desinstalar com nome exato). Ninguém pode excluir nem editar arquivos pelo explorador.",
+    "Dueño: lectura, descarga y control totales": "Dono: leitura, download e controle totais",
+    "pérdida": "perda",
   },
   en: {
     // ---- Panel / pairing ----
@@ -996,6 +1031,41 @@ export const TRANSLATIONS = {
     "✓ Configuración borrada": "✓ Configuration deleted",
     "¿Borrar la configuración de {name} guardada en el panel? Si viene del entorno, seguirá activa hasta quitar la variable.": "Delete the {name} configuration saved in the panel? If it comes from the environment, it stays active until you remove the variable.",
     "¿Quitar el proveedor «{name}»? Se borra al tocar Guardar.": "Remove the “{name}” provider? It is deleted when you tap Save.",
+    "Lectura + descarga + control": "Read + download + control",
+    "lectura + control": "read + control",
+    "Finalizar proceso": "End process",
+    "Finalizar": "End",
+    "¿Finalizar": "End",
+    "También finalizar sus procesos hijos (árbol completo)": "Also end its child processes (full tree)",
+    "Forzar (si no, se le pide que se cierre)": "Force (otherwise it is asked to close)",
+    "Proceso finalizado.": "Process ended.",
+    "Abrir programa": "Open program",
+    "¿Abrir": "Open",
+    "en la PC?": "on the PC?",
+    "Abrir en la PC": "Open on the PC",
+    "Abriendo en la PC…": "Opening on the PC…",
+    "Desinstalar programa": "Uninstall program",
+    "Desinstalar": "Uninstall",
+    "Vas a desinstalar": "You are about to uninstall",
+    "Se abrirá el desinstalador en la PC; esta acción no se puede deshacer desde Deck KNJ.": "The uninstaller will open on the PC; this cannot be undone from Deck KNJ.",
+    "Desinstalación silenciosa (sin ventana del desinstalador)": "Silent uninstall (no uninstaller window)",
+    "Escribí el nombre exacto para confirmar:": "Type the exact name to confirm:",
+    "Desinstalando…": "Uninstalling…",
+    "con la aplicación predeterminada de la PC?": "with the PC default app?",
+    "Abrir esta carpeta en la PC": "Open this folder on the PC",
+    "Buscar programa…": "Search program…",
+    "Buscar programa": "Search program",
+    "protegido": "protected",
+    "Acción": "Action",
+    "Esperando la primera muestra…": "Waiting for the first sample…",
+    "Juntando muestras…": "Collecting samples…",
+    "Sin GPU legible en esta PC": "No readable GPU on this PC",
+    "Encendida hace": "Up for",
+    "Este teléfono no tiene permiso de control: solo puede ver la lista. El dueño lo activa en el editor → Permisos de la PC → «Lectura + descarga + control».": "This phone has no control permission: it can only view the list. The owner enables it in the editor → PC permissions → “Read + download + control”.",
+    "Este teléfono no tiene permiso de control de la PC. El dueño lo activa en el editor → Permisos de la PC.": "This phone has no PC control permission. The owner enables it in the editor → PC permissions.",
+    "Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.": "Each paired device has its own level for this PC. Read and download are separate permissions; “Read + download + control” adds ending processes, opening and uninstalling programs (always confirmed on the phone, uninstall by exact name). Nobody can delete or edit files from the explorer.",
+    "Dueño: lectura, descarga y control totales": "Owner: full read, download and control",
+    "pérdida": "loss",
   },
 };
 

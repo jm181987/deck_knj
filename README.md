@@ -19,6 +19,47 @@ tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
 ## Qué trae
 
+### v0.27.0 — finalizar procesos, abrir/desinstalar programas y rendimiento
+
+Nuevo nivel de permiso por teléfono **«Lectura + descarga + control»**
+(editor → Permisos de la PC; quien tenía descarga no gana control solo).
+Con ese nivel, y siempre con confirmación en el teléfono:
+
+- **Finalizar procesos**: botón por proceso en el explorador (Procesos) y
+  en el widget «Procesos detalle». Confirmación con nombre + PID,
+  elegir árbol completo o solo el proceso, y forzar o pedir cierre.
+  Procesos críticos del sistema y el propio agente están protegidos;
+  antes de matar se re-verifica que el PID siga siendo ese programa.
+  Si el SO deniega, error exacto con cómo elevar el agente.
+- **Abrir programas**: en Programas instalados, buscador + botón Abrir.
+  Se resuelve el ejecutable/acceso directo registrado (sin shell, sin
+  comandos arbitrarios desde el panel). También «Abrir en la PC» para
+  archivo/carpeta del explorador con la app predeterminada; si es
+  ejecutable/script, exige escribir el nombre exacto.
+- **Desinstalar programas**: confirmación fuerte escribiendo el nombre
+  exacto. Windows ejecuta el desinstalador registrado parseado sin
+  shell (MSI pasa a `msiexec /X GUID`); silencioso solo si lo elegís y
+  el programa lo declara. macOS mueve la .app a la papelera
+  (recuperable). Linux: solo Flatpak; paquetes del sistema no se tocan
+  (se declara en la lista). Programas del sistema protegidos. El panel
+  muestra progreso/resultado y refresca la lista.
+
+Seguridad: solo agente local y dispositivos pareados con nivel control;
+público/demo/servidor responde 403; límite de acciones por minuto;
+auditoría completa (quién/qué/cuándo/resultado) en Permisos de la PC;
+la automatización y la IA no pueden saltear las confirmaciones.
+
+**Rendimiento estilo captura**: 4 widgets nuevos (**183 en total**) y
+plantilla **«Rendimiento»** (41 plantillas) con tarjetas oscuras
+redondeadas PROCESSOR (turquesa), GRAPHICS (verde), MEMORY (violeta) y
+NETWORK (naranja), alimentadas por el stream de 1 s: modelo y % grande
+de CPU/GPU con temperatura (y watts en GPU), gráficas históricas con
+relleno, RAM/VRAM usada/total con barras, discos con % y barras,
+uptime, bajada/subida con gráfica doble y ping + pérdida % (destino
+configurable con `DECK_PING_HOST`, por defecto 1.1.1.1, chequeo cada
+5 s con timeout). Lo que el SO no expone se muestra «—», nunca
+inventado.
+
 ### v0.26.0 — los atajos web abren en la PC, no en el teléfono
 Al tocar un atajo web en el panel, el agente local abre la URL en el
 navegador predeterminado de la PC (Windows `rundll32`, macOS `open`,

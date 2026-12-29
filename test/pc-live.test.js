@@ -285,7 +285,7 @@ test('v0.25.0 frontend: semáforos, gráfica 60 e historial', () => {
   assert.equal(history.series.cpu[59], 74);
   // Widget registrado y explorador con auto-refresh/aviso de carpeta.
   assert.ok(WIDGETS.some((w) => w.id === 'pc-live'));
-  assert.equal(WIDGETS.length, 179);
+  assert.equal(WIDGETS.length, 183);
   const explorer = read('public/js/pc-access.js');
   assert.match(explorer, /systemRefreshSec: \{ processes: 2, logs: 2 \}/);
   assert.match(explorer, /La carpeta cambió desde que la abriste/);

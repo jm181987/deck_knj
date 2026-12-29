@@ -34,7 +34,7 @@ function fixture() {
 const cleanup = (root) => rmSync(root, { recursive: true, force: true });
 
 test('niveles: download > read > none', () => {
-  assert.deepEqual(PC_LEVELS, ['none', 'read', 'download']);
+  assert.deepEqual(PC_LEVELS, ['none', 'read', 'download', 'control']);
   assert.equal(levelAllows('download', 'read'), true);
   assert.equal(levelAllows('download', 'download'), true);
   assert.equal(levelAllows('read', 'download'), false);

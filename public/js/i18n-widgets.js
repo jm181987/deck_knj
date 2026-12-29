@@ -3327,3 +3327,41 @@ Object.assign(WIDGET_PHRASES.en, {
  'Abierta en la PC': 'Opened on the PC',
  'Abre en la PC': 'Opens on the PC',
 });
+
+// v0.27.0: control de PC + rendimiento (4 widgets nuevos, 183 en total).
+Object.assign(WIDGET_I18N.pt, {
+ 'perf-processor': { name: 'Desempenho · Processador', description: 'Cartão PROCESSOR ao vivo: modelo de CPU, % de uso, temperatura e gráfico histórico.' },
+ 'perf-graphics': { name: 'Desempenho · Gráficos', description: 'Cartão GRAPHICS ao vivo: modelo de GPU, % de uso, temperatura, watts e gráfico histórico.' },
+ 'perf-memory': { name: 'Desempenho · Memória', description: 'Cartão MEMORY ao vivo: RAM e VRAM usada/total com barras, discos com % e tempo ligado.' },
+ 'perf-network': { name: 'Desempenho · Rede', description: 'Cartão NETWORK ao vivo: download/upload, ping e perda %, gráfico histórico duplo.' },
+});
+Object.assign(WIDGET_I18N.en, {
+ 'perf-processor': { name: 'Performance · Processor', description: 'Live PROCESSOR card: CPU model, usage %, temperature and history chart.' },
+ 'perf-graphics': { name: 'Performance · Graphics', description: 'Live GRAPHICS card: GPU model, usage %, temperature, watts and history chart.' },
+ 'perf-memory': { name: 'Performance · Memory', description: 'Live MEMORY card: RAM and VRAM used/total with bars, disks with % and uptime.' },
+ 'perf-network': { name: 'Performance · Network', description: 'Live NETWORK card: download/upload, ping and loss %, dual history chart.' },
+});
+Object.assign(WIDGET_PHRASES.pt, {
+ 'Lectura + descarga + control': 'Leitura + download + controle',
+ 'Dueño: lectura, descarga y control totales': 'Dono: leitura, download e controle totais',
+});
+Object.assign(WIDGET_PHRASES.en, {
+ 'Lectura + descarga + control': 'Read + download + control',
+ 'Dueño: lectura, descarga y control totales': 'Owner: full read, download and control',
+});
+Object.assign(TEMPLATE_I18N.pt, {
+ 'rendimiento': { name: 'Desempenho', description: 'PROCESSOR, GRAPHICS, MEMORY e NETWORK ao vivo, como a captura.' },
+});
+Object.assign(TEMPLATE_I18N.en, {
+ 'rendimiento': { name: 'Performance', description: 'Live PROCESSOR, GRAPHICS, MEMORY and NETWORK, like the screenshot.' },
+});
+Object.assign(WIDGET_PHRASES.pt, {
+ 'Conectando con el agente…': 'Conectando com o agente…',
+ 'Este teléfono no tiene permiso de lectura de la PC': 'Este telefone não tem permissão de leitura do PC',
+ 'Sin conexión con el agente': 'Sem conexão com o agente',
+});
+Object.assign(WIDGET_PHRASES.en, {
+ 'Conectando con el agente…': 'Connecting to the agent…',
+ 'Este teléfono no tiene permiso de lectura de la PC': 'This phone has no PC read permission',
+ 'Sin conexión con el agente': 'No connection to the agent',
+});

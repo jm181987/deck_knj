@@ -15,7 +15,7 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const SIZES = [[360, 740], [390, 844], [844, 390]];
 
 test('v0.23.0: pisos legibles y filas por pantalla', () => {
-  assert.equal(VERSION, '0.26.0');
+  assert.equal(VERSION, '0.27.0');
   assert.ok(READABLE.minFontPx >= 13 && READABLE.minSubPx >= 11);
   assert.ok(READABLE.minBigPx >= 18 && READABLE.minButtonPx >= 40);
   // 360x740: caja 660px -> 7 filas legibles; landscape 310 -> 3.
@@ -50,8 +50,8 @@ test('v0.23.0: paginación interna preserva orden y filas legibles', () => {
   assert.equal(tall.length, 2);
 });
 
-test('v0.23.0: los 179 widgets entran legibles en su tamaño mínimo', () => {
-  assert.equal(WIDGETS.length, 179);
+test('v0.23.0: los 183 widgets entran legibles en su tamaño mínimo', () => {
+  assert.equal(WIDGETS.length, 183);
   for (const w of WIDGETS) assert.ok(w.minSpan, `${w.id} sin minSpan`);
   for (const [vw, vh] of SIZES) {
     const orientation = vw > vh ? 'landscape' : 'portrait';

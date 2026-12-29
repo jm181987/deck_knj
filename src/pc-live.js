@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { defaultExec } from './control.js';
 import { parseNvidiaSmi, parsePmsetBattery, parseWindowsBattery,
   parseWindowsTemperature } from './stats.js';
+import { pingHost as defaultPingHost } from './ping.js';
 
 export const PC_LIVE_INTERVAL_MS = 1000;
 
@@ -215,6 +216,14 @@ const rateOf = (current, previous, elapsedSec) => {
   return Math.round((current - previous) / elapsedSec);
 };
 
+// Pérdida de ping (v0.27.0): % de fallos en las últimas N mediciones.
+export function pingLossPercent(results) {
+  const list = (results || []).filter((r) => r != null);
+  if (!list.length) return null;
+  const lost = list.filter((r) => r.ok !== true).length;
+  return Math.round((lost / list.length) * 1000) / 10;
+}
+
 // ------------------------------------------------------------------
 // Colector: una muestra completa. Estado propio para deltas/cachés.
 // ------------------------------------------------------------------
@@ -224,6 +233,8 @@ export function createPcLiveCollector({
   obs = null,               // ObsClient o null
   audioProvider = null,     // async () => audioStatus(...)
   activeWindowProvider = null,
+  pingHost = process.env.DECK_PING_HOST || '1.1.1.1',
+  pingImpl = null,
   now = () => Date.now(),
 } = {}) {
   const state = {
@@ -233,6 +244,7 @@ export function createPcLiveCollector({
     prevDiskIo: new Map(),
     prevProcCpu: new Map(), // pid -> {cpuSeconds, at}
     cache: new Map(),    // clave -> {at, value, promise}
+    pingResults: [],     // últimas 20 mediciones (pérdida %)
   };
 
   // Caché con coalescencia para secciones caras: dentro del TTL se
@@ -513,14 +525,17 @@ export function createPcLiveCollector({
   async function gpuSection() {
     const entry = await cached('gpu', 5000, async () => {
       const r = await execImpl('nvidia-smi',
-        ['--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,fan.speed',
+        ['--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,fan.speed,power.draw',
          '--format=csv,noheader,nounits']);
       if (r.ok) {
         const base = parseNvidiaSmi(r.stdout);
         if (base) {
-          const fan = Number(String(r.stdout).trim().split('\n')[0].split(',')[5]);
+          const cols = String(r.stdout).trim().split('\n')[0].split(',');
+          const fan = Number(cols[5]);
+          const watts = Number(cols[6]);
           return { ...base, percent: clampPct(base.percent),
-            fanPercent: Number.isFinite(fan) ? clampPct(fan) : null };
+            fanPercent: Number.isFinite(fan) ? clampPct(fan) : null,
+            powerW: Number.isFinite(watts) ? Math.round(watts * 10) / 10 : null };
         }
       }
       if (platform === 'linux') {
@@ -543,7 +558,25 @@ export function createPcLiveCollector({
               percent: clampPct(busy),
               memUsedMB: vramUsed ? Math.round(vramUsed / 1048576) : null,
               memTotalMB: vramTotal ? Math.round(vramTotal / 1048576) : null,
-              temperatureC: null, fanPercent: null,
+              temperatureC: (() => {
+                try {
+                  for (const hw of readdirSync(`${device}/hwmon`)) {
+                    const t = readNum(`${device}/hwmon/${hw}/temp1_input`);
+                    if (t != null) return Math.round(t / 100) / 10;
+                  }
+                } catch { /* sin hwmon */ }
+                return null;
+              })(),
+              fanPercent: null,
+              powerW: (() => {
+                try {
+                  for (const hw of readdirSync(`${device}/hwmon`)) {
+                    const w = readNum(`${device}/hwmon/${hw}/power1_average`);
+                    if (w != null) return Math.round(w / 100000) / 10;
+                  }
+                } catch { /* sin hwmon */ }
+                return null;
+              })(),
             };
           }
         } catch { /* sin drm */ }
@@ -551,6 +584,30 @@ export function createPcLiveCollector({
       return null;
     });
     return entry.value ?? null;
+  }
+
+  // Ping cada 5 s (cacheado): TCP a pingHost:443 con timeout corto.
+  // La pérdida es sobre las últimas 20 mediciones reales.
+  async function pingSection() {
+    const entry = await cached('ping', 5000, async () => {
+      const impl = pingImpl || ((host, port, opts) => defaultPingHost(host, port, opts));
+      const r = await impl(pingHost, 443, { timeoutMs: 1500 });
+      state.pingResults.push({ ok: r?.ok === true });
+      if (state.pingResults.length > 20) state.pingResults.shift();
+      return {
+        host: pingHost,
+        ok: r?.ok === true,
+        ms: r?.ok ? Math.round(r.ms) : null,
+        lossPercent: pingLossPercent(state.pingResults),
+        samples: state.pingResults.length,
+        error: r?.ok ? null : (r?.error || 'Sin respuesta'),
+        at: new Date(now()).toISOString(),
+      };
+    });
+    return entry.value ?? { host: pingHost, ok: false, ms: null,
+      lossPercent: pingLossPercent(state.pingResults),
+      samples: state.pingResults.length,
+      error: entry.error || 'Sin respuesta', at: null };
   }
 
   async function collect() {
@@ -626,7 +683,7 @@ export function createPcLiveCollector({
       if (ipv4.length) addresses[name] = ipv4;
     }
     const disks = diskUsage();
-    const [gpu, activeWin, audio, obsState] = await Promise.all([
+    const [gpu, activeWin, audio, obsState, ping] = await Promise.all([
       gpuSection().catch(() => null),
       activeWindowProvider
         ? cached('active-window', 2000, activeWindowProvider)
@@ -638,6 +695,7 @@ export function createPcLiveCollector({
       obs?.configured
         ? cached('obs', 2000, () => obs.state()).then((e) => e.value ?? null)
         : Promise.resolve(obs ? { configured: false, connected: false } : null),
+      pingSection().catch(() => null),
     ]);
 
     state.seq += 1;
@@ -661,6 +719,7 @@ export function createPcLiveCollector({
         interfaces: net.items.map((i) => ({ ...i, addresses: addresses[i.name] || [] })),
         rxRate: net.rxRate,
         txRate: net.txRate,
+        ping,
       },
       gpu,
       temperature,

@@ -137,14 +137,14 @@ const waitFor = async (fn, ms = 4000) => {
 const tmp = () => mkdtempSync(join(tmpdir(), 'deck-auto-'));
 
 test('catálogo v0.10: 170 widgets, categoría Automatización / Casa, plantillas Casa y Automatización', () => {
-  assert.equal(WIDGETS.length, 179);
+  assert.equal(WIDGETS.length, 183);
   assert.ok(WIDGET_CATEGORIES.includes('Automatización / Casa'));
   assert.equal(WIDGETS.filter((w) => w.category === 'Automatización / Casa').length, 18);
   for (const id of ['casa', 'automatizacion']) {
     assert.ok(TEMPLATES[id]().widgets.every((w) => WIDGETS.some((r) => r.id === w.type)));
     assert.ok(TEMPLATE_META.some((t) => t.id === id));
   }
-  assert.equal(TEMPLATE_META.length, 40);
+  assert.equal(TEMPLATE_META.length, 41);
 });
 
 test('cron simple: parseo, rangos, pasos y rechazo de inválidos', () => {
@@ -401,7 +401,7 @@ test('API fase 5: reglas admin, webhook con secreto, HA/MQTT sin filtrar claves'
   };
   try {
     const health = await call('/api/health');
-    assert.equal(health.body.version, '0.26.0');
+    assert.equal(health.body.version, '0.27.0');
     // Crear regla webhook -> notify (localhost = admin en modo local).
     const created = await call('/api/automation/rules', { method: 'POST',
       body: JSON.stringify({ name: 'Aviso externo',

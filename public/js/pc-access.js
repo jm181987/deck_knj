@@ -1,9 +1,10 @@
-// Acceso de solo lectura a la PC del agente (v0.24.0).
+// Acceso a la PC del agente (v0.24.0 lectura; v0.27.0 control).
 //
 // Jorge: «El agente debe poder leer lo q sea de la PC». Este módulo es
 // SOLO la interfaz: explorador pantalla completa + permisos por
-// dispositivo en el editor. Todo es lectura: no hay ningún botón de
-// borrar, editar, mover ni ejecutar. El servidor (src/agent.js) decide
+// dispositivo en el editor. Con nivel «control» aparecen finalizar
+// procesos, abrir/desinstalar programas y abrir rutas, siempre con
+// confirmación (desinstalar: nombre exacto). El servidor decide
 // el nivel de cada dispositivo (none/read/download/admin) y acá los
 // errores se muestran tal cual llegan, con su hint.
 //
@@ -18,7 +19,7 @@
 // Textos con t() de i18n.js: la clave es la frase en español y si falta
 // traducción se muestra el español, así que la UI queda en español
 // hasta que se agreguen las claves a los diccionarios.
-import { t, locale } from './i18n.js?v=0.26.0';
+import { t, locale } from './i18n.js?v=0.27.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,6 +52,7 @@ const LEVEL_LABELS = {
   none: 'Sin acceso',
   read: 'Solo lectura total',
   download: 'Lectura + descarga',
+  control: 'Lectura + descarga + control',
   admin: 'Administrador',
 };
 const levelLabel = (level) => t(LEVEL_LABELS[level] || String(level || 'none'));
@@ -202,6 +204,8 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     folderSignature: '',
     folderTimer: 0,
     folderChanged: false,
+    programs: null, programsNote: null, canControl: false,
+    systemItems: [],
   };
 
   const overlay = document.createElement('div');
@@ -213,7 +217,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     <div class="pcx-shell">
       <header class="pcx-head">
         <div class="pcx-title">🖥️ ${esc(t('Explorador de la PC'))}
-          <span class="pcx-readonly">${esc(t('solo lectura'))}</span></div>
+          <span class="pcx-readonly" data-region="mode-badge">${esc(t('solo lectura'))}</span></div>
         <button type="button" class="pcx-close" data-act="close"
           aria-label="${esc(t('Cerrar'))}">×</button>
       </header>
@@ -235,6 +239,8 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
           <button type="button" class="pcx-btn pcx-primary" data-act="go">${esc(t('Ir'))}</button>
           <button type="button" class="pcx-btn" data-act="refresh-files"
             title="${esc(t('Actualizar'))}">↻</button>
+          <button type="button" class="pcx-btn" data-act="open-folder-pc"
+            title="${esc(t('Abrir esta carpeta en la PC'))}">🖥️</button>
         </div>
         <form class="pcx-searchrow" data-region="search-form">
           <input class="pcx-search" data-region="search-query" type="search"
@@ -297,6 +303,10 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
   function renderStatus() {
     const s = state.status;
     if (!s) return;
+    state.canControl = Boolean(s.canControl);
+    const badge = q('[data-region="mode-badge"]');
+    if (badge) badge.textContent = state.canControl
+      ? t('lectura + control') : t('solo lectura');
     const chips = [
       `<span class="pcx-chip pcx-chip-level">${esc(t('Nivel'))}: <strong>${esc(levelLabel(s.level))}</strong></span>`,
       s.platform ? `<span class="pcx-chip">${esc(t('Plataforma'))}: ${esc(s.platform)}</span>` : '',
@@ -415,6 +425,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     previewEl.innerHTML = `
       <div class="pcx-preview-head">
         <div class="pcx-preview-name" title="${esc(meta.path)}">${esc(meta.name || baseName(meta.path))}</div>
+        ${state.canControl ? `<button type="button" class="pcx-btn" data-act="open-path-pc">🖥️ ${esc(t('Abrir en la PC'))}</button>` : ''}
         <button type="button" class="pcx-btn pcx-primary" data-act="download">⬇ ${esc(t('Descargar'))}</button>
       </div>
       <dl class="pcx-meta">
@@ -599,6 +610,224 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     }
   }
 
+
+  // ---------- control de PC (v0.27.0) ----------
+  // Confirmaciones en el panel: nada se ejecuta sin este paso.
+  function confirmModal({ title, bodyHtml, confirmLabel, danger = false,
+    requireText = null }) {
+    return new Promise((resolve) => {
+      const back = document.createElement('div');
+      back.className = 'pcx-modal-back';
+      back.innerHTML = `<div class="pcx-modal" role="alertdialog" aria-modal="true">
+        <h3>${esc(title)}</h3>
+        <div>${bodyHtml}</div>
+        ${requireText ? `<label>${esc(t('Escribí el nombre exacto para confirmar:'))}
+          <input type="text" data-region="confirm-text" autocomplete="off"
+            placeholder="${esc(requireText)}"></label>` : ''}
+        <div data-region="modal-error"></div>
+        <div class="pcx-modal-actions">
+          <button type="button" class="pcx-btn" data-act="cancel">${esc(t('Cancelar'))}</button>
+          <button type="button" class="pcx-btn ${danger ? 'pcx-danger' : 'pcx-primary'}"
+            data-act="confirm" ${requireText ? 'disabled' : ''}>${esc(confirmLabel)}</button>
+        </div></div>`;
+      overlay.appendChild(back);
+      const confirmBtn = back.querySelector('[data-act="confirm"]');
+      const textInput = back.querySelector('[data-region="confirm-text"]');
+      textInput?.addEventListener('input', () => {
+        confirmBtn.disabled = textInput.value !== requireText;
+      });
+      const done = (value) => { back.remove(); resolve(value); };
+      back.querySelector('[data-act="cancel"]').onclick = () => done(null);
+      back.addEventListener('click', (e) => { if (e.target === back) done(null); });
+      confirmBtn.onclick = () => done({
+        tree: back.querySelector('[data-region="opt-tree"]')?.checked || false,
+        force: back.querySelector('[data-region="opt-force"]')?.checked ?? true,
+        silent: back.querySelector('[data-region="opt-silent"]')?.checked || false,
+        confirmText: textInput?.value || null,
+        setError: (err) => {
+          back.querySelector('[data-region="modal-error"]').innerHTML = errorHtml(err);
+          confirmBtn.disabled = false;
+        },
+        keepOpen: true,
+        close: () => back.remove(),
+      });
+      (textInput || confirmBtn).focus();
+    });
+  }
+  async function killFlow(item) {
+    const choice = await confirmModal({
+      title: t('Finalizar proceso'),
+      bodyHtml: `<p>${esc(t('¿Finalizar'))} <strong>${esc(item.name)}</strong>
+        (PID ${esc(item.pid)})?</p>
+        <label><input type="checkbox" data-region="opt-tree">
+          <span>${esc(t('También finalizar sus procesos hijos (árbol completo)'))}</span></label>
+        <label><input type="checkbox" data-region="opt-force" checked>
+          <span>${esc(t('Forzar (si no, se le pide que se cierre)'))}</span></label>`,
+      confirmLabel: t('Finalizar'), danger: true,
+    });
+    if (!choice) return;
+    try {
+      const r = await apiJson(getToken, '/api/pc/process/kill', {
+        method: 'POST',
+        body: { pid: item.pid, name: item.name, confirm: true,
+          tree: choice.tree, force: choice.force },
+      });
+      choice.close();
+      state.systemCache.delete('processes');
+      loadSystem('processes', { force: true });
+      systemEl.insertAdjacentHTML('afterbegin',
+        `<div class="pcx-banner">✔ ${esc(r.label || t('Proceso finalizado.'))}</div>`);
+    } catch (err) { choice.setError(err); }
+  }
+  async function openProgramFlow(program) {
+    const choice = await confirmModal({
+      title: t('Abrir programa'),
+      bodyHtml: `<p>${esc(t('¿Abrir'))} <strong>${esc(program.name)}</strong>
+        ${esc(t('en la PC?'))}</p>`,
+      confirmLabel: t('Abrir en la PC'),
+    });
+    if (!choice) return;
+    try {
+      const r = await apiJson(getToken, '/api/pc/programs/open', {
+        method: 'POST', body: { id: program.id, confirm: true },
+      });
+      choice.close();
+      systemEl.insertAdjacentHTML('afterbegin',
+        `<div class="pcx-banner">✔ ${esc(r.label || t('Abriendo en la PC…'))}</div>`);
+    } catch (err) { choice.setError(err); }
+  }
+  async function uninstallFlow(program) {
+    const choice = await confirmModal({
+      title: t('Desinstalar programa'),
+      bodyHtml: `<p>${esc(t('Vas a desinstalar'))} <strong>${esc(program.name)}</strong>
+        ${program.version ? `(${esc(program.version)})` : ''}.
+        ${esc(t('Se abrirá el desinstalador en la PC; esta acción no se puede deshacer desde Deck KNJ.'))}</p>
+        ${program.silentAvailable ? `<label><input type="checkbox" data-region="opt-silent">
+          <span>${esc(t('Desinstalación silenciosa (sin ventana del desinstalador)'))}</span></label>` : ''}`,
+      confirmLabel: t('Desinstalar'), danger: true,
+      requireText: program.name,
+    });
+    if (!choice) return;
+    try {
+      const r = await apiJson(getToken, '/api/pc/programs/uninstall', {
+        method: 'POST',
+        body: { id: program.id, confirmName: choice.confirmText,
+          silent: choice.silent },
+      });
+      choice.close();
+      let job = r.job;
+      systemEl.insertAdjacentHTML('afterbegin',
+        `<div class="pcx-banner" data-region="uninstall-progress">⏳ ${esc(job?.label || t('Desinstalando…'))}</div>`);
+      const banner = systemEl.querySelector('[data-region="uninstall-progress"]');
+      // Progreso: consultar el job hasta que termine y refrescar lista.
+      for (let i = 0; i < 900 && job?.status === 'running'; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (state.closed) return;
+        const poll = await apiJson(getToken,
+          `/api/pc/jobs/${encodeURIComponent(job.id)}`).catch(() => null);
+        if (poll?.job) job = poll.job;
+        if (banner && job) banner.textContent = `⏳ ${job.label}`;
+      }
+      if (banner && job) {
+        banner.textContent = `${job.ok ? '✔' : '✗'} ${job.label}`;
+      }
+      state.programs = null;
+      if (state.tab === 'installed') loadPrograms({ force: true });
+    } catch (err) { choice.setError(err); }
+  }
+  async function openPathFlow(path, name) {
+    const dangerous = /\.(exe|bat|cmd|ps1|vbs|js|jse|wsf|wsh|scr|com|pif|hta|msi|sh|bash|zsh|app|lnk|url)$/i
+      .test(name || '');
+    const choice = await confirmModal({
+      title: t('Abrir en la PC'),
+      bodyHtml: `<p>${esc(t('¿Abrir'))} <strong>${esc(name)}</strong>
+        ${esc(t('con la aplicación predeterminada de la PC?'))}</p>
+        <p class="pcx-mono">${esc(path)}</p>`,
+      confirmLabel: t('Abrir en la PC'),
+      requireText: dangerous ? name : null,
+    });
+    if (!choice) return;
+    try {
+      const r = await apiJson(getToken, '/api/pc/open-path', {
+        method: 'POST',
+        body: { path, confirm: true, confirmName: choice.confirmText },
+      });
+      choice.close();
+      filesErrorEl.innerHTML =
+        `<div class="pcx-banner">✔ ${esc(r.label || t('Abriendo en la PC…'))}</div>`;
+    } catch (err) { choice.setError(err); }
+  }
+  // Programas instalados con buscador + Abrir/Desinstalar.
+  async function loadPrograms({ force = false } = {}) {
+    if (!force && state.programs) { renderPrograms(); return; }
+    systemEl.innerHTML = `<p class="pcx-muted pcx-empty">${esc(t('Leyendo'))} ${esc(t('programas'))}…</p>`;
+    try {
+      const data = await apiJson(getToken, '/api/pc/programs');
+      if (state.closed || state.tab !== 'installed') return;
+      state.programs = data.items || [];
+      state.programsNote = data.note || null;
+      state.canControl = Boolean(data.canControl);
+      renderPrograms();
+    } catch (err) {
+      if (!state.closed && state.tab === 'installed') {
+        systemEl.innerHTML = errorHtml(err);
+      }
+    }
+  }
+  function renderPrograms(filter = '') {
+    const items = state.programs || [];
+    const q = filter.trim().toLowerCase();
+    const rows = items.filter((p) => !q
+      || `${p.name} ${p.publisher || ''} ${p.version || ''}`.toLowerCase().includes(q));
+    systemEl.innerHTML = `
+      <div class="pcx-system-head">
+        <strong>${esc(t('Programas'))}</strong>
+        <span class="pcx-muted">${esc(fmtNum(items.length))} ${esc(t('elementos'))}</span>
+        <span class="pcx-spacer"></span>
+        <input class="pcx-filter" data-region="programs-filter" type="search"
+          autocomplete="off" value="${esc(filter)}"
+          placeholder="${esc(t('Buscar programa…'))}" aria-label="${esc(t('Buscar programa'))}">
+        <button type="button" class="pcx-btn" data-act="programs-refresh">↻ ${esc(t('Actualizar'))}</button>
+      </div>
+      ${state.programsNote ? `<div class="pcx-banner">${esc(state.programsNote)}</div>` : ''}
+      ${!state.canControl ? `<div class="pcx-banner">${esc(t('Este teléfono no tiene permiso de control: solo puede ver la lista. El dueño lo activa en el editor → Permisos de la PC → «Lectura + descarga + control».'))}</div>` : ''}
+      <div class="pcx-system-body"><div>
+      ${rows.length ? rows.map((p) => {
+        const idx = items.indexOf(p);
+        return `<div class="pcx-program">
+          <div class="pcx-program-main">
+            <div class="pcx-program-name">${esc(p.name)}</div>
+            <div class="pcx-program-meta">${esc([p.version, p.publisher]
+              .filter(Boolean).join(' · ') || '—')}${p.protected
+              ? ` · ⛔ ${esc(t('protegido'))}` : ''}${p.uninstallNote
+              ? `<br>${esc(p.uninstallNote)}` : ''}</div>
+          </div>
+          <div class="pcx-row-actions">
+            <button type="button" class="pcx-btn pcx-primary" data-open-program="${idx}"
+              ${state.canControl && p.canOpen ? '' : 'disabled'}>${esc(t('Abrir'))}</button>
+            <button type="button" class="pcx-btn pcx-danger" data-uninstall-program="${idx}"
+              ${state.canControl && p.canUninstall ? '' : 'disabled'}>${esc(t('Desinstalar'))}</button>
+          </div></div>`;
+      }).join('') : `<p class="pcx-muted pcx-empty">${esc(t('Nada coincide con el filtro.'))}</p>`}
+      </div></div>`;
+    const filterEl = systemEl.querySelector('[data-region="programs-filter"]');
+    filterEl?.addEventListener('input', () => {
+      const pos = filterEl.selectionStart;
+      renderPrograms(filterEl.value);
+      const next = systemEl.querySelector('[data-region="programs-filter"]');
+      next?.focus();
+      next?.setSelectionRange(pos, pos);
+    });
+    systemEl.querySelector('[data-act="programs-refresh"]')
+      ?.addEventListener('click', () => loadPrograms({ force: true }));
+    systemEl.querySelectorAll('[data-open-program]').forEach((btn) =>
+      btn.addEventListener('click', () =>
+        openProgramFlow(items[Number(btn.dataset.openProgram)])));
+    systemEl.querySelectorAll('[data-uninstall-program]').forEach((btn) =>
+      btn.addEventListener('click', () =>
+        uninstallFlow(items[Number(btn.dataset.uninstallProgram)])));
+  }
+
   // ---------- secciones del sistema ----------
   const cellText = (v) => {
     if (v == null) return '—';
@@ -607,20 +836,24 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     if (typeof v === 'object') return JSON.stringify(v);
     return String(v);
   };
-  function renderSystemTable(items, filter) {
+  function renderSystemTable(items, filter, sectionId = '') {
     const rows = items.filter((item) => !filter
       || JSON.stringify(item).toLowerCase().includes(filter));
     if (!items.length) return `<p class="pcx-muted pcx-empty">${esc(t('Sin datos.'))}</p>`;
     if (!rows.length) return `<p class="pcx-muted pcx-empty">${esc(t('Nada coincide con el filtro.'))}</p>`;
     const cols = [...new Set(items.flatMap((item) =>
       (item && typeof item === 'object' ? Object.keys(item) : ['valor'])))];
+    const showKill = sectionId === 'processes' && state.canControl;
     return `<div class="pcx-tablewrap"><table class="pcx-table">
-      <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+      <thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}${
+        showKill ? `<th>${esc(t('Acción'))}</th>` : ''}</tr></thead>
       <tbody>${rows.map((item) => `<tr>${cols.map((c) => {
         const v = item && typeof item === 'object' ? item[c] : item;
         const text = cellText(v);
         return `<td title="${esc(text)}">${esc(text)}</td>`;
-      }).join('')}</tr>`).join('')}</tbody></table></div>`;
+      }).join('')}${showKill ? `<td><button type="button"
+        class="pcx-btn pcx-danger" data-kill="${items.indexOf(item)}"
+        ${item.pid == null ? 'disabled' : ''}>${esc(t('Finalizar'))}</button></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   }
   function scheduleSystemRefresh(sectionId) {
     clearTimeout(state.systemTimer);
@@ -634,6 +867,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
     }, sec * 1000);
   }
   async function loadSystem(sectionId, { force = false, key = '', auto = false } = {}) {
+    if (sectionId === 'installed') { loadPrograms({ force }); return; }
     if (state.systemLoading && auto) { scheduleSystemRefresh(sectionId); return; }
     const tab = TABS.find((x) => x.id === sectionId);
     const isWindows = /win/i.test(String(state.status?.platform || ''));
@@ -673,7 +907,15 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       if (state.tab === sectionId) scheduleSystemRefresh(sectionId);
     }
   }
+  function wireKillButtons(items) {
+    systemEl.querySelectorAll('[data-kill]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const item = items[Number(btn.dataset.kill)];
+        if (item) killFlow(item);
+      }));
+  }
   function renderSystem(sectionId, data, key, keep = {}) {
+    state.systemItems = Array.isArray(data.items) ? data.items : [];
     const tab = TABS.find((x) => x.id === sectionId);
     const items = Array.isArray(data.items) ? data.items : null;
     systemEl.innerHTML = `
@@ -708,7 +950,7 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       ${data.note ? `<div class="pcx-banner">${esc(data.note)}</div>` : ''}
       ${data.error ? errorHtml(new PcError(data.error, { hint: data.hint || '', code: data.code || '' })) : ''}
       <div class="pcx-system-body" data-region="system-body">
-        ${items ? renderSystemTable(items, (keep.filter || '').trim().toLowerCase()) : ''}
+        ${items ? renderSystemTable(items, (keep.filter || '').trim().toLowerCase(), sectionId) : ''}
         ${data.text ? `<pre class="pcx-pre pcx-pre-tall" data-region="system-text"></pre>` : ''}
         ${!items && !data.text && !data.error
           ? `<p class="pcx-muted pcx-empty">${esc(t('Sin datos.'))}</p>` : ''}
@@ -734,10 +976,11 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
       });
     filterEl?.addEventListener('input', () => {
       const body = systemEl.querySelector('[data-region="system-body"]');
-      if (body && items) body.innerHTML = renderSystemTable(items, filterEl.value.trim().toLowerCase());
+      if (body && items) body.innerHTML = renderSystemTable(items, filterEl.value.trim().toLowerCase(), sectionId); wireKillButtons(items);
     });
     systemEl.querySelector('[data-act="system-refresh"]')
       ?.addEventListener('click', () => loadSystem(sectionId, { force: true, key }));
+    wireKillButtons(state.systemItems);
     systemEl.querySelector('[data-region="registry-form"]')
       ?.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -794,6 +1037,15 @@ export function openPcExplorer({ getToken, initialPath, section, registryKey } =
         .finally(() => scheduleFolderWatch());
     }
     else if (act === 'download') downloadPreview();
+    else if (act === 'open-path-pc' && state.preview?.path) {
+      openPathFlow(state.preview.path, state.preview.name || baseName(state.preview.path));
+    }
+    else if (act === 'open-folder-pc' && state.path) {
+      if (!state.canControl) {
+        filesErrorEl.innerHTML = errorHtml(new PcError(
+          t('Este teléfono no tiene permiso de control de la PC. El dueño lo activa en el editor → Permisos de la PC.')));
+      } else openPathFlow(state.path, baseName(state.path) || state.path);
+    }
     else if (act === 'search-cancel') cancelSearch();
     else if (act === 'search-close') {
       clearTimeout(state.searchTimer);
@@ -868,7 +1120,7 @@ export function mountPcPermissions(el, { getToken } = {}) {
     const locked = Boolean(data.publicMode);
     el.innerHTML = `
     <div class="pcx-perms">
-      <p class="pcx-perms-intro">${esc(t('Cada dispositivo pareado tiene su propio nivel para leer esta PC. Todo es solo lectura: nadie puede borrar ni modificar archivos desde Deck KNJ. La descarga es un permiso aparte de la lectura.'))}</p>
+      <p class="pcx-perms-intro">${esc(t('Cada dispositivo pareado tiene su propio nivel para esta PC. Lectura y descarga son permisos aparte; «Lectura + descarga + control» suma finalizar procesos, abrir y desinstalar programas (siempre con confirmación en el teléfono, desinstalar con nombre exacto). Nadie puede borrar ni editar archivos desde el explorador.'))}</p>
       ${locked ? `<div class="pcx-banner pcx-banner-bad">☁️ ${esc(t('Modo servidor/Coolify: este agente no corre en tu PC, así que nunca hay acceso a archivos. Los permisos de abajo solo aplican al agente instalado en la PC.'))}</div>` : ''}
       <div class="pcx-chips">
         ${data.platform ? `<span class="pcx-chip">${esc(t('Plataforma'))}: ${esc(data.platform)}</span>` : ''}
@@ -897,7 +1149,7 @@ export function mountPcPermissions(el, { getToken } = {}) {
           <select class="pcx-level" data-device="${i}" ${locked ? 'disabled' : ''}
             aria-label="${esc(t('Nivel de acceso de'))} ${esc(d.name || d.id)}">
             ${d.level === 'admin' ? `<option value="admin" selected disabled>${esc(t('Administrador'))}</option>` : ''}
-            ${['none', 'read', 'download'].map((level) =>
+            ${['none', 'read', 'download', 'control'].map((level) =>
               `<option value="${level}"${d.level === level ? ' selected' : ''}>${esc(levelLabel(level))}</option>`).join('')}
           </select>
         </div>`).join('')}</div>`

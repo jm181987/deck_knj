@@ -41,6 +41,8 @@ import { PcAccessStore, SearchJobs, browseDir, elevationInfo, fileMeta,
   systemSection } from './pc-access.js';
 import { LiveSampler, PC_LIVE_INTERVAL_MS, createPcLiveCollector }
   from './pc-live.js';
+import { UninstallJobs, killProcess, listPrograms, openPathOnPc,
+  openProgram, publicProgram } from './pc-control.js';
 
 // Agente Deck KNJ: sirve el panel (PWA), el editor y la API.
 // Sin dependencias. Dos modos:
@@ -50,7 +52,7 @@ import { LiveSampler, PC_LIVE_INTERVAL_MS, createPcLiveCollector }
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.26.0';
+export const VERSION = '0.27.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -91,7 +93,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   connectionsFetch = null, aiFetch = null, haFetch = null, knjFetch = null,
   mqttTestTimeoutMs = 3000, mdnsImpl = null, pcExec = null, pcPlatform = process.platform,
   pcLiveCollect = null, pcLiveIntervalMs = PC_LIVE_INTERVAL_MS,
-  openUrlSpawn = null } = {}) {
+  openUrlSpawn = null, pcSpawn = null, pcPingHost = null } = {}) {
   ensureIcons(PUBLIC);
   const fromEnv = runtimeFromEnv(env, { dataDir: dataDir || join(ROOT, 'data') });
   const dir = dataDir || fromEnv.dataDir;
@@ -112,6 +114,10 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Lectura total de la PC (v0.24.0): niveles por dispositivo +
   // auditoría. Solo agente local; en público/demo nunca se lee disco.
   const pcAccess = new PcAccessStore(dir);
+  // Control de PC (v0.27.0): jobs de desinstalación + rate limit propio.
+  const uninstallJobs = new UninstallJobs({ platform: pcPlatform,
+    ...(pcExec ? { execImpl: pcExec } : {}) });
+  const pcControlLimit = new OpenUrlRateLimit({ max: 30, windowMs: 60_000 });
   // Atajos web en la PC (v0.26.0): el teléfono pide, el agente local
   // abre en el navegador de la PC. Público/demo: no abre nada.
   const openUrlLimit = new OpenUrlRateLimit();
@@ -234,6 +240,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       platform: pcPlatform,
       ...(pcExec ? { execImpl: pcExec } : {}),
       obs,
+      ...(pcPingHost ? { pingHost: pcPingHost } : {}),
       audioProvider: () => audioStatus({ local: true, platform: controlPlatform,
         ...(controlExec ? { execImpl: controlExec } : {}) }),
       activeWindowProvider: () => activeWindow({ local: true,
@@ -595,7 +602,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
           elevated: elev.elevated ?? null,
           elevationHint: elev.hint || null, user: elev.user || null,
           level, canRead: !blocked && (admin || levelAllows(level, 'read')),
-          canDownload: !blocked && (admin || levelAllows(level, 'download')) };
+          canDownload: !blocked && (admin || levelAllows(level, 'download')),
+          canControl: !blocked && (admin || levelAllows(level, 'control')) };
       };
       if (path === '/api/pc/status' && method === 'GET') {
         if (!admin && identity?.role !== 'device') {
@@ -651,10 +659,13 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       }
       const needLevel = (need, target) => {
         if (admin || levelAllows(level, need)) return null;
-        const error = need === 'download'
-          ? 'Este teléfono tiene solo lectura: la descarga está desactivada. El dueño la activa en el editor → Permisos de la PC.'
-          : 'Este teléfono no tiene permiso de lectura de la PC. El dueño lo activa en el editor → Permisos de la PC.';
-        audit(need === 'download' ? 'descarga-denegada' : 'lectura-denegada', target, false);
+        const error = need === 'control'
+          ? 'Este teléfono no tiene permiso de control de la PC (finalizar procesos, abrir y desinstalar programas). El dueño lo activa en el editor → Permisos de la PC → «Lectura + descarga + control».'
+          : need === 'download'
+            ? 'Este teléfono tiene solo lectura: la descarga está desactivada. El dueño la activa en el editor → Permisos de la PC.'
+            : 'Este teléfono no tiene permiso de lectura de la PC. El dueño lo activa en el editor → Permisos de la PC.';
+        audit(need === 'control' ? 'control-denegado'
+          : need === 'download' ? 'descarga-denegada' : 'lectura-denegada', target, false);
         json(res, 403, { ok: false, code: 'sin-permiso-dispositivo', error,
           hint: 'Editor → paso «Permisos de la PC» → nivel del dispositivo.' });
         return true; // json() no devuelve valor: centinela de «ya respondí»
@@ -797,6 +808,95 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
           : pcSearch.get(searchMatch[1]);
         if (!job) return json(res, 404, { ok: false, error: 'Búsqueda desconocida o ya vencida.' });
         return json(res, 200, { ok: true, job });
+      }
+      // Control de PC (v0.27.0): finalizar procesos, abrir/desinstalar
+      // programas y abrir rutas. Nivel «control» (o admin), confirmación
+      // en el panel, rate limit y auditoría. Sin automatización ni IA.
+      const pcControlOpts = { platform: pcPlatform,
+        ...(pcExec ? { execImpl: pcExec } : {}),
+        ...(pcSpawn || openUrlSpawn
+          ? { spawnImpl: pcSpawn || openUrlSpawn } : {}) };
+      const controlRate = (action) => {
+        if (pcControlLimit.allow(who)) return null;
+        audit(action, 'límite de acciones', false);
+        json(res, 429, { ok: false, code: 'limite',
+          error: 'Demasiadas acciones de control seguidas: esperá un minuto.' });
+        return true;
+      };
+      if (path === '/api/pc/programs' && method === 'GET') {
+        const denied = needLevel('read', 'programas'); if (denied) return denied;
+        const catalog = await listPrograms(pcControlOpts);
+        if (!catalog.ok) {
+          audit('programas', 'catálogo', false, catalog.error);
+          return json(res, 502, { ok: false, error: catalog.error,
+            ...(catalog.hint ? { hint: catalog.hint } : {}) });
+        }
+        audit('programas', `${catalog.programs.length} programas`, true);
+        return json(res, 200, { ok: true, platform: pcPlatform,
+          canControl: admin || levelAllows(level, 'control'),
+          note: catalog.note || null,
+          items: catalog.programs.map((entry) =>
+            publicProgram(entry, pcControlOpts)) });
+      }
+      if (path === '/api/pc/process/kill' && method === 'POST') {
+        const denied = needLevel('control', 'finalizar proceso'); if (denied) return denied;
+        const limited = controlRate('finalizar-proceso'); if (limited) return limited;
+        const body = await readBody(req);
+        if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+        const result = await killProcess(body, pcControlOpts);
+        audit('finalizar-proceso', `${body.name || '?'} (PID ${body.pid ?? '?'})${body.tree ? ' + árbol' : ''}`,
+          result.ok, result.ok ? null : result.error);
+        const { status, ...rest } = result;
+        return json(res, status || 200, rest);
+      }
+      if (path === '/api/pc/programs/open' && method === 'POST') {
+        const denied = needLevel('control', 'abrir programa'); if (denied) return denied;
+        const limited = controlRate('abrir-programa'); if (limited) return limited;
+        const body = await readBody(req);
+        if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+        const result = await openProgram(body, pcControlOpts);
+        audit('abrir-programa', result.name || body.id || '?', result.ok,
+          result.ok ? null : result.error);
+        const { status, ...rest } = result;
+        return json(res, status || 200, rest);
+      }
+      if (path === '/api/pc/programs/uninstall' && method === 'POST') {
+        const denied = needLevel('control', 'desinstalar programa'); if (denied) return denied;
+        const limited = controlRate('desinstalar-programa'); if (limited) return limited;
+        const body = await readBody(req);
+        if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+        const result = await uninstallJobs.start(body, pcControlOpts);
+        audit('desinstalar-programa',
+          result.job?.name || body.confirmName || body.id || '?',
+          result.ok, result.ok
+            ? (body.silent ? 'silencioso elegido por el usuario' : 'con ventana del desinstalador')
+            : result.error);
+        const { status, ...rest } = result;
+        return json(res, status || 200, rest);
+      }
+      const jobMatch = path.match(/^\/api\/pc\/jobs\/([a-zA-Z0-9_-]+)$/);
+      if (jobMatch && method === 'GET') {
+        const denied = needLevel('control', 'estado de desinstalación'); if (denied) return denied;
+        const job = uninstallJobs.get(jobMatch[1]);
+        if (!job) return json(res, 404, { ok: false, error: 'Trabajo desconocido o vencido.' });
+        if (job.status !== 'running' && !job.audited) {
+          uninstallJobs.markAudited(jobMatch[1]);
+          audit('desinstalar-programa-fin', job.name, job.ok, job.error);
+        }
+        return json(res, 200, { ok: true, job });
+      }
+      if (path === '/api/pc/open-path' && method === 'POST') {
+        const denied = needLevel('control', 'abrir ruta'); if (denied) return denied;
+        const limited = controlRate('abrir-ruta'); if (limited) return limited;
+        const body = await readBody(req);
+        if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
+        const target = resolvedPath(body.path);
+        if (!target.ok) return json(res, target.status || 400, target);
+        const result = openPathOnPc({ ...body, path: target.path }, pcControlOpts);
+        audit('abrir-ruta', target.path, result.ok,
+          result.ok ? null : result.error);
+        const { status, ...rest } = result;
+        return json(res, status || 200, rest);
       }
       const systemMatch = path.match(/^\/api\/pc\/system\/([a-z]+)$/);
       if (systemMatch && method === 'GET') {

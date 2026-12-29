@@ -71,7 +71,7 @@ export function sanitizePages(pages) {
   });
 }
 
-// 40 plantillas listas. Aplicar una plantilla agrega una página nueva;
+// 41 plantillas listas. Aplicar una plantilla agrega una página nueva;
 // si ya existe una con ese nombre, el editor avisa antes de reemplazar.
 export const TEMPLATES = {
   inicio: () => ({ name: 'Inicio', widgets: [
@@ -310,6 +310,13 @@ export const TEMPLATES = {
     W('certificate-expiry', '2x1', { domain: 'knjpro.site' }),
     W('listening-ports', '2x2'), W('network-interfaces', '2x2'),
   ] }),
+  // v0.27.0: rendimiento estilo captura (4 tarjetas en vivo).
+  rendimiento: () => ({ name: 'Rendimiento',
+    grid: { portrait: { cols: 4, rows: 8 }, landscape: { cols: 8, rows: 4 } },
+    widgets: [
+    W('perf-processor', '4x2'), W('perf-graphics', '4x2'),
+    W('perf-memory', '4x2'), W('perf-network', '4x2'),
+  ] }),
   'obs-pro': () => ({ name: 'OBS pro', widgets: [
     W('obs-status', '2x1'), W('obs-scene', '2x2'),
     W('obs-transition', '2x1'), W('obs-source-mute', '2x2'),
@@ -359,6 +366,7 @@ export const TEMPLATE_META = [
   ['herramientas-pro', 'Herramientas pro', 'Texto, JSON, Morse, tokens y atajos.'],
   ['red-y-datos', 'Red y datos', 'IP, DNS, dominio, certificado y puertos.'],
   ['obs-pro', 'OBS pro', 'Estado, escenas, transición, fuentes y rendimiento OBS.'],
+  ['rendimiento', 'Rendimiento', 'PROCESSOR, GRAPHICS, MEMORY y NETWORK en vivo, estilo captura.'],
 ].map(([id, name, description]) => ({ id, name, description }));
 
 export function defaultConfig() {

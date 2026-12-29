@@ -1,4 +1,4 @@
-// Registro de widgets de Deck KNJ (179 widgets; minSpan v0.23.0; lectura de PC v0.24.0; estado en vivo v0.25.0; atajos en la PC v0.26.0).
+// Registro de widgets de Deck KNJ (183 widgets; minSpan v0.23.0; lectura de PC v0.24.0; estado en vivo v0.25.0; atajos en la PC v0.26.0; control y rendimiento v0.27.0).
 //
 // Para agregar un widget nuevo:
 //   1. Sumá su definición acá (id, nombre, categoría, descripción, icono,
@@ -191,11 +191,15 @@ export const WIDGETS = [
   {"id": "knj-release", "name": "Versión Deck KNJ", "category": "KNJ", "description": "Versión instalada, última release y actualización disponible.", "icon": "⬢", "defaultSpan": "2x1", "props": []},
   // ---- v0.24.0: lectura total de la PC (solo agente local) ----
   {"id": "pc-explorer", "name": "Explorador de la PC", "category": "Esta PC / Servidor", "description": "Navegá cualquier carpeta de la PC, buscá, previsualizá y descargá. Solo lectura; el dueño activa el permiso por teléfono.", "icon": "▤", "defaultSpan": "2x2", "props": [{"key": "path", "label": "Carpeta inicial (vacío = raíces)", "type": "text"}]},
-  {"id": "pc-processes-detail", "name": "Procesos detalle", "category": "Esta PC / Servidor", "description": "Todos los procesos de la PC con usuario, CPU, memoria y comando. Solo lectura.", "icon": "☰", "defaultSpan": "2x2", "props": []},
-  {"id": "pc-installed", "name": "Programas instalados", "category": "Esta PC / Servidor", "description": "Programas instalados en la PC según el sistema operativo.", "icon": "▦", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-processes-detail", "name": "Procesos detalle", "category": "Esta PC / Servidor", "description": "Todos los procesos de la PC con usuario, CPU, memoria y comando. Con nivel de control: finalizar procesos con confirmación.", "icon": "☰", "defaultSpan": "2x2", "props": []},
+  {"id": "pc-installed", "name": "Programas instalados", "category": "Esta PC / Servidor", "description": "Programas instalados con buscador. Con nivel de control: abrir y desinstalar con confirmación.", "icon": "▦", "defaultSpan": "2x2", "props": []},
   {"id": "pc-env", "name": "Variables de entorno", "category": "Esta PC / Servidor", "description": "Entorno del agente; valores sensibles enmascarados salvo que el dueño los muestre.", "icon": "⚿", "defaultSpan": "2x2", "props": []},
   {"id": "pc-logs", "name": "Logs del sistema", "category": "Esta PC / Servidor", "description": "Eventos/logs recientes del sistema operativo, donde el SO lo permita.", "icon": "☰", "defaultSpan": "2x2", "props": []},
   {"id": "pc-live", "name": "Estado de la PC en vivo", "category": "Esta PC / Servidor", "description": "CPU, RAM, red, disco, GPU, procesos y más, actualizados cada segundo por stream del agente. Tocá para ver la pantalla completa.", "icon": "◉", "defaultSpan": "2x2", "props": []},
+  {"id": "perf-processor", "name": "Rendimiento · Procesador", "category": "Esta PC / Servidor", "description": "Tarjeta PROCESSOR en vivo: modelo de CPU, % de uso, temperatura y gráfica histórica (stream 1 s del agente local).", "icon": "▰", "defaultSpan": "2x2", "props": []},
+  {"id": "perf-graphics", "name": "Rendimiento · Gráficos", "category": "Esta PC / Servidor", "description": "Tarjeta GRAPHICS en vivo: modelo de GPU, % de uso, temperatura, watts y gráfica histórica.", "icon": "▰", "defaultSpan": "2x2", "props": []},
+  {"id": "perf-memory", "name": "Rendimiento · Memoria", "category": "Esta PC / Servidor", "description": "Tarjeta MEMORY en vivo: RAM y VRAM usada/total con barras, discos con % y tiempo encendida.", "icon": "▰", "defaultSpan": "2x2", "props": []},
+  {"id": "perf-network", "name": "Rendimiento · Red", "category": "Esta PC / Servidor", "description": "Tarjeta NETWORK en vivo: bajada/subida, ping y pérdida %, gráfica histórica doble.", "icon": "▰", "defaultSpan": "2x2", "props": []},
   {"id": "pc-registry", "name": "Registro de Windows", "category": "Esta PC / Servidor", "description": "Registro de Windows en solo lectura (HKLM/HKCU…). Solo en Windows.", "icon": "⬢", "defaultSpan": "2x2", "props": [{"key": "key", "label": "Clave (ej. HKLM\\SOFTWARE)", "type": "text", "default": "HKLM\\SOFTWARE"}]},
 ];
 

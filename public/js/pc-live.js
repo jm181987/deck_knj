@@ -5,7 +5,7 @@
 // reconexión automática (backoff), pausa manual y pausa automática
 // cuando el panel queda oculto (no se gasta red ni batería mirando
 // otra cosa), gráficas de las últimas 60 muestras y semáforos.
-import { t, locale } from './i18n.js?v=0.26.0';
+import { t, locale } from './i18n.js?v=0.27.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -283,6 +283,135 @@ export function liveCardsHtml(sample, history) {
       `<span class="pcl-big-text">${esc(t('Top memoria'))}</span>`,
       '', procRows(s.processes?.topMem, 'mem'))}
   </div>`;
+}
+
+
+// ------------------------------------------------- rendimiento (v0.27.0)
+// Tarjetas estilo captura de Jorge: PROCESSOR / GRAPHICS / MEMORY /
+// NETWORK, oscuras redondeadas, color por tarjeta, gráfica histórica
+// con relleno suave. Datos reales del stream 1 s; lo que el SO no
+// expone se muestra «—», nunca inventado.
+export function fmtGB(bytes) {
+  if (bytes == null) return '—';
+  const v = Number(bytes);
+  if (!Number.isFinite(v) || v < 0) return '—';
+  const gb = v / 1e9;
+  return `${gb.toLocaleString(locale(),
+    { maximumFractionDigits: gb >= 100 ? 0 : 1 })} GB`;
+}
+export const fmtGBPair = (used, total) =>
+  `${fmtGB(used)} / ${fmtGB(total)}`;
+export function areaPath(values, width = 300, height = 90, max = null) {
+  const nums = (values || []).map((v) =>
+    (v == null || !Number.isFinite(Number(v)) ? null : Number(v)));
+  const valid = nums.filter((v) => v != null);
+  if (valid.length < 2) return { line: '', area: '' };
+  const top = max ?? Math.max(...valid, 1);
+  const step = width / Math.max(nums.length - 1, 1);
+  let line = '';
+  let started = false;
+  nums.forEach((v, i) => {
+    if (v == null) { started = false; return; }
+    const x = (i * step).toFixed(1);
+    const y = (height - 3 - (Math.min(v, top) / top) * (height - 8)).toFixed(1);
+    line += `${started ? ' L' : 'M'}${x},${y}`;
+    started = true;
+  });
+  const area = line ? `${line} L${width},${height} L0,${height} Z` : '';
+  return { line, area };
+}
+const perfChart = (series, color, { max = null, label = '' } = {}) => {
+  const { line, area } = areaPath(series, 300, 90, max);
+  if (!line) return `<div class="perf-chart-empty">${esc(t('Juntando muestras…'))}</div>`;
+  return `<svg class="perf-chart" viewBox="0 0 300 90" preserveAspectRatio="none"
+    role="img" aria-label="${esc(label)}">
+    <path d="${area}" fill="${color}" opacity="0.16"/>
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="2"
+      stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+};
+const perfBar = (percent, color) => `<div class="perf-bar" role="img"
+  aria-label="${esc(fmtPct(percent))}"><i style="width:${percent == null
+    ? 0 : Math.min(100, Math.max(0, percent))}%;background:${color}"></i></div>`;
+const bigPct = (v) => v == null || !Number.isFinite(Number(v))
+  ? '<span class="perf-big">—</span>'
+  : `<span class="perf-big">${Math.round(v)}</span><span class="perf-unit">%</span>`;
+
+export const PERF_KINDS = ['processor', 'graphics', 'memory', 'network'];
+export function perfCardHtml(kind, sample, history) {
+  const s = sample;
+  const series = history?.series || {};
+  if (!s) {
+    return `<section class="perf-card perf-${kind}">
+      <div class="perf-head"><span class="perf-title">${esc(kind.toUpperCase())}</span></div>
+      <div class="perf-wait">${esc(t('Esperando la primera muestra…'))}</div></section>`;
+  }
+  if (kind === 'processor') {
+    const temp = s.temperature?.celsius;
+    return `<section class="perf-card perf-processor">
+      <div class="perf-head"><span class="perf-title">PROCESSOR</span>
+        <span class="perf-model">${esc(s.cpu?.model || '—')}</span></div>
+      <div class="perf-main">${bigPct(s.cpu?.percent)}
+        <span class="perf-pill">${temp == null ? '—°C' : `${esc(Math.round(temp))}°C`}</span></div>
+      ${perfChart(series.cpu, '#2dd4bf', { max: 100, label: 'CPU' })}</section>`;
+  }
+  if (kind === 'graphics') {
+    const g = s.gpu;
+    const pill = g
+      ? `${g.temperatureC == null ? '—°C' : `${Math.round(g.temperatureC)}°C`} · ${g.powerW == null ? '— W' : `${Math.round(g.powerW)} W`}`
+      : '—°C · — W';
+    return `<section class="perf-card perf-graphics">
+      <div class="perf-head"><span class="perf-title">GRAPHICS</span>
+        <span class="perf-model">${esc(g?.name || t('Sin GPU legible en esta PC'))}</span></div>
+      <div class="perf-main">${bigPct(g?.percent)}
+        <span class="perf-pill">${esc(pill)}</span></div>
+      ${perfChart(series.gpu, '#a3e635', { max: 100, label: 'GPU' })}</section>`;
+  }
+  if (kind === 'memory') {
+    const vramUsed = s.gpu?.memUsedMB == null ? null : s.gpu.memUsedMB * 1048576;
+    const vramTotal = s.gpu?.memTotalMB == null ? null : s.gpu.memTotalMB * 1048576;
+    const vramPct = vramUsed != null && vramTotal
+      ? (vramUsed / vramTotal) * 100 : null;
+    const disks = (s.disks || []).slice(0, 4).map((d) => {
+      const label = /^[a-zA-Z]:/.test(d.path || '')
+        ? `${d.path[0].toUpperCase()}:` : (d.path || '—');
+      return `<div class="perf-disk"><div class="perf-disk-head">
+        <span>${esc(label)}</span><b>${esc(fmtPct(d.usedPercent))}</b></div>
+        ${perfBar(d.usedPercent, '#cbd5e1')}</div>`;
+    }).join('');
+    return `<section class="perf-card perf-memory">
+      <div class="perf-head"><span class="perf-title">MEMORY</span>
+        <span class="perf-model">${esc(t('Encendida hace'))} ${esc(fmtDuration(s.uptimeSec))}</span></div>
+      <div class="perf-mem-row"><span>RAM</span>
+        <b>${esc(fmtGBPair(s.ram?.used, s.ram?.total))}</b></div>
+      ${perfBar(s.ram?.usedPercent, '#a78bfa')}
+      <div class="perf-mem-row"><span>VRAM</span>
+        <b>${esc(fmtGBPair(vramUsed, vramTotal))}</b></div>
+      ${perfBar(vramPct, '#a3e635')}
+      <div class="perf-disks">${disks || `<span class="perf-wait">—</span>`}</div>
+      </section>`;
+  }
+  // network
+  const ping = s.network?.ping;
+  const pingText = ping
+    ? `Ping ${ping.ms == null ? '—' : `${ping.ms} ms`} · ${t('pérdida')} ${ping.lossPercent == null ? '—' : `${ping.lossPercent}%`}`
+    : `Ping — · ${t('pérdida')} —`;
+  const rx = areaPath(series.rx, 300, 90);
+  const tx = areaPath(series.tx, 300, 90);
+  const chart = rx.line || tx.line
+    ? `<svg class="perf-chart" viewBox="0 0 300 90" preserveAspectRatio="none"
+        role="img" aria-label="${esc(t('Red'))}">
+        ${rx.area ? `<path d="${rx.area}" fill="#f59e0b" opacity="0.16"/>` : ''}
+        ${rx.line ? `<path d="${rx.line}" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : ''}
+        ${tx.line ? `<path d="${tx.line}" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` : ''}
+      </svg>`
+    : `<div class="perf-chart-empty">${esc(t('Juntando muestras…'))}</div>`;
+  return `<section class="perf-card perf-network">
+    <div class="perf-head"><span class="perf-title">NETWORK</span>
+      <span class="perf-model" title="${esc(ping?.host || '')}">${esc(pingText)}</span></div>
+    <div class="perf-net-rates">
+      <span class="perf-rx">↓ ${esc(fmtRate(s.network?.rxRate))}</span>
+      <span class="perf-tx">↑ ${esc(fmtRate(s.network?.txRate))}</span></div>
+    ${chart}</section>`;
 }
 
 let activeLiveScreen = null;

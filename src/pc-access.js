@@ -21,6 +21,8 @@ import { redactSecrets, writeJsonAtomic } from './robustness.js';
 //   'none'     -> no ve la PC
 //   'read'     -> navegar, vista previa y secciones de sistema
 //   'download' -> read + descargar archivos (lo aplica el agente al servir)
+//   'control'  -> download + finalizar procesos, abrir y desinstalar
+//                 programas (v0.27.0, siempre con confirmación en panel)
 // El nivel efectivo además está acotado por los permisos del SO del
 // proceso del agente: si el SO niega (EACCES), se devuelve 403 con hint de
 // cómo elevar (elevationInfo / elevationHint). Todo acceso queda auditado.
@@ -30,8 +32,8 @@ import { redactSecrets, writeJsonAtomic } from './robustness.js';
 //   opts: { timeout, maxBuffer, env } — env son variables EXTRA para el hijo.
 // Si el impl devuelve solo { stdout } se asume ok; si rechaza/lanza, es error.
 
-export const PC_LEVELS = ['none', 'read', 'download'];
-const LEVEL_RANK = { none: 0, read: 1, download: 2 };
+export const PC_LEVELS = ['none', 'read', 'download', 'control'];
+const LEVEL_RANK = { none: 0, read: 1, download: 2, control: 3 };
 
 export const SYSTEM_SECTIONS = ['processes', 'services', 'installed', 'env',
   'network', 'disks', 'logs', 'registry'];

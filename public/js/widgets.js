@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.26.0';
-import { t as tBase, locale } from './i18n.js?v=0.26.0';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.26.0';
+import { iconSvg } from './icons.js?v=0.27.0';
+import { t as tBase, locale } from './i18n.js?v=0.27.0';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.27.0';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -67,7 +67,7 @@ async function runPcButton(ctx, id, { confirmed = false } = {}) {
     method: 'POST', body: JSON.stringify({ confirm: confirmSend }) });
 }
 
-// Atajos web (v0.26.0): abren en la PC del agente local, NUNCA en el
+// Atajos web (v0.27.0): abren en la PC del agente local, NUNCA en el
 // teléfono. El panel solo pide a /api/open-url y muestra el resultado;
 // en público/demo el agente responde «Solo con agente local».
 export async function openShortcutOnPc(ctx, url, source = 'atajo') {
@@ -793,7 +793,8 @@ function pcExplorerWidget(icon, title, section) {
       if (!alive) return;
       const levelText = !r?.ok ? t('Sin respuesta del agente')
         : r.blocked ? (r.elevationHint || t('Bloqueado en este modo'))
-        : r.level === 'admin' ? t('Dueño: lectura y descarga totales')
+        : r.level === 'admin' ? t('Dueño: lectura, descarga y control totales')
+        : r.level === 'control' ? t('Lectura + descarga + control')
         : r.level === 'download' ? t('Lectura total + descarga')
         : r.level === 'read' ? t('Solo lectura total')
         : t('Sin permiso: el dueño lo activa en el editor → Permisos de la PC');
@@ -805,7 +806,7 @@ function pcExplorerWidget(icon, title, section) {
         <div class="btn-row"><button data-pc-open ${r?.canRead ? '' : 'disabled'}>${t('Abrir')}</button></div>`;
       const btn = el.querySelector('[data-pc-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-access.js?v=0.26.0').catch(() => null);
+        const mod = await import('./pc-access.js?v=0.27.0').catch(() => null);
         if (!mod?.openPcExplorer) { ctx.toast(t('No se pudo cargar el explorador')); return; }
         mod.openPcExplorer({ getToken: pcToken,
           initialPath: ctx.props.path || null, section,
@@ -848,13 +849,13 @@ function pcLiveWidget() {
         <div class="btn-row"><button data-pc-live-open>${t('Ver en vivo')}</button></div>`;
       const btn = el.querySelector('[data-pc-live-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-live.js?v=0.26.0').catch(() => null);
+        const mod = await import('./pc-live.js?v=0.27.0').catch(() => null);
         if (!mod?.openPcLive) { ctx.toast(t('No se pudo cargar el estado en vivo')); return; }
         mod.openPcLive({ getToken: pcToken });
       };
     };
     draw();
-    import('./pc-live.js?v=0.26.0').then((mod) => {
+    import('./pc-live.js?v=0.27.0').then((mod) => {
       if (!alive || !mod?.subscribePcLive) return;
       unsubscribe = mod.subscribePcLive(pcToken,
         (sample, hist) => { lastSample = sample; history = hist; lastState = 'live'; draw(); },
@@ -862,6 +863,53 @@ function pcLiveWidget() {
           lastState = state; lastDetail = detail;
           if (sample) lastSample = sample;
           if (hist) history = hist;
+          draw();
+        });
+    }).catch(() => { lastState = 'offline'; draw(); });
+    return Object.assign(() => {}, { stop: () => {
+      alive = false; unsubscribe?.();
+    } });
+  } };
+}
+
+
+// Rendimiento (v0.27.0): 4 tarjetas estilo captura sobre el mismo
+// stream compartido 1 s. Sin permiso/servidor: se dice tal cual.
+function perfWidget(kind) {
+  return { mount(el, ctx) {
+    let alive = true;
+    let unsubscribe = null;
+    let mod = null;
+    let lastSample = null;
+    let lastHistory = null;
+    let lastState = 'connecting';
+    let lastDetail = null;
+    const draw = () => {
+      if (!alive || !mod?.perfCardHtml) return;
+      if (!lastSample && (lastState === 'denied' || lastState === 'offline')) {
+        el.innerHTML = `<section class="perf-card perf-${kind}">
+          <div class="perf-head"><span class="perf-title">${kind.toUpperCase()}</span></div>
+          <div class="perf-wait">${esc(lastDetail
+            || t('Sin permiso: el dueño lo activa en el editor → Permisos de la PC'))}</div>
+          </section>`;
+        return;
+      }
+      el.innerHTML = mod.perfCardHtml(kind, lastSample, lastHistory);
+    };
+    el.innerHTML = `<section class="perf-card perf-${kind}">
+      <div class="perf-head"><span class="perf-title">${kind.toUpperCase()}</span></div>
+      <div class="perf-wait">${esc(t('Conectando con el agente…'))}</div></section>`;
+    import('./pc-live.js?v=0.27.0').then((m) => {
+      if (!alive || !m?.subscribePcLive) return;
+      mod = m;
+      unsubscribe = m.subscribePcLive(pcToken,
+        (sample, hist) => {
+          lastSample = sample; lastHistory = hist; lastState = 'live'; draw();
+        },
+        (state, detail, sample, hist) => {
+          lastState = state; lastDetail = detail;
+          if (sample) lastSample = sample;
+          if (hist) lastHistory = hist;
           draw();
         });
     }).catch(() => { lastState = 'offline'; draw(); });
@@ -3789,5 +3837,9 @@ export const RENDERERS = {
   'pc-logs': pcExplorerWidget('☰', 'Logs del sistema', 'logs'),
   'pc-registry': pcExplorerWidget('⬢', 'Registro de Windows', 'registry'),
   'pc-live': pcLiveWidget(),
+  'perf-processor': perfWidget('processor'),
+  'perf-graphics': perfWidget('graphics'),
+  'perf-memory': perfWidget('memory'),
+  'perf-network': perfWidget('network'),
 
 };

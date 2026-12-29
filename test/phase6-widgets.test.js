@@ -23,7 +23,7 @@ const NEW_WIDGETS = ['smart-stack', 'radio', 'now-playing', 'external-ping',
   'process-control', 'key-combo', 'history-chart'];
 
 test('registro y render pareados: 170 widgets, 11 nuevos de fase 6', () => {
-  assert.equal(WIDGETS.length, 179);
+  assert.equal(WIDGETS.length, 183);
   assert.equal(Object.keys(RENDERERS).length, WIDGETS.length + 1); // + addon-widget genérico
   for (const w of WIDGETS) {
     assert.equal(typeof RENDERERS[w.id]?.mount, 'function', `falta render de ${w.id}`);
@@ -72,7 +72,7 @@ test('isValidWidget: smart-stack recursivo sin anidados + appearance objeto', ()
 });
 
 test('i18n-widgets: pt/en completos para widgets, plantillas, categorías y props', () => {
-  assert.equal(TEMPLATE_META.length, 40);
+  assert.equal(TEMPLATE_META.length, 41);
   for (const lang of ['pt', 'en']) {
     for (const w of WIDGETS) {
       const entry = WIDGET_I18N[lang][w.id];
@@ -135,7 +135,7 @@ test('frases internas de widgets.js: toda clave t()/título tiene pt y en', () =
     assert.ok(WIDGET_PHRASES.en[key], `en sin frase «${key}»`);
   }
   // Importa t/locale del contrato y fechas con locale(), no 'es' fijo.
-  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.26.0'/);
+  assert.match(src, /import \{ t as tBase, locale \} from '\.\/i18n\.js\?v=0\.27.0'/);
   assert.ok(!/toLocale\w+\('es'/.test(src), 'queda una fecha con locale fijo es');
 });
 
@@ -223,8 +223,8 @@ test('Android multi-PC: lista, activo, migración y versión 0.20.0', () => {
   assert.match(java, /removeAgent\(/);
   assert.match(java, /renderAgents\(\)/);
   const gradle = readFileSync(new URL('../android/app/build.gradle', import.meta.url), 'utf8');
-  assert.match(gradle, /versionCode 24/);
-  assert.match(gradle, /versionName "0\.26.0"/);
+  assert.match(gradle, /versionCode 25/);
+  assert.match(gradle, /versionName "0\.27.0"/);
   assert.match(gradle, /DECK_KEYSTORE_PATH/);
   assert.match(gradle, /signingConfigs/);
 });
