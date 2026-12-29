@@ -21,7 +21,12 @@ import {
   existsSync, readdirSync, readFileSync, renameSync, statSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, extname, join } from 'node:path';
+import { posix, win32 } from 'node:path';
+
+// Rutas según la plataforma DESTINO, no el SO donde corre el agente:
+// un test en Windows que simula macOS/Linux debe producir rutas POSIX
+// (y viceversa). path.join a secas usa el separador del host.
+const pathFor = (platform) => (platform === 'win32' ? win32 : posix);
 import { elevationHint, systemSection } from './pc-access.js';
 
 const clip = (v, n) => (v == null ? null : String(v).slice(0, n));
@@ -252,7 +257,7 @@ export function planWindowsUninstall(entry, { silent = false } = {}) {
   const tokens = parseWindowsCommandLine(source);
   if (!tokens) return { ok: false, error: 'No se pudo parsear el desinstalador registrado de forma segura.' };
   const [exe, ...args] = tokens;
-  const exeBase = basename(exe.replace(/\\/g, '/')).toLowerCase();
+  const exeBase = posix.basename(exe.replace(/\\/g, '/')).toLowerCase();
   if (exeBase === 'msiexec.exe' || exeBase === 'msiexec') {
     const guid = args.join(' ').match(GUID_RE)?.[0]
       || String(source).match(GUID_RE)?.[0];
@@ -261,10 +266,10 @@ export function planWindowsUninstall(entry, { silent = false } = {}) {
     if (silent) cmdArgs.push('/qn', '/norestart');
     return { ok: true, cmd: 'msiexec.exe', args: cmdArgs, msi: true };
   }
-  if (SCRIPT_EXT.has(extname(exeBase))) {
+  if (SCRIPT_EXT.has(posix.extname(exeBase))) {
     return { ok: false, error: `El desinstalador registrado es un script (${exeBase}): Deck KNJ no lo ejecuta por seguridad. Desinstalalo desde Configuración de Windows.` };
   }
-  if (extname(exeBase) !== '.exe') {
+  if (posix.extname(exeBase) !== '.exe') {
     return { ok: false, error: `El desinstalador registrado no es un .exe (${exeBase}): no se ejecuta.` };
   }
   if (!/^[a-zA-Z]:[\\/]/.test(exe) && !exe.startsWith('\\\\')) {
@@ -401,13 +406,13 @@ export async function listPrograms({
   }
   if (platform === 'darwin') {
     const programs = [];
-    for (const dir of ['/Applications', join(home, 'Applications')]) {
+    for (const dir of ['/Applications', posix.join(home, 'Applications')]) {
       let names = [];
       try { names = readdirImpl(dir); } catch { /* ausente */ }
       for (const name of names) {
         if (!name.endsWith('.app')) continue;
         const entry = { name: name.replace(/\.app$/, ''), version: null,
-          publisher: null, path: join(dir, name) };
+          publisher: null, path: posix.join(dir, name) };
         entry.id = programId(entry);
         programs.push(entry);
       }
@@ -419,9 +424,9 @@ export async function listPrograms({
   // Linux: aplicaciones .desktop (abribles). Desinstalar solo flatpak;
   // paquetes del sistema (apt/dnf) no se tocan desde el panel.
   const dirs = ['/usr/share/applications', '/usr/local/share/applications',
-    join(home, '.local/share/applications'),
+    posix.join(home, '.local/share/applications'),
     '/var/lib/flatpak/exports/share/applications',
-    join(home, '.local/share/flatpak/exports/share/applications')];
+    posix.join(home, '.local/share/flatpak/exports/share/applications')];
   const programs = [];
   const seen = new Set();
   for (const dir of dirs) {
@@ -429,7 +434,7 @@ export async function listPrograms({
     try { names = readdirImpl(dir); } catch { continue; }
     for (const name of names) {
       if (!name.endsWith('.desktop')) continue;
-      const path = join(dir, name);
+      const path = posix.join(dir, name);
       let entry = null;
       try { entry = parseDesktopEntry(readFileImpl(path), path); } catch { /* ilegible */ }
       if (!entry || seen.has(entry.name)) continue;
@@ -452,8 +457,8 @@ export function resolveWindowsOpenTarget(entry, {
   const iconExe = icon.replace(/,-?\d+$/, '').trim();
   if (/\.exe$/i.test(iconExe) && existsImpl(iconExe)) return iconExe;
   const startMenus = [
-    env.ProgramData && join(env.ProgramData, 'Microsoft\\Windows\\Start Menu\\Programs'),
-    env.APPDATA && join(env.APPDATA, 'Microsoft\\Windows\\Start Menu\\Programs'),
+    env.ProgramData && win32.join(env.ProgramData, 'Microsoft\\Windows\\Start Menu\\Programs'),
+    env.APPDATA && win32.join(env.APPDATA, 'Microsoft\\Windows\\Start Menu\\Programs'),
   ].filter(Boolean);
   const wanted = normName(entry?.name);
   const search = (dir, depth) => {
@@ -462,7 +467,7 @@ export function resolveWindowsOpenTarget(entry, {
     for (const item of names) {
       const name = typeof item === 'string' ? item : item.name;
       const isDir = typeof item === 'string' ? false : item.isDirectory();
-      const full = join(dir, name);
+      const full = win32.join(dir, name);
       if (isDir && depth > 0) {
         const found = search(full, depth - 1);
         if (found) return found;
@@ -484,8 +489,8 @@ export function resolveWindowsOpenTarget(entry, {
       && !/unins|setup|install|update/i.test(n));
     const match = exes.find((n) => normName(n) === wanted)
       || exes.find((n) => wanted.includes(normName(n)) || normName(n).includes(wanted.split(' ')[0]));
-    if (match) return join(loc, match);
-    if (exes.length === 1) return join(loc, exes[0]);
+    if (match) return win32.join(loc, match);
+    if (exes.length === 1) return win32.join(loc, exes[0]);
   }
   return null;
 }
@@ -605,8 +610,9 @@ export function openPathOnPc(body, {
   if (!existsImpl(path)) return denied(404, 'no-existe', `No existe: ${path}`);
   let isDir = false;
   try { isDir = statImpl(path).isDirectory(); } catch { /* existe igual */ }
-  const name = basename(path.replace(/[\\/]+$/, '')) || path;
-  if (!isDir && DANGEROUS_EXT.has(extname(name).toLowerCase())
+  const pp = pathFor(platform);
+  const name = pp.basename(path.replace(/[\\/]+$/, '')) || path;
+  if (!isDir && DANGEROUS_EXT.has(pp.extname(name).toLowerCase())
     && String(body?.confirmName || '') !== name) {
     return denied(400, 'confirmacion-nombre',
       `«${name}» es un ejecutable/script: escribí su nombre exacto para abrirlo.`);
@@ -711,11 +717,11 @@ export class UninstallJobs {
     if (this.platform === 'darwin') {
       // Mover a la Papelera: recuperable, sin sudo, sin borrar definitivo.
       try {
-        const trash = join(this.home, '.Trash');
-        let dest = join(trash, basename(entry.path));
+        const trash = posix.join(this.home, '.Trash');
+        let dest = posix.join(trash, posix.basename(entry.path));
         if (this.existsImpl(dest)) {
-          dest = join(trash,
-            `${basename(entry.path, '.app')} ${new Date(this.now()).toISOString().replace(/[:.]/g, '-')}.app`);
+          dest = posix.join(trash,
+            `${posix.basename(entry.path, '.app')} ${new Date(this.now()).toISOString().replace(/[:.]/g, '-')}.app`);
         }
         this.renameImpl(entry.path, dest);
         finish(true, null, `«${entry.name}» movido a la Papelera.`);
