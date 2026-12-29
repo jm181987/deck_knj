@@ -3,28 +3,28 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.27.3';
-import frDict from './i18n-fr.js?v=0.27.3';
-import itDict from './i18n-it.js?v=0.27.3';
-import nlDict from './i18n-nl.js?v=0.27.3';
-import plDict from './i18n-pl.js?v=0.27.3';
-import ruDict from './i18n-ru.js?v=0.27.3';
-import jaDict from './i18n-ja.js?v=0.27.3';
-import zhDict from './i18n-zh.js?v=0.27.3';
-import arDict from './i18n-ar.js?v=0.27.3';
-import hiDict from './i18n-hi.js?v=0.27.3';
-import koDict from './i18n-ko.js?v=0.27.3';
-import trDict from './i18n-tr.js?v=0.27.3';
-import ukDict from './i18n-uk.js?v=0.27.3';
-import svDict from './i18n-sv.js?v=0.27.3';
-import daDict from './i18n-da.js?v=0.27.3';
-import noDict from './i18n-no.js?v=0.27.3';
-import fiDict from './i18n-fi.js?v=0.27.3';
-import csDict from './i18n-cs.js?v=0.27.3';
-import roDict from './i18n-ro.js?v=0.27.3';
-import elDict from './i18n-el.js?v=0.27.3';
-import heDict from './i18n-he.js?v=0.27.3';
-import idDict from './i18n-id.js?v=0.27.3';
+import deDict from './i18n-de.js?v=0.28.0';
+import frDict from './i18n-fr.js?v=0.28.0';
+import itDict from './i18n-it.js?v=0.28.0';
+import nlDict from './i18n-nl.js?v=0.28.0';
+import plDict from './i18n-pl.js?v=0.28.0';
+import ruDict from './i18n-ru.js?v=0.28.0';
+import jaDict from './i18n-ja.js?v=0.28.0';
+import zhDict from './i18n-zh.js?v=0.28.0';
+import arDict from './i18n-ar.js?v=0.28.0';
+import hiDict from './i18n-hi.js?v=0.28.0';
+import koDict from './i18n-ko.js?v=0.28.0';
+import trDict from './i18n-tr.js?v=0.28.0';
+import ukDict from './i18n-uk.js?v=0.28.0';
+import svDict from './i18n-sv.js?v=0.28.0';
+import daDict from './i18n-da.js?v=0.28.0';
+import noDict from './i18n-no.js?v=0.28.0';
+import fiDict from './i18n-fi.js?v=0.28.0';
+import csDict from './i18n-cs.js?v=0.28.0';
+import roDict from './i18n-ro.js?v=0.28.0';
+import elDict from './i18n-el.js?v=0.28.0';
+import heDict from './i18n-he.js?v=0.28.0';
+import idDict from './i18n-id.js?v=0.28.0';
 // 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md).
@@ -481,6 +481,15 @@ export const TRANSLATIONS = {
     "Hosts permitidos (uno por línea)": "Hosts permitidos (um por linha)",
     "Solo host o host:puerto, sin ruta. Las reglas solo pueden hacer POST a estos hosts.": "Só host ou host:porta, sem caminho. As regras só podem fazer POST para estes hosts.",
     "Buscar actualizaciones": "Buscar atualizações",
+    "Actualizar automáticamente la app de PC": "Atualizar automaticamente o app do PC",
+    "Automática": "Automática",
+    "Solo avisa": "Só avisa",
+    "Con la automática prendida, el agente descarga la release nueva, verifica su checksum, la instala en silencio y se reinicia solo: no tenés que tocar nada. Apagada, solo avisa con el banner y el botón «Actualizar ahora». En servidor/Coolify la actualización se hace por deploy.": "Com a automática ligada, o agente baixa a release nova, verifica o checksum, instala em silêncio e reinicia sozinho: você não precisa tocar em nada. Desligada, só avisa com o banner e o botão «Atualizar agora». Em servidor/Coolify a atualização é feita por deploy.",
+    "La app Android no se actualiza en silencio: Android pide tu confirmación para instalar el APK nuevo.": "O app Android não se atualiza em silêncio: o Android pede sua confirmação para instalar o APK novo.",
+    "Última actualización: v{to} ({at})": "Última atualização: v{to} ({at})",
+    "Último intento de actualización falló: {error}": "A última tentativa de atualização falhou: {error}",
+    "Error automático: {error} · intentos {n}/{max}": "Erro automático: {error} · tentativas {n}/{max}",
+    "Actualizando sola a {latest}… el agente se reinicia y esta pantalla recarga.": "Atualizando sozinho para {latest}… o agente reinicia e esta tela recarrega.",
     "Cada cuántas horas": "A cada quantas horas",
     "El agente busca releases nuevas de Deck KNJ. En servidor/Coolify la actualización se hace por deploy.": "O agente busca releases novas do Deck KNJ. Em servidor/Coolify a atualização é feita por deploy.",
     "Modo demo": "Modo demo",
@@ -1004,6 +1013,15 @@ export const TRANSLATIONS = {
     "Hosts permitidos (uno por línea)": "Allowed hosts (one per line)",
     "Solo host o host:puerto, sin ruta. Las reglas solo pueden hacer POST a estos hosts.": "Host or host:port only, no path. Rules can only POST to these hosts.",
     "Buscar actualizaciones": "Check for updates",
+    "Actualizar automáticamente la app de PC": "Update the PC app automatically",
+    "Automática": "Automatic",
+    "Solo avisa": "Notify only",
+    "Con la automática prendida, el agente descarga la release nueva, verifica su checksum, la instala en silencio y se reinicia solo: no tenés que tocar nada. Apagada, solo avisa con el banner y el botón «Actualizar ahora». En servidor/Coolify la actualización se hace por deploy.": "With automatic on, the agent downloads the new release, verifies its checksum, installs it silently and restarts itself: you do not need to touch anything. Off, it only notifies with the banner and the “Update now” button. On a server/Coolify, updates happen by deploy.",
+    "La app Android no se actualiza en silencio: Android pide tu confirmación para instalar el APK nuevo.": "The Android app does not update silently: Android asks for your confirmation to install the new APK.",
+    "Última actualización: v{to} ({at})": "Last update: v{to} ({at})",
+    "Último intento de actualización falló: {error}": "Last update attempt failed: {error}",
+    "Error automático: {error} · intentos {n}/{max}": "Automatic error: {error} · attempts {n}/{max}",
+    "Actualizando sola a {latest}… el agente se reinicia y esta pantalla recarga.": "Updating itself to {latest}… the agent restarts and this screen reloads.",
     "Cada cuántas horas": "Every how many hours",
     "El agente busca releases nuevas de Deck KNJ. En servidor/Coolify la actualización se hace por deploy.": "The agent checks for new Deck KNJ releases. On a server/Coolify, updates happen by deploy.",
     "Modo demo": "Demo mode",
@@ -1327,8 +1345,11 @@ export async function initUpdateBanner({ api, mount }) {
   banner.className = 'update-banner';
   banner.setAttribute('role', 'status');
   const note = info.applyBlockedReason || '';
-  banner.innerHTML = `<span>${esc(t('Hay una actualización disponible: {latest} (tenés {current}).',
-    { latest: info.latest || '?', current: info.current || '?' }))}</span>`
+  const autoOn = Boolean(info.auto?.auto && info.canApply);
+  banner.innerHTML = `<span>${esc(autoOn
+    ? t('Actualizando sola a {latest}… el agente se reinicia y esta pantalla recarga.', { latest: info.latest || '?' })
+    : t('Hay una actualización disponible: {latest} (tenés {current}).',
+      { latest: info.latest || '?', current: info.current || '?' }))}</span>`
     + (note ? `<span class="update-how">${esc(note)}</span>` : '')
     + (info.canApply
       ? `<button type="button" class="update-apply">${esc(t('Actualizar ahora'))}</button>` : '')
@@ -1374,5 +1395,23 @@ export async function initUpdateBanner({ api, mount }) {
     };
   }
   mount.replaceChildren(banner);
+  if (autoOn) {
+    // La automática instala y reinicia el agente: esperar la versión
+    // nueva y recargar solos (panel/editor quedan al día sin tocar).
+    const status = banner.querySelector('.update-status');
+    const deadline = Date.now() + 300_000;
+    const poll = async () => {
+      try {
+        const h = await api('/api/health');
+        if (h?.version && h.version !== info.current) {
+          if (status) status.textContent = t('Actualizado a {latest}. Recargando…', { latest: h.version });
+          setTimeout(() => globalThis.location.reload(), 800);
+          return;
+        }
+      } catch { /* agente reiniciando */ }
+      if (Date.now() < deadline) setTimeout(poll, 3000);
+    };
+    setTimeout(poll, 3000);
+  }
   return banner;
 }

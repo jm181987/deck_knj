@@ -653,6 +653,11 @@ export class UninstallJobs {
     return job ? { ...job } : null;
   }
 
+  // v0.28.0: la auto-actualización no interrumpe una desinstalación.
+  hasRunning() {
+    return [...this.jobs.values()].some((job) => job.status === 'running');
+  }
+
   markAudited(id) {
     const job = this.jobs.get(String(id || ''));
     if (job) job.audited = true;

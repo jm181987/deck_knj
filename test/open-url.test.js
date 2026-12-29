@@ -123,7 +123,7 @@ test('v0.26.0 sin pairing en público: 401, nada se abre', async () => {
 
 test('v0.26.0 panel: atajos sin window.open; excepciones documentadas', () => {
   const widgets = read('public/js/widgets.js');
-  assert.equal(VERSION, '0.27.3');
+  assert.equal(VERSION, '0.28.0');
   assert.match(widgets, /openShortcutOnPc\(ctx, ctx\.props\.url, 'atajo-web'\)/);
   assert.match(widgets, /Abriendo en la PC…/);
   assert.doesNotMatch(widgets, /window\.open\(ctx\.props\.url/);

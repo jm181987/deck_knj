@@ -3,7 +3,7 @@
 // sistema. Contrato: GET/PUT/POST test/DELETE /api/connections[/:section].
 // Los secretos nunca llegan al navegador (solo hasApiKey/hasToken/
 // hasPassword): campo vacío = conservar, checkbox = borrar el guardado.
-import { t } from './i18n.js?v=0.27.3';
+import { t } from './i18n.js?v=0.28.0';
 
 const esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,7 +67,10 @@ export function createConnectionsUI({ getAdminToken, showSection, onSectionSaved
         hasToken: Boolean(raw.hasToken) };
       case 'webhooks': return { hosts: splitList(raw.hosts) };
       case 'update': return { enabled: raw.enabled !== false,
-        intervalHours: raw.intervalHours ?? 6 };
+        auto: raw.auto !== false,
+        intervalHours: raw.intervalHours ?? 6,
+        lastResult: raw.lastResult || null,
+        autoStatus: raw.autoStatus || null };
       case 'system': return { demo: Boolean(raw.demo),
         mdns: raw.mdns == null ? !state.publicMode : Boolean(raw.mdns),
         dirs: { claude: raw.dirs?.claude || '', codex: raw.dirs?.codex || '',
@@ -156,7 +159,8 @@ export function createConnectionsUI({ getAdminToken, showSection, onSectionSaved
         ? t('{n} host(s) permitido(s)', { n: data.hosts.length }) : t('Sin configurar');
       tone = data.hosts.length ? 'ok' : 'muted';
     } else if (section === 'update') {
-      text = data.enabled ? t('Activa') : t('Desactivada');
+      text = !data.enabled ? t('Desactivada')
+        : data.auto ? t('Automática') : t('Solo avisa');
       tone = data.enabled ? 'ok' : 'muted';
     } else {
       text = `Demo ${data.demo ? t('activado') : t('desactivado')} · mDNS ${data.mdns ? t('activado') : t('desactivado')}`;
@@ -262,8 +266,14 @@ export function createConnectionsUI({ getAdminToken, showSection, onSectionSaved
         <p class="muted small connection-help">${esc(t('Solo host o host:puerto, sin ruta. Las reglas solo pueden hacer POST a estos hosts.'))}</p>`;
       case 'update': return `
         ${checkField('enabled', data.enabled, t('Buscar actualizaciones'))}
+        ${checkField('auto', data.auto, t('Actualizar automáticamente la app de PC'))}
         ${field(t('Cada cuántas horas'), numInput('intervalHours', data.intervalHours, 'min="1" max="168" step="1" inputmode="numeric"'))}
-        <p class="muted small connection-help">${esc(t('El agente busca releases nuevas de Deck KNJ. En servidor/Coolify la actualización se hace por deploy.'))}</p>`;
+        <p class="muted small connection-help">${esc(t('Con la automática prendida, el agente descarga la release nueva, verifica su checksum, la instala en silencio y se reinicia solo: no tenés que tocar nada. Apagada, solo avisa con el banner y el botón «Actualizar ahora». En servidor/Coolify la actualización se hace por deploy.'))}</p>
+        <p class="muted small connection-help">${esc(t('La app Android no se actualiza en silencio: Android pide tu confirmación para instalar el APK nuevo.'))}</p>
+        ${data.lastResult ? `<p class="muted small connection-help">${esc(data.lastResult.ok
+          ? t('Última actualización: v{to} ({at})', { to: data.lastResult.to || '?', at: String(data.lastResult.at || '').slice(0, 16).replace('T', ' ') })
+          : t('Último intento de actualización falló: {error}', { error: data.lastResult.error || '?' }))}</p>` : ''}
+        ${data.autoStatus?.lastError ? `<p class="muted small connection-help">${esc(t('Error automático: {error} · intentos {n}/{max}', { error: data.autoStatus.lastError, n: data.autoStatus.attempts, max: data.autoStatus.maxAttempts }))}</p>` : ''}`;
       case 'system': return `
         ${checkField('demo', data.demo, t('Modo demo'))}
         ${checkField('mdns', data.mdns, t('Descubrimiento mDNS'))}
@@ -430,6 +440,7 @@ export function createConnectionsUI({ getAdminToken, showSection, onSectionSaved
         hosts: typeof rawSection('webhooks').hosts === 'string'
           ? data.hosts.join(', ') : data.hosts };
       case 'update': return { enabled: Boolean(data.enabled),
+        auto: Boolean(data.auto),
         intervalHours: data.intervalHours };
       case 'system': return { demo: Boolean(data.demo), mdns: Boolean(data.mdns),
         dirs: { claude: trim(data.dirs.claude), codex: trim(data.dirs.codex),

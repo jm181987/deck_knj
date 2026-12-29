@@ -4,8 +4,10 @@
 //   (sin token), con caché + ETag para no martillar la API.
 // - Solo se aceptan URLs de github.com/jm181987/deck_knj/releases:
 //   cualquier otra URL (página o asset) se descarta/rechaza.
-// - La instalación la dispara solo el admin desde el editor/panel y
-//   nunca en modo público (Coolify se actualiza por deploy).
+// - v0.28.0: la app de PC se actualiza SOLA por defecto (chequeo
+//   periódico -> descarga verificada -> instalación silenciosa ->
+//   reinicio), configurable desde el panel; el botón manual sigue.
+//   Nunca en modo público/demo (Coolify se actualiza por deploy).
 // - Si la release trae SHA256SUMS.txt se verifica el SHA-256 del
 //   asset y, si no coincide, NO se ejecuta nada. Sin SHA256SUMS se
 //   verifica tamaño + HTTPS y se declara en el resultado.
@@ -13,20 +15,23 @@
 import { createHash } from 'node:crypto';
 import { spawn as spawnChild, execFile } from 'node:child_process';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 export const UPDATE_REPO = 'jm181987/deck_knj';
 export const UPDATE_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`;
 export const RELEASES_URL = `https://github.com/${UPDATE_REPO}/releases`;
 export const UPDATE_INSTRUCTIONS =
-  'Agente local: tocá «Actualizar ahora» en el banner (solo admin). '
+  'Agente local: se actualiza solo cuando hay release nueva (configurable '
+  + 'en Actualización y diagnóstico; el botón «Actualizar ahora» sigue). '
   + 'Coolify/servidor: se actualiza por deploy, nunca desde el panel. '
-  + 'La app Android avisa y abre la descarga del APK de la release.';
+  + 'La app Android no se actualiza en silencio: Android pide tu '
+  + 'confirmación para instalar el APK nuevo.';
 
 export const UPDATE_ENV_VARS = [
   ['DECK_UPDATE_CHECK', '1/0: chequeo de releases de GitHub al arrancar y periódico (default 1). 0 lo desactiva.'],
   ['DECK_UPDATE_INTERVAL_HOURS', 'Horas entre chequeos de actualización (default 6, mínimo 1, máximo 168).'],
+  ['DECK_UPDATE_AUTO', '1/0: instalar sola la release nueva en el agente local (default 1). 0 = solo avisar con el banner.'],
 ];
 
 // Semver propio, suficiente para tags de release: [v]X.Y.Z[-pre][+build].
@@ -155,7 +160,9 @@ export function updateConfigFromEnv(env = {}) {
   let hours = Number(env.DECK_UPDATE_INTERVAL_HOURS);
   if (!Number.isFinite(hours) || hours <= 0) hours = 6;
   hours = Math.max(1, Math.min(168, hours));
-  return { enabled, intervalMs: Math.round(hours * 60 * 60_000) };
+  const rawAuto = String(env.DECK_UPDATE_AUTO ?? '').trim().toLowerCase();
+  const auto = !['0', 'false', 'no', 'off'].includes(rawAuto);
+  return { enabled, auto, intervalMs: Math.round(hours * 60 * 60_000) };
 }
 
 export class UpdateChecker {
@@ -169,6 +176,7 @@ export class UpdateChecker {
     enabled = true,
     intervalMs = null,
     now = () => Date.now(),
+    onCheck = null,
   } = {}) {
     this.current = current;
     this.fetchImpl = fetchImpl || ((...a) => fetch(...a));
@@ -184,6 +192,7 @@ export class UpdateChecker {
     this.timer = null;
     this.inFlight = null;
     this.running = false; // intención de marcha (main o panel)
+    this.onCheck = onCheck; // v0.28.0: tras cada chequeo (auto-update)
   }
   statusSnapshot() {
     const cached = this.cache?.result || null;
@@ -257,6 +266,7 @@ export class UpdateChecker {
     this.inFlight = (async () => {
       const result = await this.fetchLatest();
       this.cache = { at: this.now(), result };
+      try { this.onCheck?.({ ...result }); } catch { /* nunca rompe el chequeo */ }
       return { ...result };
     })();
     try { return await this.inFlight; } finally { this.inFlight = null; }
@@ -324,6 +334,7 @@ export class AutoUpdater {
     restartImpl = null,
     env = {},
     now = () => Date.now(),
+    statePath = null,
   } = {}) {
     this.checker = checker;
     this.current = current;
@@ -339,6 +350,75 @@ export class AutoUpdater {
     this.now = now;
     this.applying = false;
     this.lastResult = null;
+    // v0.28.0: registro persistente de la última actualización y de
+    // los intentos automáticos (sobrevive al reinicio del agente).
+    this.statePath = statePath;
+    this.state = { lastResult: null, pending: null, attempts: {} };
+    this.loadState();
+    this.reconcilePending();
+  }
+
+  loadState() {
+    if (!this.statePath) return;
+    try {
+      const raw = JSON.parse(readFileSync(this.statePath, 'utf8'));
+      if (raw && typeof raw === 'object') {
+        this.state = {
+          lastResult: raw.lastResult || null,
+          pending: raw.pending || null,
+          attempts: raw.attempts && typeof raw.attempts === 'object' ? raw.attempts : {},
+        };
+        this.lastResult = this.state.lastResult;
+      }
+    } catch { /* sin registro previo */ }
+  }
+
+  saveState() {
+    if (!this.statePath) return;
+    try {
+      mkdirSync(join(this.statePath, '..'), { recursive: true });
+      writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
+    } catch { /* el registro nunca rompe la actualización */ }
+  }
+
+  // Si el agente anterior lanzó la instalación y este proceso ya es la
+  // versión destino, la actualización se confirma como exitosa.
+  reconcilePending() {
+    const pending = this.state.pending;
+    if (!pending) return;
+    if (compareSemver(this.current, pending.to) === 0) {
+      this.state.lastResult = { ok: true, updated: true, auto: Boolean(pending.auto),
+        from: pending.from, to: pending.to,
+        at: new Date(this.now()).toISOString(),
+        message: `Deck KNJ se actualizó solo de v${pending.from} a v${pending.to}.` };
+      this.lastResult = this.state.lastResult;
+      delete this.state.attempts[pending.to];
+    }
+    this.state.pending = null;
+    this.saveState();
+  }
+
+  attemptsFor(version) {
+    return this.state.attempts[String(version)] || { count: 0, nextRetryAt: null, error: null };
+  }
+
+  recordAttempt(version, error, nextRetryAt) {
+    const prev = this.attemptsFor(version);
+    this.state.attempts[String(version)] = {
+      count: (prev.count || 0) + 1,
+      lastAttemptAt: new Date(this.now()).toISOString(),
+      nextRetryAt: nextRetryAt ? new Date(nextRetryAt).toISOString() : null,
+      error: error || null,
+    };
+    this.saveState();
+    return this.state.attempts[String(version)];
+  }
+
+  clearAttempts(version) {
+    if (this.state.attempts[String(version)]) {
+      delete this.state.attempts[String(version)];
+      this.saveState();
+    }
   }
 
   // Estado para editor/panel: si este cliente puede aplicar acá.
@@ -358,6 +438,9 @@ export class AutoUpdater {
           : null),
       applying: this.applying,
       lastResult: this.lastResult,
+      auto: this.autoStatus ? this.autoStatus() : null,
+      androidNote: 'La app Android no se actualiza en silencio: Android '
+        + 'pide tu confirmación para instalar el APK nuevo.',
     };
   }
 
@@ -376,7 +459,7 @@ export class AutoUpdater {
     return Buffer.from(await res.arrayBuffer());
   }
 
-  async apply() {
+  async apply({ auto = false } = {}) {
     if (this.publicMode) {
       return { ok: false, status: 403,
         error: 'En modo público/servidor no se actualiza desde el panel: Coolify se actualiza por deploy.',
@@ -388,12 +471,25 @@ export class AutoUpdater {
     this.applying = true;
     try {
       const result = await this.applyInner();
-      this.lastResult = { ...result, at: new Date(this.now()).toISOString() };
+      this.lastResult = { ...result, auto: Boolean(auto),
+        at: new Date(this.now()).toISOString() };
+      this.state.lastResult = this.lastResult;
+      if (!auto && result.ok && result.to) this.clearAttempts(result.to);
+      if (result.ok && result.updated && result.to) {
+        // Pendiente hasta que el agente nuevo confirme su versión.
+        this.state.pending = { from: result.from || this.current,
+          to: result.to, auto: Boolean(auto),
+          at: new Date(this.now()).toISOString() };
+      }
+      this.saveState();
       return result;
     } catch (e) {
       const result = { ok: false, status: e.code === 'url-no-permitida' ? 400 : 502,
         error: e.message, url: RELEASES_URL };
-      this.lastResult = { ...result, at: new Date(this.now()).toISOString() };
+      this.lastResult = { ...result, auto: Boolean(auto),
+        at: new Date(this.now()).toISOString() };
+      this.state.lastResult = this.lastResult;
+      this.saveState();
       return result;
     } finally {
       this.applying = false;
@@ -601,4 +697,138 @@ async function findPackageDir(staging) {
     } catch { /* sigue */ }
   }
   return null;
+}
+
+// --- v0.28.0: auto-actualización de la app de PC ---
+// Tras cada chequeo del UpdateChecker, si hay release nueva y la
+// automática está prendida, instala sola: descarga verificada
+// (SHA-256/tamaño, solo releases oficiales), instalación silenciosa y
+// reinicio vía onRestart. Guardas: nunca en servidor/demo, nunca en
+// medio de una acción de control (isBusy -> reintenta en 2 min sin
+// gastar intento), reintentos acotados por versión con backoff
+// (15 min, 1 h, 6 h; máximo 3) para no entrar en loop. El botón
+// manual sigue y limpia los intentos de esa versión.
+export const AUTO_UPDATE_MAX_ATTEMPTS = 3;
+export const AUTO_UPDATE_BACKOFF_MS = [15 * 60_000, 60 * 60_000, 6 * 60 * 60_000];
+export const AUTO_UPDATE_BUSY_RETRY_MS = 2 * 60_000;
+
+export class AutoUpdateScheduler {
+  constructor({ checker, updater, auto = true, publicMode = false,
+    isDemo = () => false, isBusy = () => false, onRestart = null,
+    log = null, now = () => Date.now(),
+    setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout } = {}) {
+    this.checker = checker;
+    this.updater = updater;
+    this.auto = auto !== false;
+    this.publicMode = Boolean(publicMode);
+    this.isDemo = isDemo;
+    this.isBusy = isBusy;
+    this.onRestart = onRestart;
+    this.log = log;
+    this.now = now;
+    this.setTimeoutImpl = setTimeoutImpl;
+    this.clearTimeoutImpl = clearTimeoutImpl;
+    this.timer = null;
+    this.running = false;
+    this.lastDecision = null;
+    if (this.updater) this.updater.autoStatus = () => this.status();
+  }
+
+  configure({ auto = undefined } = {}) {
+    if (auto !== undefined) this.auto = Boolean(auto);
+    if (!this.auto && this.timer) {
+      this.clearTimeoutImpl(this.timer);
+      this.timer = null;
+    }
+    // Al prenderla, evaluar ya con lo último chequeado.
+    if (this.auto && this.checker?.cache?.result) {
+      this.maybeUpdate(this.checker.cache.result).catch(() => {});
+    }
+    return this.status();
+  }
+
+  status() {
+    const latest = this.checker?.cache?.result?.latest || null;
+    const attempts = latest ? this.updater?.attemptsFor(latest) : null;
+    return {
+      auto: this.auto,
+      enabled: Boolean(this.checker?.enabled),
+      blocked: this.publicMode ? 'servidor' : (this.isDemo() ? 'demo' : null),
+      maxAttempts: AUTO_UPDATE_MAX_ATTEMPTS,
+      attempts: attempts?.count || 0,
+      nextRetryAt: attempts?.nextRetryAt || null,
+      lastError: attempts?.error || null,
+      lastDecision: this.lastDecision,
+      lastResult: this.updater?.lastResult || null,
+    };
+  }
+
+  scheduleRetry(delayMs, info) {
+    if (this.timer) this.clearTimeoutImpl(this.timer);
+    this.timer = this.setTimeoutImpl(() => {
+      this.timer = null;
+      this.maybeUpdate(info).catch(() => {});
+    }, delayMs);
+    this.timer?.unref?.();
+  }
+
+  stop() {
+    if (this.timer) this.clearTimeoutImpl(this.timer);
+    this.timer = null;
+  }
+
+  // Punto de entrada tras cada chequeo. Devuelve la decisión tomada
+  // (también para tests): { action: 'install'|'skip'|'retry', reason }.
+  async maybeUpdate(info) {
+    const decide = (action, reason) => {
+      this.lastDecision = { action, reason, at: new Date(this.now()).toISOString() };
+      return this.lastDecision;
+    };
+    if (!info?.updateAvailable || !info.latest) return decide('skip', 'sin-actualizacion');
+    if (!this.auto) return decide('skip', 'automatica-apagada');
+    if (!this.checker?.enabled) return decide('skip', 'chequeo-apagado');
+    if (!this.checker?.running) return decide('skip', 'sin-chequeo-periodico');
+    if (this.publicMode) return decide('skip', 'servidor');
+    if (this.isDemo()) return decide('skip', 'demo');
+    if (this.running || this.updater?.applying) return decide('skip', 'en-curso');
+    const attempts = this.updater.attemptsFor(info.latest);
+    if ((attempts.count || 0) >= AUTO_UPDATE_MAX_ATTEMPTS) {
+      return decide('skip', 'intentos-agotados');
+    }
+    if (attempts.nextRetryAt && Date.parse(attempts.nextRetryAt) > this.now()) {
+      this.scheduleRetry(Date.parse(attempts.nextRetryAt) - this.now(), info);
+      return decide('retry', 'esperando-backoff');
+    }
+    if (this.isBusy()) {
+      // Acción de control en curso: no interrumpir; reintentar pronto
+      // sin gastar un intento.
+      this.scheduleRetry(AUTO_UPDATE_BUSY_RETRY_MS, info);
+      return decide('retry', 'control-en-curso');
+    }
+    this.running = true;
+    try {
+      this.log?.info?.('Auto-actualización: instalando release nueva',
+        { from: this.updater.current, to: info.latest });
+      const result = await this.updater.apply({ auto: true });
+      if (result.ok && result.updated) {
+        this.updater.clearAttempts(info.latest);
+        decide('install', 'instalando');
+        if (result.restartAgent) this.onRestart?.(result);
+        return { ...this.lastDecision, result };
+      }
+      if (result.ok && !result.updated) return decide('skip', 'ya-actualizado');
+      const count = (attempts.count || 0) + 1;
+      const backoff = AUTO_UPDATE_BACKOFF_MS[
+        Math.min(count - 1, AUTO_UPDATE_BACKOFF_MS.length - 1)];
+      const nextRetryAt = count < AUTO_UPDATE_MAX_ATTEMPTS
+        ? this.now() + backoff : null;
+      this.updater.recordAttempt(info.latest, result.error || 'error', nextRetryAt);
+      this.log?.warn?.('Auto-actualización falló; reintento acotado',
+        { to: info.latest, attempt: count, error: result.error });
+      if (nextRetryAt) this.scheduleRetry(backoff, info);
+      return { ...decide('retry', 'fallo'), result };
+    } finally {
+      this.running = false;
+    }
+  }
 }

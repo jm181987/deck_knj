@@ -14,7 +14,7 @@
 ; Solo ASCII a proposito, igual que los .ps1.
 [Setup]
 AppName=Deck KNJ
-AppVersion=0.27.3
+AppVersion=0.28.0
 AppPublisher=KNJ
 DefaultDirName={localappdata}\DeckKNJ
 DisableProgramGroupPage=yes

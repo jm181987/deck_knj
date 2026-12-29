@@ -31,7 +31,7 @@ export const CONNECTION_ENV_VARS = {
   slack: ['DECK_SLACK_TOKEN', 'DECK_SLACK_CHANNEL'],
   knj: ['DECK_KNJ_STATUS_URL', 'DECK_KNJ_STATUS_TOKEN'],
   webhooks: ['DECK_WEBHOOK_HOSTS', 'DECK_AI_WEBHOOK_HOSTS'],
-  update: ['DECK_UPDATE_CHECK', 'DECK_UPDATE_INTERVAL_HOURS'],
+  update: ['DECK_UPDATE_CHECK', 'DECK_UPDATE_INTERVAL_HOURS', 'DECK_UPDATE_AUTO'],
   system: ['DECK_DEMO', 'DECK_MDNS', 'DECK_CLAUDE_DIR', 'DECK_CODEX_DIR',
     'DECK_OPENCODE_DIR', 'DECK_CURSOR_DIR'],
 };
@@ -512,9 +512,9 @@ function normalizeWebhooks(body, existing, errors, stored) {
 }
 
 function normalizeUpdate(body, existing, errors, stored) {
-  checkUnknown('update', body, ['enabled', 'intervalHours'],
+  checkUnknown('update', body, ['enabled', 'intervalHours', 'auto'],
     ['running', 'current', 'latest', 'updateAvailable', 'checkedAt', 'error',
-      'intervalMs'], errors, stored);
+      'intervalMs', 'autoStatus', 'lastResult', 'androidNote'], errors, stored);
   const out = {};
   if (hasOwn(body, 'enabled')) {
     if (body.enabled === null || body.enabled === '') delete out.enabled;
@@ -536,6 +536,14 @@ function normalizeUpdate(body, existing, errors, stored) {
   } else if (existing.intervalHours !== undefined) {
     out.intervalHours = existing.intervalHours;
   }
+  if (hasOwn(body, 'auto')) {
+    if (body.auto === null || body.auto === '') delete out.auto;
+    else {
+      const value = parseBoolInput(body.auto);
+      if (value === null) errors.push('update.auto: debe ser true o false');
+      else out.auto = value;
+    }
+  } else if (existing.auto !== undefined) out.auto = existing.auto;
   return out;
 }
 
@@ -1064,17 +1072,31 @@ export function resolveConnections({
         value: clampHours(Number(legacyUpdate.intervalHours)), source: 'config' },
       { present: true, value: 6, source: 'defecto' },
     ]);
+    const envAuto = envPresent(env, 'DECK_UPDATE_AUTO')
+      ? !['0', 'false', 'no', 'off'].includes(envText(env, 'DECK_UPDATE_AUTO').toLowerCase())
+      : null;
+    const auto = pick([
+      { present: envAuto !== null, value: envAuto, source: 'entorno' },
+      { present: panelUpdate.auto !== undefined, value: panelUpdate.auto, source: 'panel' },
+      { present: typeof legacyUpdate.auto === 'boolean',
+        value: legacyUpdate.auto, source: 'config' },
+      { present: true, value: true, source: 'defecto' },
+    ]);
     sources.update.enabled = enabled.source;
     sources.update.intervalHours = interval.source;
+    sources.update.auto = auto.source;
     if (enabled.source === 'entorno') markEnv('update', ['DECK_UPDATE_CHECK']);
     if (interval.source === 'entorno') markEnv('update', ['DECK_UPDATE_INTERVAL_HOURS']);
+    if (auto.source === 'entorno') markEnv('update', ['DECK_UPDATE_AUTO']);
     effective.update = {
       enabled: Boolean(enabled.value),
+      auto: Boolean(auto.value),
       intervalHours: interval.value,
       intervalMs: Math.round(interval.value * 3600_000),
     };
     connections.update = {
       enabled: effective.update.enabled,
+      auto: effective.update.auto,
       intervalHours: interval.value,
     };
   }

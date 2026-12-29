@@ -105,7 +105,7 @@ test('v0.20.0: applyGrid escribe filas/escala y la vista previa lo usa', () => {
 
 test('v0.20.0: CSS sin scroll vertical/horizontal en panel y previa', () => {
   const css = read('public/css/app.css');
-  assert.equal(VERSION, '0.27.3');
+  assert.equal(VERSION, '0.28.0');
   // Panel 100dvh con safe areas; página y grilla overflow hidden.
   assert.match(css, /#panel\{height:100dvh;max-height:100dvh/);
   assert.match(css, /env\(safe-area-inset-top/);

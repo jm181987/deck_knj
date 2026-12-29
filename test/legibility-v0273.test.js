@@ -1,4 +1,4 @@
-// v0.27.3: legibilidad total. Jorge: «la pantalla de rendimiento y
+// v0.28.0: legibilidad total. Jorge: «la pantalla de rendimiento y
 // bueno todas deben ajustar contenido para que todo sea legible».
 // Causas que cortaban: filas declaradas (8) que no se recortaban al
 // paginar -> tarjetas bajas con medio panel vacío; celda de 84px que
@@ -26,8 +26,8 @@ function partsOf(page, vw, vh) {
   return { orient, box, g, parts };
 }
 
-test('v0.27.3 rendimiento: tarjetas completas en vertical y horizontal', () => {
-  assert.equal(VERSION, '0.27.3');
+test('v0.28.0 rendimiento: tarjetas completas en vertical y horizontal', () => {
+  assert.equal(VERSION, '0.28.0');
   const expected = { '320x568': [2, 2], '360x740': [3, 1],
     '390x844': [4], '844x390': [2, 2] };
   for (const [vw, vh] of SIZES) {
@@ -54,7 +54,7 @@ test('v0.27.3 rendimiento: tarjetas completas en vertical y horizontal', () => {
   assert.ok(fit.cellH * 2 + fit.gap >= 183);
 });
 
-test('v0.27.3 todas las plantillas: cero partes ilegibles en 4 tamaños', () => {
+test('v0.28.0 todas las plantillas: cero partes ilegibles en 4 tamaños', () => {
   assert.ok(READABLE.minCellH >= 92 && READABLE.minWidgetW >= 120);
   for (const [vw, vh] of SIZES) {
     for (const [id, make] of Object.entries(TEMPLATES)) {
@@ -82,7 +82,7 @@ test('v0.27.3 todas las plantillas: cero partes ilegibles en 4 tamaños', () => 
   }
 });
 
-test('v0.27.3 grilla fina angosta: columnas bajan, widget no se achica', () => {
+test('v0.28.0 grilla fina angosta: columnas bajan, widget no se achica', () => {
   const box = panelGridBox({ width: 360, height: 740 });
   const page = { name: 'Fina', grid: { portrait: { cols: 6, rows: 8 } },
     widgets: Array.from({ length: 6 }, (_, i) => ({ id: i, span: '1x1' })) };
@@ -97,7 +97,7 @@ test('v0.27.3 grilla fina angosta: columnas bajan, widget no se achica', () => {
   }
 });
 
-test('v0.27.3 widget más chico que su contenido crece en pantalla', () => {
+test('v0.28.0 widget más chico que su contenido crece en pantalla', () => {
   const bumped = readableWidgets([
     { type: 'calculator', span: '2x1' }, { type: 'checklist', span: '2x1' },
     { type: 'volume', span: '1x1' }, { type: 'clock', span: '2x1' },
@@ -117,7 +117,7 @@ test('v0.27.3 widget más chico que su contenido crece en pantalla', () => {
   }
 });
 
-test('v0.27.3 CSS: pisos duros, listas enteras y Rendimiento adaptable', () => {
+test('v0.28.0 CSS: pisos duros, listas enteras y Rendimiento adaptable', () => {
   const css = read('public/css/app.css');
   // Pisos: base 13, secundario/título 12, valor 18, tocables 40.
   assert.match(css, /\.widget\{font-size:max\(13px/);
@@ -146,7 +146,7 @@ test('v0.27.3 CSS: pisos duros, listas enteras y Rendimiento adaptable', () => {
   assert.match(read('public/js/editor.js'), /readableGrid\(page\(\), orient, box\)/);
 });
 
-test('v0.27.3 applyGrid anota tamaño real y bandas por widget', () => {
+test('v0.28.0 applyGrid anota tamaño real y bandas por widget', () => {
   const child = { dataset: { span: '2x2' }, classList: [] };
   const style = { props: {}, setProperty(k, v) { this.props[k] = v; } };
   const gridEl = { style, dataset: {}, clientWidth: 304, clientHeight: 488,

@@ -87,7 +87,8 @@ test('update: ETag/caché, intervalo mínimo 1 h y desactivable por env', async 
   assert.equal(calls.length, 2);
   assert.equal(calls[1][1].headers['If-None-Match'], '"etag-1"');
   assert.equal(r.ultima, '0.99.0');
-  assert.deepEqual(updateConfigFromEnv({}), { enabled: true, intervalMs: 6 * 3600_000 });
+  assert.deepEqual(updateConfigFromEnv({}), { enabled: true, auto: true, intervalMs: 6 * 3600_000 });
+  assert.equal(updateConfigFromEnv({ DECK_UPDATE_AUTO: '0' }).auto, false);
   assert.equal(updateConfigFromEnv({ DECK_UPDATE_CHECK: '0' }).enabled, false);
   assert.equal(updateConfigFromEnv({ DECK_UPDATE_INTERVAL_HOURS: '0.1' }).intervalMs, 3600_000);
   const off = new UpdateChecker({ current: '0.15.1', enabled: false,
@@ -288,11 +289,11 @@ test('update: banner con botón, Android chequea APK y versiones 0.20.0', () => 
   assert.match(main, /ReleaseUpdate\.parse/);
   assert.match(main, /ACTION_VIEW/);
   const gradle = readFileSync('android/app/build.gradle', 'utf8');
-  assert.match(gradle, /versionCode 27/);
-  assert.match(gradle, /versionName "0\.27.3"/);
+  assert.match(gradle, /versionCode 28/);
+  assert.match(gradle, /versionName "0\.28.0"/);
   assert.ok(existsSync('android/app/src/main/java/site/knjpro/deck/ReleaseUpdate.java'));
   assert.ok(existsSync('android/app/src/test/java/site/knjpro/deck/ReleaseUpdateTest.java'));
   const iss = readFileSync('installer/deck-knj.iss', 'utf8');
-  assert.match(iss, /AppVersion=0\.27.3/);
+  assert.match(iss, /AppVersion=0\.28.0/);
   assert.doesNotMatch(iss, /skipifsilent/);
 });

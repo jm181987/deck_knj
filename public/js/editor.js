@@ -1,14 +1,14 @@
-import { RENDERERS } from './widgets.js?v=0.27.3';
+import { RENDERERS } from './widgets.js?v=0.28.0';
 import { applyGrid, applySpan, parseSpan, GRID_PRESETS,
   paginateWidgets, pageReadability, panelGridBox, readableGrid,
   splitPage }
-  from './grid.js?v=0.27.3';
+  from './grid.js?v=0.28.0';
 import { insertionIndex, moveItem, removeWidget, restoreWidget,
-  widgetHasUserData } from './reorder.js?v=0.27.3';
-import { iconSvg } from './icons.js?v=0.27.3';
+  widgetHasUserData } from './reorder.js?v=0.28.0';
+import { iconSvg } from './icons.js?v=0.28.0';
 import { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, applyAppearance, applyI18n,
-  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.27.3';
-import { createConnectionsUI } from './connections.js?v=0.27.3';
+  getLang, initUpdateBanner, initVersionBadge, locale, mountLangSelector, t } from './i18n.js?v=0.28.0';
+import { createConnectionsUI } from './connections.js?v=0.28.0';
 
 // Editor visual de Deck KNJ: páginas a la izquierda, vista previa tipo
 // teléfono en el centro, paleta y ajustes a la derecha.
@@ -32,7 +32,7 @@ let localizeWidgetDef = (def) => def;
 let localizeCategory = (cat) => cat;
 let localizePropLabel = (prop) => prop?.label || '';
 let localizeTemplate = (meta) => meta;
-import('./i18n-widgets.js?v=0.27.3').then((m) => {
+import('./i18n-widgets.js?v=0.28.0').then((m) => {
   if (m.localizeWidgetDef) localizeWidgetDef = m.localizeWidgetDef;
   if (m.localizeCategory) localizeCategory = m.localizeCategory;
   if (m.localizePropLabel) localizePropLabel = m.localizePropLabel;
@@ -112,7 +112,7 @@ let pcPermissionsMounted = false;
 async function loadPcPermissions() {
   const el = $('#pc-permissions-mount');
   if (!el) return;
-  const mod = await import('./pc-access.js?v=0.27.3').catch(() => null);
+  const mod = await import('./pc-access.js?v=0.28.0').catch(() => null);
   if (!mod?.mountPcPermissions) {
     el.innerHTML = '<p class="muted small">No se pudo cargar el módulo de permisos.</p>';
     return;

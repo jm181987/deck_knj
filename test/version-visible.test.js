@@ -9,10 +9,10 @@ setLang('es');
 const read = (p) => readFileSync(p, 'utf8');
 
 test('v0.20.0: versionTexts arma badge e instalada/última', () => {
-  assert.equal(VERSION, '0.27.3');
-  assert.deepEqual(versionTexts({ current: '0.27.3', latest: '0.27.3' }), {
-    current: '0.27.3', latest: '0.27.3', badge: 'v0.27.3',
-    info: 'Versión instalada: 0.27.3 · Última: 0.27.3',
+  assert.equal(VERSION, '0.28.0');
+  assert.deepEqual(versionTexts({ current: '0.28.0', latest: '0.28.0' }), {
+    current: '0.28.0', latest: '0.28.0', badge: 'v0.28.0',
+    info: 'Versión instalada: 0.28.0 · Última: 0.28.0',
   });
   // Respaldo /api/health: sin latest, última = instalada.
   assert.equal(versionTexts({ version: VERSION }).info,

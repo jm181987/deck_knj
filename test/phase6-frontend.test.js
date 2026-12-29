@@ -185,18 +185,18 @@ test('frontend: layout por teléfono, apariencia, stack y update presentes', () 
   assert.match(i18n, /deck-lang/);
 });
 
-test('frontend: assets v0.27.3 y service worker con i18n en el shell', () => {
+test('frontend: assets v0.28.0 y service worker con i18n en el shell', () => {
   const owned = ['public/index.html', 'public/editor.html', 'public/js/panel.js',
     'public/js/editor.js', 'public/js/i18n.js', 'public/css/app.css', 'public/sw.js'];
   for (const file of owned) {
     assert.ok(!read(file).includes('0.8.0'), `${file} sin assets 0.8.0`);
   }
   const sw = read('public/sw.js');
-  assert.match(sw, /deck-knj-v273/);
-  assert.match(sw, /\/js\/i18n\.js\?v=0\.27.3/);
-  assert.match(sw, /\/js\/i18n-widgets\.js\?v=0\.27.3/);
-  assert.match(read('public/index.html'), /panel\.js\?v=0\.27.3/);
-  assert.match(read('public/editor.html'), /editor\.js\?v=0\.27.3/);
+  assert.match(sw, /deck-knj-v280/);
+  assert.match(sw, /\/js\/i18n\.js\?v=0\.28.0/);
+  assert.match(sw, /\/js\/i18n-widgets\.js\?v=0\.28.0/);
+  assert.match(read('public/index.html'), /panel\.js\?v=0\.28.0/);
+  assert.match(read('public/editor.html'), /editor\.js\?v=0\.28.0/);
   const css = read('public/css/app.css');
   for (const needle of ['--grid-gap', '--fit-scale', '--widget-pad-y', '--widget-font',
     '--widget-bg', '.surf-glass', '.surf-outline', '.update-banner', '.lang-select']) {

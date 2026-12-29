@@ -20,7 +20,7 @@ import { AutomationStore, ruleView, AUTOMATION_ENV_VARS } from './automation.js'
 import { MqttClient, MQTT_ENV_VARS } from './mqtt.js';
 import { HomeAssistant, HA_ENV_VARS } from './homeassistant.js';
 import { StatsHistory } from './history.js';
-import { AutoUpdater, UpdateChecker, startDiskVersionWatch } from './update.js';
+import { AutoUpdateScheduler, AutoUpdater, UpdateChecker, startDiskVersionWatch } from './update.js';
 import { controlView, controlProcess, sendKeyCombo } from './control.js';
 import { pingHost } from './ping.js';
 import { ObsClient, ObsConfigStore, loadObsConfig, normalizeObsSettings,
@@ -52,7 +52,7 @@ import { UninstallJobs, killProcess, listPrograms, openPathOnPc,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.27.3';
+export const VERSION = '0.28.0';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -118,6 +118,14 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   const uninstallJobs = new UninstallJobs({ platform: pcPlatform,
     ...(pcExec ? { execImpl: pcExec } : {}) });
   const pcControlLimit = new OpenUrlRateLimit({ max: 30, windowMs: 60_000 });
+  // v0.28.0: acciones de control en curso; la auto-actualización
+  // espera a que terminen en vez de reiniciar en el medio.
+  let controlBusy = 0;
+  const withControlBusy = async (fn) => {
+    controlBusy += 1;
+    try { return await fn(); } finally { controlBusy -= 1; }
+  };
+  const controlInCourse = () => controlBusy > 0 || uninstallJobs.hasRunning();
   // Atajos web en la PC (v0.26.0): el teléfono pide, el agente local
   // abre en el navegador de la PC. Público/demo: no abre nada.
   const openUrlLimit = new OpenUrlRateLimit();
@@ -165,11 +173,13 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
   // Histórico de stats (última hora) y aviso de actualización.
   const history = new StatsHistory(dir);
   history.start(() => collectStats());
+  let autoUpdateScheduler = null;
   const updateChecker = new UpdateChecker({
     current: VERSION, fetchImpl: updateFetch,
     enabled: resolvedConnections.effective.update.enabled,
     intervalMs: resolvedConnections.effective.update.intervalMs,
     cacheMs: resolvedConnections.effective.update.intervalMs,
+    onCheck: (info) => { autoUpdateScheduler?.maybeUpdate(info).catch(() => {}); },
   });
   const autoUpdater = new AutoUpdater({
     checker: updateChecker, current: VERSION,
@@ -177,6 +187,24 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     fetchImpl: updateFetch, downloadDir: join(dir, 'updates'),
     rootDir: ROOT, spawnImpl: updateSpawn, execImpl: updateExec,
     restartImpl: updateRestart, env,
+    statePath: join(dir, 'updates', 'state.json'),
+  });
+  // v0.28.0: la app de PC se actualiza sola (default), sin tocar el
+  // banner. Nunca en servidor/demo ni en medio de un control.
+  autoUpdateScheduler = new AutoUpdateScheduler({
+    checker: updateChecker, updater: autoUpdater,
+    auto: resolvedConnections.effective.update.auto,
+    publicMode: runtime.publicMode,
+    isDemo: () => demo,
+    isBusy: controlInCourse,
+    log,
+    onRestart: () => {
+      setTimeout(() => {
+        try { obs.close(); } catch { /* ya cerrado */ }
+        server.close(() => {});
+        (updateExit || (() => process.exit(0)))();
+      }, 600).unref?.();
+    },
   });
   // Paneles conectados por SSE: al guardar config se les avisa al instante.
   // Cada cliente guarda su identidad para dirigir el evento config solo a
@@ -395,7 +423,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         hosts: [...automation.webhookHosts],
         ...(resolved.configErrors.webhooks
           ? { configError: resolved.configErrors.webhooks } : {}) },
-      update: updateChecker.statusSnapshot(),
+      update: { ...updateChecker.statusSnapshot(), auto: autoUpdateScheduler.auto,
+        autoStatus: autoUpdateScheduler.status(), lastResult: autoUpdater.lastResult },
       system: {
         demo,
         mdns: resolved.effective.system.mdns,
@@ -418,7 +447,10 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       slack: resolved.connections.slack,
       knj: resolved.connections.knj,
       webhooks: resolved.connections.webhooks,
-      update: resolved.connections.update,
+      update: { ...resolved.connections.update,
+        autoStatus: autoUpdateScheduler.status(),
+        lastResult: autoUpdater.lastResult,
+        androidNote: 'La app Android no se actualiza en silencio: Android pide tu confirmación para instalar el APK nuevo.' },
       system: resolved.connections.system,
     },
     sources: resolved.sources,
@@ -456,6 +488,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
           intervalMs: effective.update.intervalMs,
           ...(startUpdate ? { start: true } : {}),
         });
+        autoUpdateScheduler.configure({ auto: effective.update.auto });
         break;
       case 'system':
         demo = effective.system.demo;
@@ -512,7 +545,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       case 'update': {
         if (!effective.update.enabled) {
           return { ok: true, code: 'desactivado', error: null,
-            enabled: false, intervalHours: effective.update.intervalHours,
+            enabled: false, auto: effective.update.auto,
+            intervalHours: effective.update.intervalHours,
             latest: null, updateAvailable: false, checkedAt };
         }
         const checker = new UpdateChecker({
@@ -522,7 +556,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         });
         const result = await checker.check({ force: true });
         return { ok: !result.error, code: result.error ? 'error' : 'ok',
-          error: result.error, enabled: true,
+          error: result.error, enabled: true, auto: effective.update.auto,
           intervalHours: effective.update.intervalHours,
           latest: result.latest, updateAvailable: result.updateAvailable,
           checkedAt: result.checkedAt || checkedAt };
@@ -556,7 +590,8 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     if (section === 'update') {
       const status = updateChecker.statusSnapshot();
       return { ok: true, code: 'aplicado', error: null,
-        enabled: status.enabled, intervalHours: status.intervalHours,
+        enabled: status.enabled, auto: autoUpdateScheduler.auto,
+        intervalHours: status.intervalHours,
         running: status.running, checkedAt: new Date().toISOString() };
     }
     return testConnectionSection(section, resolved);
@@ -849,7 +884,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const limited = controlRate('finalizar-proceso'); if (limited) return limited;
         const body = await readBody(req);
         if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
-        const result = await killProcess(body, pcControlOpts);
+        const result = await withControlBusy(() => killProcess(body, pcControlOpts));
         audit('finalizar-proceso', `${body.name || '?'} (PID ${body.pid ?? '?'})${body.tree ? ' + árbol' : ''}`,
           result.ok, result.ok ? null : result.error);
         const { status, ...rest } = result;
@@ -860,7 +895,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
         const limited = controlRate('abrir-programa'); if (limited) return limited;
         const body = await readBody(req);
         if (!body) return json(res, 400, { ok: false, error: 'JSON inválido' });
-        const result = await openProgram(body, pcControlOpts);
+        const result = await withControlBusy(() => openProgram(body, pcControlOpts));
         audit('abrir-programa', result.name || body.id || '?', result.ok,
           result.ok ? null : result.error);
         const { status, ...rest } = result;
@@ -1601,10 +1636,10 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
       if (demo) return json(res, 403, { ok: false, error: 'Modo demo: no se controla nada real.' });
       const body = await readBody(req);
       if (findPcAction(actionMatch[1])) {
-        const result = await runPcAction(actionMatch[1], {
+        const result = await withControlBusy(() => runPcAction(actionMatch[1], {
           local: !runtime.publicMode, confirm: body?.confirm === true,
           platform: controlPlatform,
-          ...(controlExec ? { execImpl: controlExec } : {}) });
+          ...(controlExec ? { execImpl: controlExec } : {}) }));
         const { status, ...rest } = result;
         return json(res, status || 200, rest);
       }
@@ -1977,14 +2012,14 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
 
   server.on('listening', () => { if (mdnsSyncEnabled) syncMdns(); });
   server.on('close', () => {
-    obs.close(); updateChecker.stop();
+    obs.close(); updateChecker.stop(); autoUpdateScheduler.stop();
     if (mdnsHandle) {
       try { (mdnsHandle.stop || mdnsHandle.close)?.call(mdnsHandle); } catch { /* ya cerrado */ }
       mdnsHandle = null;
     }
   });
   return { server, store, auth, runtime, broadcastConfig, broadcast, eventClients,
-    ai, automation, mqtt, ha, history, updateChecker, autoUpdater, obs, obsConfigStore, knjStatus,
+    ai, automation, mqtt, ha, history, updateChecker, autoUpdater, autoUpdateScheduler, obs, obsConfigStore, knjStatus,
     log, backups, slack, connectionsStore, pcAccess, pcLive, syncMdns,
     applyConnectionSection, testConnectionSection,
     get demo() { return demo; },
