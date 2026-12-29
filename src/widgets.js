@@ -208,7 +208,7 @@ export const WIDGETS = [
 // 2x2 aunque su default histórico fuera más chico. El editor avisa
 // si un widget queda por debajo de este tamaño.
 const MIN_SPAN_OVERRIDES = {
-  calculator: '2x2', notes: '2x2', clipboard: '2x2',
+  calculator: '2x2', clipboard: '2x2',
   'audio-control': '2x2', volume: '2x1', media: '2x1',
   converter: '2x1', 'password-gen': '2x1',
 };

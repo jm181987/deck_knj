@@ -15,11 +15,12 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const SIZES = [[360, 740], [390, 844], [844, 390]];
 
 test('v0.23.0: pisos legibles y filas por pantalla', () => {
-  assert.equal(VERSION, '0.27.2');
+  assert.equal(VERSION, '0.27.3');
   assert.ok(READABLE.minFontPx >= 13 && READABLE.minSubPx >= 11);
   assert.ok(READABLE.minBigPx >= 18 && READABLE.minButtonPx >= 40);
-  // 360x740: caja 660px -> 7 filas legibles; landscape 310 -> 3.
-  assert.equal(readableRows(panelGridBox({ width: 360, height: 740 }).height), 7);
+  // 360x740: caja 660px -> 6 filas legibles (v0.27.3 piso 92px);
+  // landscape 310 -> 3.
+  assert.equal(readableRows(panelGridBox({ width: 360, height: 740 }).height), 6);
   assert.equal(readableRows(panelGridBox({ width: 844, height: 390 }).height), 3);
   // Ni la página más densa baja la fuente del piso.
   const box = panelGridBox({ width: 360, height: 740 });

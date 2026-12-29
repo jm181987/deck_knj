@@ -12,9 +12,9 @@
 // (APIs del navegador); los del agente se etiquetan «Servidor» y son
 // opcionales. mode 'local' (agente en la PC): el agente es esta PC.
 
-import { iconSvg } from './icons.js?v=0.27.2';
-import { t as tBase, locale } from './i18n.js?v=0.27.2';
-import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.27.2';
+import { iconSvg } from './icons.js?v=0.27.3';
+import { t as tBase, locale } from './i18n.js?v=0.27.3';
+import { WIDGET_PHRASES } from './i18n-widgets.js?v=0.27.3';
 
 const langOf = () => String(locale?.() || 'es').toLowerCase().slice(0, 2);
 export function t(phrase, vars) {
@@ -806,7 +806,7 @@ function pcExplorerWidget(icon, title, section) {
         <div class="btn-row"><button data-pc-open ${r?.canRead ? '' : 'disabled'}>${t('Abrir')}</button></div>`;
       const btn = el.querySelector('[data-pc-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-access.js?v=0.27.2').catch(() => null);
+        const mod = await import('./pc-access.js?v=0.27.3').catch(() => null);
         if (!mod?.openPcExplorer) { ctx.toast(t('No se pudo cargar el explorador')); return; }
         mod.openPcExplorer({ getToken: pcToken,
           initialPath: ctx.props.path || null, section,
@@ -849,13 +849,13 @@ function pcLiveWidget() {
         <div class="btn-row"><button data-pc-live-open>${t('Ver en vivo')}</button></div>`;
       const btn = el.querySelector('[data-pc-live-open]');
       if (btn) btn.onclick = async () => {
-        const mod = await import('./pc-live.js?v=0.27.2').catch(() => null);
+        const mod = await import('./pc-live.js?v=0.27.3').catch(() => null);
         if (!mod?.openPcLive) { ctx.toast(t('No se pudo cargar el estado en vivo')); return; }
         mod.openPcLive({ getToken: pcToken });
       };
     };
     draw();
-    import('./pc-live.js?v=0.27.2').then((mod) => {
+    import('./pc-live.js?v=0.27.3').then((mod) => {
       if (!alive || !mod?.subscribePcLive) return;
       unsubscribe = mod.subscribePcLive(pcToken,
         (sample, hist) => { lastSample = sample; history = hist; lastState = 'live'; draw(); },
@@ -899,7 +899,7 @@ function perfWidget(kind) {
     el.innerHTML = `<section class="perf-card perf-${kind}">
       <div class="perf-head"><span class="perf-title">${kind.toUpperCase()}</span></div>
       <div class="perf-wait">${esc(t('Conectando con el agente…'))}</div></section>`;
-    import('./pc-live.js?v=0.27.2').then((m) => {
+    import('./pc-live.js?v=0.27.3').then((m) => {
       if (!alive || !m?.subscribePcLive) return;
       mod = m;
       unsubscribe = m.subscribePcLive(pcToken,

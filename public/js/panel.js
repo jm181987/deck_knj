@@ -1,8 +1,8 @@
-import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.27.2';
-import { applyGrid, applySpan, gridFor, paginateWidgets, panelGridBox,
-  readableRows } from './grid.js?v=0.27.2';
+import { RENDERERS, clearOtherOwnersStorage } from './widgets.js?v=0.27.3';
+import { applyGrid, applySpan, paginateWidgets, panelGridBox,
+  readableGrid } from './grid.js?v=0.27.3';
 import { applyAppearance, applyI18n, getLang, initUpdateBanner, initVersionBadge,
-  mountLangSelector, t } from './i18n.js?v=0.27.2';
+  mountLangSelector, t } from './i18n.js?v=0.27.3';
 
 const $ = (s) => document.querySelector(s);
 let token = localStorage.getItem('deck-token');
@@ -70,9 +70,10 @@ function fitAllGrids() {
   const orientNow = window.matchMedia('(orientation: landscape)').matches
     ? 'landscape' : 'portrait';
   const boxNow = panelGridBox({ width: window.innerWidth, height: window.innerHeight });
-  const needed = lastCfg.pages.reduce((n, page) => n
-    + paginateWidgets(page.widgets || [], gridFor(page, orientNow).cols,
-      readableRows(boxNow.height)).length, 0);
+  const needed = lastCfg.pages.reduce((n, page) => {
+    const g = readableGrid(page, orientNow, boxNow);
+    return n + paginateWidgets(page.widgets || [], g.cols, g.maxRows).length;
+  }, 0);
   if (displayPages.length && needed !== displayPages.length) {
     loadPanel(false, lastCfg);
     return;
@@ -123,10 +124,9 @@ async function loadPanel(fromPairing = false, providedCfg = null) {
   const orientation = window.matchMedia('(orientation: landscape)').matches
     ? 'landscape' : 'portrait';
   const box = panelGridBox({ width: window.innerWidth, height: window.innerHeight });
-  const maxRows = readableRows(box.height);
   displayPages = [];
   for (const page of cfg.pages) {
-    const { cols } = gridFor(page, orientation);
+    const { cols, maxRows } = readableGrid(page, orientation, box);
     const parts = paginateWidgets(page.widgets || [], cols, maxRows);
     parts.forEach((widgets, i) => {
       displayPages.push({

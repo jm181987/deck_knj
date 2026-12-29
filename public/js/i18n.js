@@ -3,28 +3,28 @@
 // Persistido en localStorage 'deck-lang'; detección por navigator.language.
 // También concentra helpers compartidos panel/editor sin DOM propio:
 // apariencia -> variables CSS, selector de idioma y aviso de actualización.
-import deDict from './i18n-de.js?v=0.27.2';
-import frDict from './i18n-fr.js?v=0.27.2';
-import itDict from './i18n-it.js?v=0.27.2';
-import nlDict from './i18n-nl.js?v=0.27.2';
-import plDict from './i18n-pl.js?v=0.27.2';
-import ruDict from './i18n-ru.js?v=0.27.2';
-import jaDict from './i18n-ja.js?v=0.27.2';
-import zhDict from './i18n-zh.js?v=0.27.2';
-import arDict from './i18n-ar.js?v=0.27.2';
-import hiDict from './i18n-hi.js?v=0.27.2';
-import koDict from './i18n-ko.js?v=0.27.2';
-import trDict from './i18n-tr.js?v=0.27.2';
-import ukDict from './i18n-uk.js?v=0.27.2';
-import svDict from './i18n-sv.js?v=0.27.2';
-import daDict from './i18n-da.js?v=0.27.2';
-import noDict from './i18n-no.js?v=0.27.2';
-import fiDict from './i18n-fi.js?v=0.27.2';
-import csDict from './i18n-cs.js?v=0.27.2';
-import roDict from './i18n-ro.js?v=0.27.2';
-import elDict from './i18n-el.js?v=0.27.2';
-import heDict from './i18n-he.js?v=0.27.2';
-import idDict from './i18n-id.js?v=0.27.2';
+import deDict from './i18n-de.js?v=0.27.3';
+import frDict from './i18n-fr.js?v=0.27.3';
+import itDict from './i18n-it.js?v=0.27.3';
+import nlDict from './i18n-nl.js?v=0.27.3';
+import plDict from './i18n-pl.js?v=0.27.3';
+import ruDict from './i18n-ru.js?v=0.27.3';
+import jaDict from './i18n-ja.js?v=0.27.3';
+import zhDict from './i18n-zh.js?v=0.27.3';
+import arDict from './i18n-ar.js?v=0.27.3';
+import hiDict from './i18n-hi.js?v=0.27.3';
+import koDict from './i18n-ko.js?v=0.27.3';
+import trDict from './i18n-tr.js?v=0.27.3';
+import ukDict from './i18n-uk.js?v=0.27.3';
+import svDict from './i18n-sv.js?v=0.27.3';
+import daDict from './i18n-da.js?v=0.27.3';
+import noDict from './i18n-no.js?v=0.27.3';
+import fiDict from './i18n-fi.js?v=0.27.3';
+import csDict from './i18n-cs.js?v=0.27.3';
+import roDict from './i18n-ro.js?v=0.27.3';
+import elDict from './i18n-el.js?v=0.27.3';
+import heDict from './i18n-he.js?v=0.27.3';
+import idDict from './i18n-id.js?v=0.27.3';
 // 25 idiomas de UI principal (v0.20.0). es/pt/en además cubren widgets
 // y plantillas; el resto cae a español en textos de widget (parcial
 // declarado en docs/PARIDAD.md).

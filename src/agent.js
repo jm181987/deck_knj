@@ -52,7 +52,7 @@ import { UninstallJobs, killProcess, listPrograms, openPathOnPc,
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = join(ROOT, 'public');
-export const VERSION = '0.27.2';
+export const VERSION = '0.27.3';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',

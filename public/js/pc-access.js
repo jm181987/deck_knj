@@ -19,7 +19,7 @@
 // Textos con t() de i18n.js: la clave es la frase en español y si falta
 // traducción se muestra el español, así que la UI queda en español
 // hasta que se agreguen las claves a los diccionarios.
-import { t, locale } from './i18n.js?v=0.27.2';
+import { t, locale } from './i18n.js?v=0.27.3';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

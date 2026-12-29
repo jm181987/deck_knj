@@ -1179,3 +1179,121 @@ body.offline #conn{color:#fbbf24}
 .pcx-admin-note{font-weight:700;color:var(--accent2)}
 .template-featured{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 #template-search{width:100%;min-height:44px;margin:.4rem 0 .6rem}
+
+/* ============ v0.27.3: legibilidad total, nada cortado ============
+   Jorge: «la pantalla de rendimiento y bueno todas deben ajustar
+   contenido para que todo sea legible». Reglas:
+   - Pisos duros: base >=13px, secundario >=12px, título >=12px,
+     valor principal >=18px, botones/ítems tocables >=40px. La fuente
+     «pequeña» de apariencia ya no baja del piso.
+   - El interior se adapta al tamaño REAL (data-h/data-w que pone
+     grid.js): listas y tablas muestran menos ítems ENTEROS según el
+     alto, nunca medio ítem; la gráfica cede espacio antes que el
+     texto; si no entra legible, la página se parte (grid.js). */
+.widget{font-size:max(13px,calc(var(--fit-font) * var(--widget-font,1)))}
+.widget h3{font-size:max(12px,.85em)}
+.widget .sub{font-size:max(12px,.92em)}
+.widget .text-body{font-size:max(13px,1em)}
+.widget table{font-size:max(12px,.92em)}
+.widget button{font-size:max(13px,.94em)}
+.widget input,.widget select,.widget textarea{font-size:max(13px,.96em)}
+.widget .big.mid{font-size:clamp(18px,8.5cqw,23px)}
+.widget .big small{font-size:max(11px,.55em)}
+.check-item{min-height:40px;font-size:max(13px,.98em)}
+.check-item input[type=checkbox]{width:24px;height:24px;flex:none}
+.habit-row{font-size:max(13px,.92em);min-height:40px}
+.habit-dot{width:40px;height:40px;min-height:40px;font-size:max(12px,.78em)}
+.cal-grid{font-size:max(12px,.88em);line-height:1.5}
+.cal-grid .cal-dow{font-size:11px}
+.ai-msg{font-size:max(13px,.94em)}
+.ai-item b{font-size:max(13px,.94em)}
+.ai-item small{font-size:12px}
+.rss-list p{font-size:max(13px,.94em)}
+.mono-box{font-size:max(12px,.88em)}
+.btn-row{flex-wrap:wrap}
+.btn-row button{flex:1 1 96px}
+.media-row{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+.media-row button{min-height:44px;min-width:44px}
+.obs-scenes button{flex:1 1 96px}
+.stack-dots button{width:40px;min-height:40px}
+/* Secundario: líneas completas según alto real, nunca media línea. */
+.widget[data-h="xs"] .sub{-webkit-line-clamp:1}
+.widget[data-h="s"] .sub{-webkit-line-clamp:2}
+.widget[data-h="m"] .sub{-webkit-line-clamp:3}
+.widget[data-h="l"] .sub{-webkit-line-clamp:4}
+.widget[data-h="xs"] .bar,.widget[data-h="xs"] .sparkline,
+.widget[data-h="s"] .sparkline{display:none}
+/* Listas/tablas: ítems enteros según alto real (antes el conteo fijo
+   dejaba medio ítem cortado por overflow en celdas bajas). */
+.widget[data-h="xs"] table tr:nth-child(n+2),
+.widget[data-h="xs"] .check-list .check-item:nth-child(n+2),
+.widget[data-h="xs"] .habits .habit-row:nth-child(n+2),
+.widget[data-h="xs"] .ai-list .ai-item:nth-child(n+2),
+.widget[data-h="xs"] .rss-list p:nth-child(n+2),
+.widget[data-h="xs"] .knj-items>div:nth-child(n+3),
+.widget[data-h="xs"] .ai-msgs .ai-msg:nth-child(n+2){display:none}
+.widget[data-h="s"] table tr:nth-child(n+3),
+.widget[data-h="s"] .check-list .check-item:nth-child(n+2),
+.widget[data-h="s"] .habits .habit-row:nth-child(n+3),
+.widget[data-h="s"] .ai-list .ai-item:nth-child(n+3),
+.widget[data-h="s"] .rss-list p:nth-child(n+3),
+.widget[data-h="s"] .knj-items>div:nth-child(n+4),
+.widget[data-h="s"] .ai-msgs .ai-msg:nth-child(n+3){display:none}
+.widget[data-h="m"] table tr:nth-child(n+5),
+.widget[data-h="m"] .check-list .check-item:nth-child(n+3),
+.widget[data-h="m"] .habits .habit-row:nth-child(n+4),
+.widget[data-h="m"] .ai-list .ai-item:nth-child(n+4),
+.widget[data-h="m"] .rss-list p:nth-child(n+4),
+.widget[data-h="m"] .knj-items>div:nth-child(n+5),
+.widget[data-h="m"] .ai-msgs .ai-msg:nth-child(n+3){display:none}
+.widget[data-h="l"] table tr:nth-child(n+7),
+.widget[data-h="l"] .check-list .check-item:nth-child(n+5),
+.widget[data-h="l"] .habits .habit-row:nth-child(n+6),
+.widget[data-h="l"] .ai-list .ai-item:nth-child(n+5),
+.widget[data-h="l"] .rss-list p:nth-child(n+5),
+.widget[data-h="l"] .knj-items>div:nth-child(n+7),
+.widget[data-h="l"] .ai-msgs .ai-msg:nth-child(n+4){display:none}
+/* Calculadora: en alto medio el teclado pasa a 6 columnas x 3 filas
+   de botones de 40px (antes 5 filas no entraban ni en 2x2). */
+.widget[data-h="m"] .calc-grid,.widget[data-h="s"] .calc-grid{
+  grid-template-columns:repeat(6,1fr)}
+.widget[data-h="m"] .calc-grid .calc-clear,
+.widget[data-h="s"] .calc-grid .calc-clear{grid-column:span 1}
+.calc-grid button{min-height:40px;font-size:max(13px,1em)}
+.widget[data-h="s"] .w-head:has(+ .calc-display),
+.widget[data-h="xs"] .w-head:has(+ .calc-display){display:none}
+
+/* Rendimiento: la tarjeta llena el widget sin doble padding; el
+   modelo envuelve a 2 líneas (elipsis solo si ni así entra), el
+   valor grande nunca se corta y la gráfica cede el alto. */
+.widget:has(>.perf-card){padding:0}
+.perf-card{flex:1;min-height:0;padding:.8rem .95rem;gap:.4rem}
+.perf-head{flex-wrap:wrap;align-items:flex-start}
+.perf-title{font-size:max(13px,4.2cqw)}
+.perf-model{font-size:13px;line-height:1.35;white-space:normal;
+  text-align:right;flex:1 1 120px;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.perf-main{flex-wrap:wrap;min-width:0}
+.perf-big{font-size:clamp(32px,12cqw,46px);white-space:nowrap}
+.perf-unit{font-size:max(16px,5cqw)}
+.perf-pill{font-size:13px;white-space:normal;text-align:center;
+  overflow-wrap:break-word}
+.perf-chart{flex:1 1 0;min-height:0}
+.perf-chart-empty{min-height:0}
+.perf-mem-row{flex-wrap:wrap;font-size:14px;line-height:1.35}
+.perf-mem-row b{white-space:normal;overflow-wrap:break-word;
+  text-align:right}
+.perf-disks{grid-template-columns:repeat(4,minmax(0,1fr));gap:.55rem}
+.perf-disk{min-width:0}
+.perf-disk-head{flex-wrap:wrap;font-size:13px;line-height:1.3}
+.perf-disk-head span{overflow-wrap:anywhere;min-width:0}
+.perf-net-rates{font-size:clamp(18px,6cqw,23px);gap:.4rem 1.2rem;
+  line-height:1.25}
+.perf-net-rates span{white-space:nowrap}
+.widget[data-h="xs"] .perf-card,.widget[data-h="s"] .perf-card{
+  padding:.6rem .75rem;gap:.3rem}
+.widget[data-h="xs"] .perf-big,.widget[data-h="s"] .perf-big{
+  font-size:clamp(28px,10cqw,36px)}
+.widget[data-w="s"] .perf-disks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.widget[data-w="s"] .perf-model{text-align:left;flex-basis:100%}
+.widget[data-h="xs"],.widget[data-h="s"]{padding-block:7px}

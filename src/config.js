@@ -96,7 +96,7 @@ export const TEMPLATES = {
     W('media', '2x1'), W('top-process', '2x1'),
   ] }),
   control: () => ({ name: 'Control', widgets: [
-    W('media', '2x1'), W('media-play'), W('volume'),
+    W('media', '2x1'), W('media-play'), W('volume', '2x1'),
     W('shortcut', '1x1', { label: 'YouTube', url: 'https://youtube.com' }),
     W('shortcut', '1x1', { label: 'WhatsApp Web', url: 'https://web.whatsapp.com' }),
     W('fullscreen'), W('vibrate'),
@@ -112,14 +112,14 @@ export const TEMPLATES = {
   ] }),
   oficina: () => ({ name: 'Oficina', widgets: [
     W('clock', '2x1'), W('checklist', '2x2'), W('notes', '2x1'),
-    W('calculator', '2x1'), W('counter', '1x1', { label: 'Llamadas' }),
+    W('calculator', '2x2'), W('counter', '1x1', { label: 'Llamadas' }),
     W('shortcut', '1x1', { label: 'Gmail', url: 'https://mail.google.com' }),
   ] }),
   streaming: () => ({ name: 'Streaming',
     grid: { portrait: { cols: 4, rows: 6 }, landscape: { cols: 8, rows: 4 } },
     widgets: [
     W('obs-scene', '4x2'), W('obs-record', '2x1'), W('obs-stream', '2x1'),
-    W('obs-mic', '2x1'), W('audio-control', '2x1'),
+    W('obs-mic', '2x1'), W('audio-control', '2x2'),
     W('media', '4x1'),
     W('shortcut', '2x1', { label: 'YouTube', url: 'https://youtube.com' }),
     W('shortcut', '2x1', { label: 'Twitch', url: 'https://twitch.tv' }),
@@ -138,11 +138,11 @@ export const TEMPLATES = {
     W('clock', '2x2'), W('battery', '2x1'),
   ] }),
   'reloj-escritorio': () => ({ name: 'Reloj de escritorio', widgets: [
-    W('clock', '2x2'), W('date'), W('weather', '1x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
+    W('clock', '2x2'), W('date'), W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
     W('battery', '2x1'), W('wake-lock'),
   ] }),
   media: () => ({ name: 'Media', widgets: [
-    W('media', '2x1'), W('media-play'), W('volume'),
+    W('media', '2x1'), W('media-play'), W('volume', '2x1'),
     W('shortcut', '1x1', { label: 'YouTube', url: 'https://youtube.com' }),
     W('shortcut', '1x1', { label: 'Spotify', url: 'https://open.spotify.com' }),
   ] }),
@@ -186,7 +186,7 @@ export const TEMPLATES = {
   // --- v0.9.0: 15 plantillas con los widgets nuevos de la fase 6 ---
   'radio-musica': () => ({ name: 'Radio y música', widgets: [
     W('radio', '2x1', { label: 'SomaFM Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' }), W('now-playing', '2x1'),
-    W('media', '2x1'), W('volume'),
+    W('media', '2x1'), W('volume', '2x1'),
     W('shortcut', '1x1', { label: 'Spotify', url: 'https://open.spotify.com' }),
   ] }),
   noticias: () => ({ name: 'Noticias', widgets: [
@@ -200,13 +200,13 @@ export const TEMPLATES = {
     W('ha-status', '2x1'), W('ha-light', '2x1'), W('ha-climate', '2x1'),
     W('ha-switch'), W('ha-scene'),
     W('notification-center', '2x2'), W('mqtt-value'),
-    W('smart-stack', '2x1', { items: [
+    W('smart-stack', '2x2', { items: [
       W('clock', '2x1'),
       W('weather', '2x1', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508' }),
     ] }),
   ] }),
   'oficina-pro': () => ({ name: 'Oficina pro', widgets: [
-    W('smart-stack', '2x1', { items: [W('clock', '2x1'), W('date')] }),
+    W('smart-stack', '2x2', { items: [W('clock', '2x1'), W('date')] }),
     W('notification-center', '2x2'), W('calendar', '2x2'),
     W('notes', '2x1'), W('counter', '1x1', { label: 'Llamadas' }),
     W('shortcut', '1x1', { label: 'Gmail', url: 'https://mail.google.com' }),
@@ -219,14 +219,14 @@ export const TEMPLATES = {
   estudio: () => ({ name: 'Estudio', widgets: [
     W('pomodoro', '2x1'), W('checklist', '2x2'), W('notes', '2x1'),
     W('timer', '1x1', { minutes: '15' }),
-    W('smart-stack', '2x1', { items: [W('clock', '2x1'), W('year-progress', '2x1')] }),
+    W('smart-stack', '2x2', { items: [W('clock', '2x1'), W('year-progress', '2x1')] }),
     W('wake-lock'),
   ] }),
   'salud-habitos': () => ({ name: 'Salud y hábitos', appearance: { accent: 'green' }, widgets: [
     W('habits', '2x2', { items: 'Entrenar,Leer,Sin azúcar' }),
     W('counter', '1x1', { label: 'Vasos de agua' }),
     W('timer', '1x1', { minutes: '20' }),
-    W('checklist', '2x1'), W('clock', '2x1'),
+    W('checklist', '2x2'), W('clock', '2x1'),
     W('prayer-times', '2x2', { label: 'Rivera', lat: '-30.9053', lon: '-55.5508', method: '3' }),
   ] }),
   finanzas: () => ({ name: 'Finanzas', widgets: [
@@ -234,7 +234,7 @@ export const TEMPLATES = {
     W('fx', '1x1', { from: 'USD', to: 'BRL' }),
     W('crypto', '1x1', { coin: 'bitcoin' }),
     W('crypto', '1x1', { coin: 'ethereum' }),
-    W('calculator', '2x1'),
+    W('calculator', '2x2'),
     W('rss', '2x2', { label: 'Economía', url: 'https://feeds.bbci.co.uk/mundo/rss.xml' }),
   ] }),
   'desarrollador-pro': () => ({ name: 'Desarrollador pro', widgets: [
