@@ -1984,6 +1984,7 @@ export function createAgent({ dataDir = null, env = {}, publicMode = null, admin
     let path = decodeURIComponent(url.pathname);
     if (path === '/') path = '/index.html';
     if (path === '/editor') path = '/editor.html';
+    if (path === '/privacidad') path = '/privacidad.html';
     const file = normalize(join(PUBLIC, path));
     if (!file.startsWith(PUBLIC) || !existsSync(file)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

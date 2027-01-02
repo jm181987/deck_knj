@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b14">
+<title>Deck KNJ — Privacidad</title>
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+  body{margin:0;background:#070b14;color:#e8ecf4;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55}
+  main{max-width:760px;margin:0 auto;padding:28px 20px 56px}
+  h1{font-size:1.7rem;margin:.2em 0} h2{font-size:1.15rem;margin:1.6em 0 .4em}
+  .brand{letter-spacing:.12em;font-weight:700}.brand span{color:#38bdf8}
+  .muted{color:#9aa7bd} a{color:#38bdf8} li{margin:.3em 0}
+  code{background:#141c2e;padding:.05em .35em;border-radius:4px}
+</style>
+</head>
+<body>
+<main>
+  <p class="brand">DECK <span>KNJ</span></p>
+  <h1>Privacidad</h1>
+  <p class="muted">Última actualización: 1 de enero de 2027. Deck KNJ es un
+  proyecto de Jorge Marquez (KNJ), persona física. Esta página describe lo
+  que el programa hace de verdad; si algo cambia, se actualiza acá y en el
+  repositorio público
+  <a href="https://github.com/jm181987/deck_knj">github.com/jm181987/deck_knj</a>,
+  que también es el canal para preguntas o reclamos sobre privacidad.</p>
+
+  <h2>La idea en una frase</h2>
+  <p>Deck KNJ es <strong>local-first</strong>: el agente corre en tu PC, el
+  panel en tu teléfono, y tus datos quedan en tu equipo. No hay cuentas de
+  usuario, no hay nube de KNJ que reciba tus datos, no hay publicidad, no
+  hay analítica ni telemetría, y no se venden ni se comparten datos con
+  nadie. Lo único que sale de tu PC es lo que se detalla abajo, y casi todo
+  ocurre solo si vos lo configurás o lo pedís.</p>
+
+  <h2>Para qué se usan los datos</h2>
+  <p>Solo para que el panel funcione: mostrar el estado de tu PC, ejecutar
+  las acciones que tocás en el teléfono, guardar tu configuración y tus
+  diseños, emparejar tus dispositivos y —si lo activás— hablar con los
+  servicios que vos elegís (IA, clima, tu Home Assistant, etc.). Ningún dato
+  se usa para publicidad, perfiles comerciales ni entrenamiento de modelos
+  por parte de KNJ.</p>
+
+  <h2>Qué queda guardado y dónde</h2>
+  <ul>
+    <li><strong>En tu PC</strong>, en la carpeta <code>data/</code> del agente:
+    configuración y diseños (<code>config.json</code>), dispositivos
+    emparejados (<code>state.json</code>), sesiones de chat con IA
+    (<code>ai-state.json</code>), permisos y auditoría de acceso a la PC
+    (<code>pc-access.json</code>), conexiones que cargues
+    (<code>connections.json</code>), historial de estadísticas, registros
+    (<code>logs/</code>), copias de respaldo (<code>backups/</code>) y
+    actualizaciones descargadas (<code>updates/</code>). Las claves que
+    cargues (por ejemplo la de tu proveedor de IA) viven ahí o en variables
+    de entorno de tu PC; nunca viajan al panel del teléfono.</li>
+    <li><strong>En tu teléfono/navegador</strong>: almacenamiento local
+    funcional (token de emparejamiento, idioma, notas y datos de algunos
+    widgets). No se usan cookies de seguimiento.</li>
+    <li><strong>Fotos y archivos</strong>: Deck no sube tus fotos ni tus
+    archivos a ningún servidor de KNJ. El explorador de la PC, si le das
+    permiso a un teléfono, le muestra y le descarga archivos directamente
+    desde tu PC a ese teléfono.</li>
+  </ul>
+
+  <h2>Qué sale de tu PC y a dónde</h2>
+  <ul>
+    <li><strong>Inteligencia artificial (solo si la configurás).</strong>
+    Deck no trae IA propia ni una clave escondida. Si cargás un proveedor
+    compatible con OpenAI (por defecto la dirección es
+    <code>api.openai.com</code>, pero podés poner otro proveedor o uno
+    local), al usar el chat se envían a ese proveedor tu mensaje, la
+    instrucción de sistema si pusiste una y los últimos mensajes de la
+    conversación, junto con tu clave para autenticarse. Ese proveedor
+    procesa el texto según sus propias condiciones; elegilo con eso en
+    cuenta. Sin proveedor configurado, no se envía nada a ninguna IA. Las
+    acciones que la IA propone nunca se ejecutan solas: requieren tu
+    aprobación en el panel.</li>
+    <li><strong>Actualizaciones (GitHub).</strong> El agente local consulta
+    por defecto las releases públicas de
+    <code>api.github.com/repos/jm181987/deck_knj</code> y puede descargar e
+    instalar la versión nueva (configurable en el editor; se desactiva con
+    <code>DECK_UPDATE_CHECK=0</code>). GitHub ve tu dirección IP y el
+    identificador «DeckKNJ/versión», como en cualquier descarga. No se
+    envían datos de tu PC ni de tu configuración.</li>
+    <li><strong>Widgets y conexiones que vos activás.</strong> Algunos
+    widgets consultan servicios públicos (por ejemplo Open-Meteo para el
+    clima con las coordenadas configuradas, CoinGecko para cripto, la API
+    pública de GitHub, feeds RSS o el estado de un sitio que indiques) y el
+    widget de ping mide latencia hacia un host (por defecto
+    <code>1.1.1.1</code>). Las conexiones opcionales (Home Assistant, MQTT,
+    Slack, OBS, webhooks, estado KNJ) hablan solo con los servidores que
+    vos cargás, con los datos que esa función necesita.</li>
+    <li><strong>Tu red local.</strong> El teléfono y el agente se hablan en
+    tu red; el descubrimiento mDNS anuncia el nombre del servicio en esa
+    red. Si exponés el agente a internet por tu cuenta (por ejemplo con un
+    túnel o un servidor propio), esa exposición es tuya y conviene
+    protegerla.</li>
+    <li><strong>Demo pública (deck.knjpro.site).</strong> Es una
+    demostración con datos de ejemplo, rotulada como tal: no lee ni
+    controla la PC de quien la visita. No cargues claves ni datos reales en
+    la demo pública; para usar Deck de verdad, instalá el agente en tu PC.</li>
+  </ul>
+
+  <h2>Permisos por teléfono y acceso a tu PC</h2>
+  <p>Cada teléfono se empareja con un código y arranca <strong>sin acceso a
+  tus archivos</strong>. El dueño puede subirle el nivel en el editor
+  (Permisos de la PC): solo lectura, lectura + descarga, o lectura +
+  descarga + control (finalizar procesos, abrir/desinstalar programas,
+  siempre con confirmación en el teléfono). Todo acceso queda auditado
+  (quién, qué, cuándo) en tu PC. En modo público/demo nunca hay acceso a
+  archivos del servidor. Podés bajar el nivel o revocar un teléfono en
+  cualquier momento desde el editor (botón «Revocar»): deja de tener acceso
+  de inmediato.</p>
+
+  <h2>Borrar tus datos</h2>
+  <ul>
+    <li>Las sesiones de chat con IA se borran desde el propio widget de
+    sesiones; al borrarlas desaparecen de <code>ai-state.json</code>.</li>
+    <li>Revocar un dispositivo borra su emparejamiento, su diseño, sus
+    sesiones de IA y su permiso de PC (la copia de respaldo previa al
+    borrado queda en <code>data/backups/</code> hasta que la elimines).</li>
+    <li>Para borrar todo: desinstalá el agente/app y eliminá la carpeta
+    <code>data/</code> completa —incluye configuración, sesiones,
+    auditoría, registros y copias de respaldo— y borrá los datos del sitio
+    o de la app en el teléfono. Tené en cuenta que, mientras existan, las
+    copias en <code>data/backups/</code> y los registros en
+    <code>data/logs/</code> pueden conservar información anterior: por eso
+    el borrado completo es borrar la carpeta entera. Como no hay nube de
+    KNJ con tus datos, no hay una copia nuestra que pedir que borremos; lo
+    que hayas enviado a un proveedor de IA u otro servicio se rige por las
+    condiciones de ese proveedor.</li>
+  </ul>
+
+  <h2>Sin suscripción y sin baja complicada</h2>
+  <p>Deck KNJ no tiene suscripción, pagos ni renovaciones: no hay nada que
+  cancelar ni cargos que se renueven solos. Si tu proveedor de IA te cobra,
+  esa relación es entre vos y ese proveedor. Dejar de usar Deck es
+  desinstalarlo y, si querés, borrar la carpeta <code>data/</code> como se
+  explica arriba; no hace falta pedir permiso ni completar ningún trámite.</p>
+
+  <h2>Reseñas y datos de ejemplo</h2>
+  <p>Deck KNJ no publica reseñas ni testimonios de usuarios. Los números y
+  nombres que se ven en la demo son datos de ejemplo generados por el
+  programa y están rotulados como demostración.</p>
+
+  <p class="muted"><a href="/">Volver al panel</a> ·
+  <a href="/editor">Editor</a></p>
+</main>
+</body>
+</html>

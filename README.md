@@ -9,6 +9,13 @@ visual en el navegador.
 usando solo la librería estándar. Corre en tu red local o desplegado en
 tu propio servidor con Coolify (ver «Deploy en Coolify»).
 
+**Privacidad:** local-first, sin nube de KNJ, sin analítica ni
+suscripción. Qué queda en tu PC, qué sale de ella (IA solo si configurás
+un proveedor, chequeo de actualizaciones en GitHub, widgets/conexiones que
+activás), permisos por teléfono y cómo borrar todo:
+[public/privacidad.html](public/privacidad.html), servida por el propio
+agente y la demo en `/privacidad`.
+
 > Hecho desde cero por Jorge Marquez / KNJ, inspirado en el concepto de
 > «teléfono viejo como panel de escritorio». No usa código ni marca de
 > ningún otro proyecto. Licencia MIT.
